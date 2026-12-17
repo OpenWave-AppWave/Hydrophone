@@ -181,6 +181,75 @@
         "footer": "Wysłane z Hydrophone › Integracje › Poczta systemowa."
       },
       "portHelp": "465 (SSL/TLS) albo 587 (STARTTLS)"
+    },
+    "ai": {
+      "title": "Mowa i AI",
+      "intro": "Dostawcy, którzy przepisują notatki głosowe, rozumieją je i mówią. Klucze są sprawdzane przed zapisaniem, przechowywane w postaci zaszyfrowanej i nigdy więcej nie są pokazywane.",
+      "providers": {
+        "openrouter": "OpenRouter",
+        "elevenlabs": "ElevenLabs"
+      },
+      "providerIntro": {
+        "openrouter": "Modele językowe oraz transkrypcja i mowa od wielu dostawców. Zapytania trafiają tylko do usług, które nie przechowują danych.",
+        "elevenlabs": "Transkrypcja (Scribe) i głosy o najlepszej jakości po polsku."
+      },
+      "status": {
+        "connected": "Połączono",
+        "missing": "Nie połączono",
+        "unreadable": "Nie da się odczytać klucza, wklej go ponownie"
+      },
+      "keyEnding": "Klucz …{last4}",
+      "credit": "Limit {limit}, wykorzystano {usage} (przy ostatnim sprawdzeniu)",
+      "creditNoLimit": "Bez limitu, wykorzystano {usage} (przy ostatnim sprawdzeniu)",
+      "key": "Klucz API",
+      "newKey": "Nowy klucz API",
+      "keyHelp": "Od 10 do 300 znaków. Najpierw sprawdzamy go zapytaniem tylko do odczytu.",
+      "eu": "Dane w UE (api.eu.residency.elevenlabs.io, wymaga przestrzeni roboczej w UE)",
+      "euOn": "Dane w UE",
+      "saveKey": "Sprawdź i zapisz",
+      "replaceKey": "Sprawdź i zastąp",
+      "keySaved": "Połączono z {provider}.",
+      "notSaved": "Nie zapisano: {reason} ({code}).",
+      "remove": "Usuń klucz",
+      "removeTitle": "Usunąć klucz {provider}?",
+      "removeBody": "Funkcje korzystające z {provider} przestaną działać, dopóki nie zapiszesz nowego klucza. Sam klucz nadal istnieje u dostawcy: unieważnij go tam, jeśli ma przestać działać wszędzie.",
+      "removed": "Usunięto klucz {provider}.",
+      "functions": {
+        "title": "Kto co robi",
+        "intro": "Dostawca i model dla każdej funkcji. Przycisk Testuj wysyła jedno małe, prawdziwe zapytanie z zapisanym kluczem i wartościami widocznymi tutaj.",
+        "llm": "Rozumienie (model językowy)",
+        "stt": "Transkrypcja (mowa na tekst)",
+        "tts": "Głos (tekst na mowę)",
+        "provider": "Dostawca",
+        "model": "Model",
+        "voice": "ID głosu",
+        "voiceHelp": "Z biblioteki głosów dostawcy; wybierz głos, który mówi po polsku.",
+        "notConfigured": "Nie skonfigurowano",
+        "connectFirst": "Połącz {provider}, aby go wybrać.",
+        "pricing": "Modele i ceny",
+        "save": "Zapisz funkcje",
+        "saved": "Zapisano funkcje.",
+        "test": "Testuj",
+        "answer": "„{text}” w {seconds} s",
+        "spoken": "Próbka gotowa w {seconds} s",
+        "sample": "Próbka głosu",
+        "failed": "Test nie powiódł się: {reason} ({code})."
+      },
+      "errors": {
+        "invalid_key": "dostawca odrzucił klucz",
+        "unreachable": "nie udało się połączyć z dostawcą",
+        "timeout": "dostawca nie odpowiedział w ciągu 20 sekund",
+        "model_not_found": "dostawca nie zna tego modelu",
+        "voice_not_found": "dostawca nie zna tego głosu",
+        "rate_limited": "za dużo zapytań, spróbuj za chwilę",
+        "bad_response": "nie udało się odczytać odpowiedzi dostawcy",
+        "not_configured": "dla tego dostawcy nie zapisano klucza",
+        "unreadable": "nie da się odczytać zapisanego klucza, wklej go ponownie",
+        "voice_required": "podaj ID głosu",
+        "http": "dostawca odpowiedział błędem",
+        "no_zdr_endpoint": "żaden endpoint bez przechowywania danych nie obsługuje tego modelu",
+        "quota_exceeded": "klucz wykorzystał swój limit"
+      }
     }
   },
   "connection": {
@@ -328,7 +397,9 @@
     "assignee_inactive": "Wybierz aktywnego członka zespołu.",
     "invalid_time": "Wpisz godzinę, np. 09:30.",
     "time_without_date": "Godzina wymaga terminu.",
-    "task_changed": "Ktoś w międzyczasie zmienił to zadanie."
+    "task_changed": "Ktoś w międzyczasie zmienił to zadanie.",
+    "ai_key_invalid": "Wklej cały klucz: od 10 do 300 znaków, bez spacji.",
+    "ai_model_invalid": "ID modelu i głosu może zawierać tylko litery, cyfry i znaki . _ : / -, do 120 znaków."
   },
   "offline": {
     "title": "Jesteś offline",

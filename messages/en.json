@@ -181,6 +181,75 @@
         "footer": "Sent from Hydrophone › Integrations › System mail."
       },
       "portHelp": "465 (SSL/TLS) or 587 (STARTTLS)"
+    },
+    "ai": {
+      "title": "Speech and AI",
+      "intro": "The providers that transcribe voice notes, understand them and speak. Keys are checked before they are saved, stored encrypted and never shown again.",
+      "providers": {
+        "openrouter": "OpenRouter",
+        "elevenlabs": "ElevenLabs"
+      },
+      "providerIntro": {
+        "openrouter": "Language models, and transcription and speech from several vendors. Requests go only to zero-data-retention endpoints.",
+        "elevenlabs": "Transcription (Scribe) and voices with the best Polish quality."
+      },
+      "status": {
+        "connected": "Connected",
+        "missing": "Not connected",
+        "unreadable": "Key unreadable, paste it again"
+      },
+      "keyEnding": "Key …{last4}",
+      "credit": "Limit {limit}, used {usage} (at the last check)",
+      "creditNoLimit": "No limit, used {usage} (at the last check)",
+      "key": "API key",
+      "newKey": "New API key",
+      "keyHelp": "10–300 characters. It is checked with a read-only call first.",
+      "eu": "EU data residency (api.eu.residency.elevenlabs.io, needs an EU workspace)",
+      "euOn": "EU data residency",
+      "saveKey": "Check and save",
+      "replaceKey": "Check and replace",
+      "keySaved": "{provider} connected.",
+      "notSaved": "Not saved: {reason} ({code}).",
+      "remove": "Remove key",
+      "removeTitle": "Remove the {provider} key?",
+      "removeBody": "Functions that use {provider} stop working until a key is saved again. The provider keeps the key itself: revoke it there if it should stop working everywhere.",
+      "removed": "{provider} key removed.",
+      "functions": {
+        "title": "Who does what",
+        "intro": "Provider and model for each function. Test sends one small real request with the saved key and the values shown here.",
+        "llm": "Understanding (language model)",
+        "stt": "Transcription (speech to text)",
+        "tts": "Voice (text to speech)",
+        "provider": "Provider",
+        "model": "Model",
+        "voice": "Voice ID",
+        "voiceHelp": "From the provider's voice library; pick one that speaks Polish.",
+        "notConfigured": "Not configured",
+        "connectFirst": "Connect {provider} to choose it.",
+        "pricing": "Models and prices",
+        "save": "Save functions",
+        "saved": "Functions saved.",
+        "test": "Test",
+        "answer": "“{text}” in {seconds} s",
+        "spoken": "Sample ready in {seconds} s",
+        "sample": "Voice sample",
+        "failed": "Test failed: {reason} ({code})."
+      },
+      "errors": {
+        "invalid_key": "the provider refused the key",
+        "unreachable": "the provider could not be reached",
+        "timeout": "the provider did not answer within 20 seconds",
+        "model_not_found": "the provider does not know this model",
+        "voice_not_found": "the provider does not know this voice",
+        "rate_limited": "too many requests, try again shortly",
+        "bad_response": "the provider's answer could not be read",
+        "not_configured": "no key is saved for this provider",
+        "unreadable": "the saved key is unreadable, paste it again",
+        "voice_required": "enter a voice ID",
+        "http": "the provider answered with an error",
+        "no_zdr_endpoint": "no zero-data-retention endpoint serves this model",
+        "quota_exceeded": "the key has used up its quota"
+      }
     }
   },
   "connection": {
@@ -328,7 +397,9 @@
     "assignee_inactive": "Pick an active member to assign it to.",
     "invalid_time": "Enter a time such as 09:30.",
     "time_without_date": "A time needs a due date.",
-    "task_changed": "Someone changed this task meanwhile."
+    "task_changed": "Someone changed this task meanwhile.",
+    "ai_key_invalid": "Paste the whole key: 10–300 characters, no spaces.",
+    "ai_model_invalid": "Model and voice IDs may contain only letters, digits and . _ : / -, up to 120 characters."
   },
   "offline": {
     "title": "You are offline",

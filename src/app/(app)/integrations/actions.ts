@@ -3,6 +3,9 @@
 import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { AI_PROVIDERS, type AiFunctions, type AiProvider, functionsSchema } from "@/lib/ai/models";
+import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
+import { type TestResult, testFunction } from "@/lib/ai/test";
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { allow } from "@/lib/rate-limit";
@@ -47,4 +50,50 @@ export async function sendSmtpTestAction() {
   const t = await getTranslations("integrations.smtp.test");
   const failure = await withoutQueryValues(sendSystemMail({ to: user.email, subject: t("subject"), text: t("body"), html: { preheader: t("body"), heading: t("heading"), paragraphs: [t("body")], footer: t("footer") } }));
   return failure ? ({ ok: false, error: failure } as const) : ({ ok: true, to: user.email } as const);
+}
+
+const aiKeyInput = z.object({ provider: z.enum(AI_PROVIDERS), key: z.string().trim().min(10).max(300).regex(/^[\x21-\x7e]+$/), eu: z.boolean().optional() });
+
+/** Checks a speech or AI provider key with a read-only call before saving it encrypted. */
+export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>) {
+  const { user } = await requireMember();
+  if (!allow(`ai-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = aiKeyInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ai_key_invalid" } as const;
+  const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, user.id, parsed.data.eu));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function removeAiKeyAction(provider: AiProvider) {
+  const { user } = await requireMember();
+  const parsed = z.enum(AI_PROVIDERS).safeParse(provider);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(removeKey(parsed.data, user.id));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function saveAiFunctionsAction(input: AiFunctions) {
+  const { user } = await requireMember();
+  const parsed = functionsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ai_model_invalid" } as const;
+  const result = await withoutQueryValues(saveFunctions(parsed.data, user.id));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+const testInput = z.discriminatedUnion("fn", [
+  z.object({ fn: z.literal("llm"), choice: functionsSchema.shape.llm }),
+  z.object({ fn: z.literal("stt"), choice: functionsSchema.shape.stt }),
+  z.object({ fn: z.literal("tts"), choice: functionsSchema.shape.tts }),
+]);
+
+/** One small real request with the saved key and the model on the form (not saved yet): 1 per 5 s per member. */
+export async function testAiAction(input: z.input<typeof testInput>): Promise<TestResult | { ok: false; error: "rate_limited" | "ai_model_invalid" }> {
+  const { user } = await requireMember();
+  const parsed = testInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ai_model_invalid" };
+  if (!allow(`ai-test:${user.id}`, 1, 5_000)) return { ok: false, error: "rate_limited" };
+  return withoutQueryValues(testFunction(parsed.data.fn, parsed.data.choice));
 }

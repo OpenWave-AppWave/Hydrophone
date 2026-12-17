@@ -1,0 +1,68 @@
+// Fake OpenRouter and ElevenLabs APIs for e2e (compose.dev.yaml, service fake-ai). Answers the calls Hydrophone makes
+// (key checks, chat, transcription, speech) with recorded-style answers and logs every request (GET /__log, without
+// keys). Keys starting with "bad" are refused (401), keys starting with "down" drop the connection (unreachable).
+// Model ids containing "unknown" and the voice "missing" are not found.
+import { createServer } from "node:http";
+
+const PORT = Number(process.env.PORT ?? 3006);
+const log = [];
+// A few bytes with an MP3 frame header: enough for the page's <audio> element to get a source.
+const MP3 = Buffer.from("fffb9064000000000000000000000000000000000000000000000000000000000000000000000000", "hex");
+
+const json = (res, status, body) => {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+async function body(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://fake-ai");
+  if (url.pathname === "/__log") return json(res, 200, log);
+  const raw = await body(req);
+  const openrouter = url.pathname.startsWith("/openrouter/api/v1/");
+  const key = openrouter ? (req.headers.authorization ?? "").replace(/^Bearer /, "") : String(req.headers["xi-api-key"] ?? "");
+  let sent = {};
+  if (req.headers["content-type"]?.startsWith("application/json")) sent = JSON.parse(raw || "{}");
+  else if (req.headers["content-type"]?.startsWith("multipart/form-data")) {
+    for (const name of ["model_id", "language_code"]) sent[name] = raw.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1];
+    sent.file = /name="file"; filename="[^"]+"\r\nContent-Type: audio\/ogg/.test(raw);
+  }
+  const logged = { ...sent };
+  delete logged.input_audio;
+  log.push({ method: req.method, path: url.pathname, keyed: Boolean(key), body: logged });
+
+  if (key.startsWith("down")) return req.socket.destroy();
+  if (!key || key.startsWith("bad")) return openrouter ? json(res, 401, { error: { code: 401, message: `Invalid key ${key}` } }) : json(res, 401, { detail: { status: "invalid_api_key", message: "Invalid API key" } });
+  const model = String(sent.model ?? sent.model_id ?? "");
+  if (model.includes("unknown")) {
+    return openrouter ? json(res, 400, { error: { code: 400, message: `${model} is not a valid model ID` } }) : json(res, 400, { detail: { status: "model_not_found", message: "Model not found" } });
+  }
+
+  const route = `${req.method} ${url.pathname.replace(/^\/(openrouter\/api\/v1|elevenlabs)/, "")}`;
+  switch (route) {
+    case "GET /key":
+      return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
+    case "POST /chat/completions":
+      return json(res, 200, { id: "gen-1", choices: [{ message: { role: "assistant", content: "Warszawa" } }] });
+    case "POST /audio/transcriptions":
+    case "POST /v1/speech-to-text":
+      return json(res, 200, { text: "Dzień dobry. Test.", language_code: "pol" });
+    case "POST /audio/speech":
+      res.writeHead(200, { "Content-Type": "audio/mpeg" });
+      return res.end(MP3);
+    case "GET /v1/models":
+      return json(res, 200, [{ model_id: "eleven_multilingual_v2", languages: [{ language_id: "pl" }] }, { model_id: "scribe_v3" }]);
+  }
+  const voice = url.pathname.match(/^\/elevenlabs\/v1\/text-to-speech\/([^/]+)$/)?.[1];
+  if (req.method === "POST" && voice) {
+    if (voice === "missing") return json(res, 404, { detail: { status: "voice_not_found", message: `A voice with the voice_id ${voice} was not found.` } });
+    res.writeHead(200, { "Content-Type": "audio/mpeg" });
+    return res.end(MP3);
+  }
+  json(res, 404, { error: { code: 404, message: "Not found" } });
+}).listen(PORT, () => console.log(`fake-ai listening on ${PORT}`));

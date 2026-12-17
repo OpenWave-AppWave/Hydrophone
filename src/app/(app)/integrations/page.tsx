@@ -1,9 +1,12 @@
-import { Mail } from "lucide-react";
+import { AudioLines, Mail } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
+import { AI_PROVIDERS } from "@/lib/ai/models";
+import { providerStatus } from "@/lib/ai/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
+import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
 import { SmtpForm } from "./smtp-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,7 +15,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, t, format] = await Promise.all([smtpStatus(), getTranslations("integrations"), getFormatter()]);
+  const [smtp, ai, t, format] = await Promise.all([smtpStatus(), providerStatus(), getTranslations("integrations"), getFormatter()]);
+  const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
+  const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
     <div className="grid max-w-3xl gap-6">
       <PageHeader title={t("title")} description={t("intro")} />
@@ -32,10 +37,59 @@ export default async function IntegrationsPage() {
         </div>
         {smtp?.updatedAt && (
           <p className="text-xs text-muted-foreground">
-            {t("changed", { name: smtp.updatedBy ?? t("system"), date: format.dateTime(smtp.updatedAt, { dateStyle: "medium", timeStyle: "short" }) })}
+            {changed(smtp.updatedBy, smtp.updatedAt)}
           </p>
         )}
         <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+      </section>
+      <section aria-labelledby="ai-title" className="glass-dense grid gap-5 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <AudioLines aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="ai-title" className="text-base font-semibold">
+              {t("ai.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">{t("ai.intro")}</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {AI_PROVIDERS.map((provider) => {
+            const status = ai[provider];
+            return (
+              <div key={provider} aria-labelledby={`ai-${provider}-title`} role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
+                <div className="grid gap-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 id={`ai-${provider}-title`} className="text-sm font-semibold">
+                      {t(`ai.providers.${provider}`)}
+                    </h3>
+                    <KeyBadge state={status.state} />
+                  </div>
+                  <p className="text-xs text-text-secondary">{t(`ai.providerIntro.${provider}`)}</p>
+                </div>
+                {status.last4 && (
+                  <div className="grid gap-0.5 text-sm">
+                    <p className="font-mono tabular-nums">{t("ai.keyEnding", { last4: status.last4 })}</p>
+                    {status.usage !== undefined && (
+                      <p className="text-text-secondary tabular-nums">
+                        {status.limit == null ? t("ai.creditNoLimit", { usage: usd(status.usage) }) : t("ai.credit", { limit: usd(status.limit), usage: usd(status.usage) })}
+                      </p>
+                    )}
+                    {status.eu && <p className="text-text-secondary">{t("ai.euOn")}</p>}
+                    {status.updatedAt && <p className="text-xs text-muted-foreground">{changed(status.updatedBy, status.updatedAt)}</p>}
+                  </div>
+                )}
+                <ProviderKeyForm provider={provider} state={status.state} eu={status.eu} />
+              </div>
+            );
+          })}
+        </div>
+        <div className="grid gap-4">
+          <div className="grid gap-1">
+            <h3 className="text-sm font-semibold">{t("ai.functions.title")}</h3>
+            <p className="text-xs text-text-secondary">{t("ai.functions.intro")}</p>
+          </div>
+          <FunctionsForm saved={ai.functions} keys={{ openrouter: ai.openrouter.state, elevenlabs: ai.elevenlabs.state }} />
+        </div>
       </section>
     </div>
   );

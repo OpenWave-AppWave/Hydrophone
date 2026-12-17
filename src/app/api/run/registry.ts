@@ -1,12 +1,14 @@
-import { saveSmtpAction, sendSmtpTestAction } from "@/app/(app)/integrations/actions";
+import { saveAiKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction } from "@/app/(app)/integrations/actions";
 
 /**
- * Server Actions that wait on the network (SMTP now; speech and AI providers next). The browser calls them through
+ * Server Actions that wait on the network (SMTP, speech and AI providers). The browser calls them through
  * `/api/run/<name>` (`runLong`), because Next.js runs Server Actions one at a time per tab: a 20-second test would
  * hold up every other click. Each still starts with `requireMember()` and validates its input.
  */
 export const LONG_ACTIONS = {
   saveSmtp: saveSmtpAction,
   sendSmtpTest: sendSmtpTestAction,
+  saveAiKey: saveAiKeyAction,
+  testAi: testAiAction,
 };
 export type LongActions = typeof LONG_ACTIONS;

@@ -39,6 +39,9 @@ export const ACCOUNT_EVENT_TYPES = [
   "smtp_saved",
   "smtp_removed",
   "password_changed",
+  "ai_key_saved",
+  "ai_key_removed",
+  "ai_settings_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -236,9 +239,12 @@ export const taskReminder = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.day] }), check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES))],
 );
 
-export const SETTING_NAMES = ["system_smtp"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions"] as const;
 
-/** Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted. */
+/**
+ * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`
+ * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per function.
+ */
 export const appSetting = pgTable(
   "app_setting",
   {
