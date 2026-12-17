@@ -107,6 +107,10 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - The service worker registers in production builds only; test it on the compose stack, not `pnpm dev`. Microphone
   and install need HTTPS (or `localhost`).
 - GreenMail disables authentication when `-Dgreenmail.auth.disabled` is present at all, even `=false`.
+- The dev machine is shared with MailOcean and ADTsunami, whose Playwright, vitest and compose stacks run at the same
+  time: never kill processes by name or pattern (`pkill`, `killall`, `pgrep | xargs kill`), stop only PIDs you started
+  or this project's compose stack, never `docker system prune` or restart Docker. Prune images only with
+  `docker image prune -f --filter label=com.docker.compose.project=hydrophone`.
 
 ---
 

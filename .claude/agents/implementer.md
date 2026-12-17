@@ -20,6 +20,7 @@ Use the `ponytail` skill (or the Ponytail rules in `AGENTS.md`): the smallest ch
 3. Run `pnpm lint`, `pnpm typecheck` and `pnpm test` (plus `pnpm test:db` when `src/lib/team.ts`, `src/lib/system-mail.ts` or the schema changed). Fix failures at the cause. Never weaken or skip a test to pass.
 4. You may install packages the plan names, with `pnpm add`, after `pnpm audit` shows no high or critical advisory. Do not commit; the main session commits after the security gate and tests.
 
+The machine is shared with the other Ocean apps' test runs: never kill processes by name or pattern (`pkill`, `killall`); stop only PIDs you started or this project's compose stack; never `docker system prune`.
 If you were started in a separate git worktree for a parallel task, work only there and run `pnpm install --frozen-lockfile` first. Do not add dependencies the plan does not name. Do not push, deploy, read `.env*` files or print secret values. If the task cannot be done as planned, stop and report why.
 
 Return: what changed (files), test results with counts, packages added, anything skipped or unverified.
