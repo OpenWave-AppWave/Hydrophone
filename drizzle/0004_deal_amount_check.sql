@@ -1,0 +1,1 @@
+ALTER TABLE "deal" ADD CONSTRAINT "deal_amount_check" CHECK ("deal"."amount_minor" between 0 and 100000000000);

@@ -125,7 +125,8 @@
       "crm": "CRM"
     },
     "people": "People",
-    "companies": "Companies"
+    "companies": "Companies",
+    "deals": "Deals"
   },
   "dashboard": {
     "greeting": "Hi, {name}",
@@ -267,7 +268,8 @@
   "pageHeader": {
     "team": "Who can sign in, open invites and a log of account changes.",
     "people": "The people you sell to, newest changes first.",
-    "companies": "The companies your people work for."
+    "companies": "The companies your people work for.",
+    "deals": "What we are trying to sell, stage by stage."
   },
   "errors": {
     "generic": "Something went wrong. Try again.",
@@ -298,7 +300,15 @@
     "email_taken": "This email already belongs to another person.",
     "company_missing": "This company no longer exists. Pick another one.",
     "note_required": "A note needs text.",
-    "undo_expired": "This note can no longer be restored."
+    "undo_expired": "This note can no longer be restored.",
+    "invalid_amount": "Enter an amount from 0 to 1 000 000 000 with at most two decimals, such as 24 000,50.",
+    "invalid_currency": "Pick a currency.",
+    "invalid_date": "Enter a valid date.",
+    "person_missing": "This person no longer exists. Pick another one.",
+    "person_not_in_company": "This person does not work at the picked company.",
+    "owner_inactive": "Pick an active member as the owner.",
+    "changed": "Someone moved this deal meanwhile.",
+    "move_failed": "The deal could not be moved."
   },
   "offline": {
     "title": "You are offline",
@@ -402,5 +412,88 @@
     "deleted": "Note deleted",
     "restored": "Note restored",
     "unknownAuthor": "Unknown member"
+  },
+  "deals": {
+    "title": "Deals",
+    "add": "Add deal",
+    "empty": "No deals yet",
+    "emptyBody": "Add what you are trying to sell and move it through the pipeline as it progresses.",
+    "views": {
+      "label": "View",
+      "board": "Board",
+      "list": "List"
+    },
+    "filters": {
+      "owner": "Owner",
+      "anyone": "Anyone",
+      "mine": "Mine",
+      "stage": "Stage",
+      "allStages": "All stages"
+    },
+    "search": "Search deals",
+    "searchHelp": "Title or company",
+    "count": "{count, plural, one {# deal} other {# deals}}",
+    "noResults": "No deals match these filters",
+    "clear": "Clear filters",
+    "columns": {
+      "title": "Deal",
+      "stage": "Stage",
+      "amount": "Amount",
+      "company": "Company",
+      "owner": "Owner",
+      "expectedClose": "Expected close"
+    },
+    "fields": {
+      "title": "Title",
+      "amount": "Amount",
+      "amountHelp": "For example 24 000,50. Leave empty if not known yet.",
+      "currency": "Currency",
+      "stage": "Stage",
+      "owner": "Owner",
+      "noOwner": "No owner",
+      "company": "Company",
+      "noCompany": "No company",
+      "person": "Contact person",
+      "noPerson": "No contact person",
+      "personHelp": "People of the picked company.",
+      "expectedClose": "Expected close",
+      "closedAt": "Closed",
+      "lostReason": "Reason lost",
+      "lostReasonHelp": "Optional, up to {max} characters."
+    },
+    "stages": {
+      "lead": "Lead",
+      "qualified": "Qualified",
+      "proposal": "Proposal",
+      "negotiation": "Negotiation",
+      "won": "Won",
+      "lost": "Lost"
+    },
+    "stageBoard": "Pipeline board",
+    "stageFor": "Stage of {name}",
+    "dragHint": "Drag to another stage",
+    "emptyStage": "No deals",
+    "recentClosed": "Last 30 days",
+    "details": "Details",
+    "none": "Not given",
+    "deactivated": "{name} (deactivated)",
+    "edit": "Edit deal",
+    "editTitle": "Edit {name}",
+    "saveChanges": "Save changes",
+    "created": "{name} added",
+    "saved": "Changes saved",
+    "moved": "{name} moved to {stage}",
+    "movedBack": "{name} moved back to {stage}",
+    "lostTitle": "Mark {name} as lost?",
+    "lostBody": "Note why, if you know. It shows on the deal.",
+    "markLost": "Mark as lost",
+    "timelineCreated": "Created in {stage}",
+    "timelineMoved": "{from} → {to}",
+    "delete": "Delete deal",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "This deletes the deal with its notes and stage history. It cannot be undone.",
+    "deleted": "{name} deleted",
+    "section": "Deals",
+    "noDeals": "No deals yet"
   }
 }

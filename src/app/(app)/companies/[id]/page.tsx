@@ -13,6 +13,7 @@ import { getCompany } from "@/lib/companies";
 import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
+import { DealsSection } from "../../deals/deals-section";
 import { deleteCompanyAction } from "../actions";
 
 // One lookup per request for the title and the page; a malformed id is simply not found.
@@ -96,6 +97,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               </ul>
             )}
           </section>
+          <DealsSection parent={{ companyId: found.id }} />
         </div>
         <Timeline parent={{ companyId: found.id }} />
       </div>

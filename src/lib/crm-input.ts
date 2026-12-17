@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
+import { parseAmount } from "@/lib/money";
 
 /** Field limits, shared by the schemas and the forms' `maxLength`. */
-export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000 } as const;
+export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500 } as const;
 
 const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
 const optional = (max: number) =>
@@ -33,6 +35,9 @@ const website = optional(MAX.website).transform((value, ctx) => {
 const companyId = z
   .union([z.literal(""), z.uuid("company_missing")])
   .transform((s) => s || null);
+const personId = z
+  .union([z.literal(""), z.uuid("person_missing")])
+  .transform((s) => s || null);
 
 export const personInput = z.object({
   firstName: required(MAX.name),
@@ -51,6 +56,28 @@ export const companyInput = z.object({
   city: optional(MAX.city),
 });
 export type CompanyInput = z.output<typeof companyInput>;
+
+export const dealInput = z.object({
+  title: required(MAX.title),
+  amount: z.string().transform((value, ctx) => {
+    const minor = parseAmount(value);
+    if (minor !== "invalid") return minor;
+    ctx.addIssue({ code: "custom", message: "invalid_amount" });
+    return z.NEVER;
+  }),
+  currency: z.enum(CURRENCIES, "invalid_currency"),
+  stage: z.enum(DEAL_STAGES, "not_found"),
+  // better-auth ids are opaque strings; the foreign key and the active check in deals.ts decide.
+  ownerId: z
+    .string()
+    .max(100, "owner_inactive")
+    .transform((s) => s || null),
+  companyId,
+  personId,
+  expectedClose: z.union([z.literal(""), z.iso.date("invalid_date")]).transform((s) => s || null),
+  lostReason: optional(MAX.lostReason),
+});
+export type DealInput = z.output<typeof dealInput>;
 
 export const noteInput = z.object({ body: z.string().trim().min(1, "note_required").max(MAX.note, "too_long") });
 

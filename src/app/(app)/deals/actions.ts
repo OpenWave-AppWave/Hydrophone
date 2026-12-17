@@ -1,0 +1,81 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { DEAL_STAGES } from "@/lib/crm-constants";
+import { dealInput, MAX, parseForm } from "@/lib/crm-input";
+import { withoutQueryValues } from "@/lib/db";
+import { createDeal, deleteDeal, moveDeal, type MoveUndo, updateDeal } from "@/lib/deals";
+import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { requireMember } from "@/lib/session";
+
+export type DealFormState = { ok?: boolean; id?: string; name?: string; error?: string; errors?: Record<string, string> };
+
+// Errors that belong to one field of the form.
+const FIELD_OF: Record<string, string> = { company_missing: "companyId", person_missing: "personId", person_not_in_company: "personId", owner_inactive: "ownerId" };
+const refresh = () => revalidatePath("/(app)", "layout");
+
+/** Creates a deal (`dealId` null) or saves its changes. */
+export async function saveDealAction(dealId: string | null, form: FormData): Promise<DealFormState> {
+  const { user } = await requireMember();
+  const id = z.uuid().nullable().safeParse(dealId);
+  if (!id.success) return { error: "not_found" };
+  const parsed = parseForm(dealInput, form);
+  if (!parsed.ok) return { errors: parsed.errors };
+  const loaded = z.enum(DEAL_STAGES).safeParse(form.get("loadedStage"));
+  if (id.data && !loaded.success) return { error: "changed" };
+  const result = await withoutQueryValues(id.data && loaded.success ? updateDeal(id.data, user.id, parsed.data, loaded.data) : createDeal(user.id, parsed.data));
+  if (!result.ok) return FIELD_OF[result.error] ? { errors: { [FIELD_OF[result.error]]: result.error } } : { error: result.error };
+  refresh();
+  return { ok: true, id: result.id, name: parsed.data.title };
+}
+
+// What a move replaced travels to the browser and back for Undo, sealed so it cannot be altered (closed date, reason).
+const UNDO_AAD = "deal:undo";
+// Only as long as the Undo toast offers it (8 s), plus a margin for a slow answer.
+const UNDO_MS = 15_000;
+const undoToken = z.object({
+  dealId: z.uuid(),
+  from: z.enum(DEAL_STAGES),
+  to: z.enum(DEAL_STAGES),
+  closedAt: z.iso.datetime().nullable(),
+  lostReason: z.string().max(MAX.lostReason).nullable(),
+  movedAt: z.number(),
+});
+
+/** Board and deal page; the answer carries a sealed token for Undo. */
+export async function moveDealAction(dealId: string, stage: string, lostReason?: string) {
+  const { user } = await requireMember();
+  const id = z.uuid().safeParse(dealId);
+  const to = z.enum(DEAL_STAGES).safeParse(stage);
+  const reason = z.string().trim().max(MAX.lostReason).optional().safeParse(lostReason);
+  if (!id.success || !to.success || !reason.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(moveDeal(id.data, to.data, user.id, { lostReason: reason.data || null }));
+  refresh();
+  if (!result.ok) return result;
+  const moved = result.undo.from !== result.undo.to;
+  return { ok: true, moved, undo: moved ? encryptSecret(JSON.stringify({ ...result.undo, dealId: id.data, movedAt: Date.now() }), UNDO_AAD) : undefined } as const;
+}
+
+/** Puts the deal back where the move found it, unless it has moved on since. */
+export async function undoMoveDealAction(token: string) {
+  const { user } = await requireMember();
+  let undo: MoveUndo & { dealId: string; movedAt: number };
+  try {
+    undo = undoToken.parse(JSON.parse(decryptSecret(z.string().max(4_000).parse(token), UNDO_AAD)));
+  } catch {
+    return { ok: false, error: "changed" } as const;
+  }
+  if (Date.now() - undo.movedAt > UNDO_MS) return { ok: false, error: "changed" } as const;
+  const result = await withoutQueryValues(moveDeal(undo.dealId, undo.from, user.id, { undo }));
+  refresh();
+  return result.ok ? ({ ok: true } as const) : result;
+}
+
+export async function deleteDealAction(dealId: string) {
+  await requireMember();
+  const id = z.uuid().safeParse(dealId);
+  // No revalidatePath: it would re-render this (now missing) deal's page before the client leaves it.
+  if (!id.success || !(await withoutQueryValues(deleteDeal(id.data)))) return { ok: false, error: "not_found" };
+  return { ok: true };
+}

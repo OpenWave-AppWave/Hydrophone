@@ -125,7 +125,8 @@
       "crm": "CRM"
     },
     "people": "Osoby",
-    "companies": "Firmy"
+    "companies": "Firmy",
+    "deals": "Szanse"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
@@ -267,7 +268,8 @@
   "pageHeader": {
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
     "people": "Osoby, którym sprzedajecie, od ostatnio zmienionych.",
-    "companies": "Firmy, w których pracują wasze osoby."
+    "companies": "Firmy, w których pracują wasze osoby.",
+    "deals": "To, co próbujemy sprzedać, etap po etapie."
   },
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -298,7 +300,15 @@
     "email_taken": "Ten e-mail należy już do innej osoby.",
     "company_missing": "Ta firma już nie istnieje. Wybierz inną.",
     "note_required": "Notatka musi mieć treść.",
-    "undo_expired": "Tej notatki nie można już przywrócić."
+    "undo_expired": "Tej notatki nie można już przywrócić.",
+    "invalid_amount": "Wpisz kwotę od 0 do 1 000 000 000, najwyżej z dwoma miejscami po przecinku, np. 24 000,50.",
+    "invalid_currency": "Wybierz walutę.",
+    "invalid_date": "Wpisz poprawną datę.",
+    "person_missing": "Ta osoba już nie istnieje. Wybierz inną.",
+    "person_not_in_company": "Ta osoba nie pracuje w wybranej firmie.",
+    "owner_inactive": "Wybierz aktywnego członka zespołu jako opiekuna.",
+    "changed": "Ktoś w międzyczasie przeniósł tę szansę.",
+    "move_failed": "Nie udało się przenieść szansy."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -402,5 +412,88 @@
     "deleted": "Usunięto notatkę",
     "restored": "Przywrócono notatkę",
     "unknownAuthor": "Nieznany członek zespołu"
+  },
+  "deals": {
+    "title": "Szanse",
+    "add": "Dodaj szansę",
+    "empty": "Nie ma jeszcze szans sprzedaży",
+    "emptyBody": "Dodaj to, co próbujesz sprzedać, i przesuwaj dalej w lejku, gdy sprawa postępuje.",
+    "views": {
+      "label": "Widok",
+      "board": "Tablica",
+      "list": "Lista"
+    },
+    "filters": {
+      "owner": "Opiekun",
+      "anyone": "Wszyscy",
+      "mine": "Moje",
+      "stage": "Etap",
+      "allStages": "Wszystkie etapy"
+    },
+    "search": "Szukaj szans",
+    "searchHelp": "Nazwa lub firma",
+    "count": "{count, plural, one {# szansa} few {# szanse} many {# szans} other {# szansy}}",
+    "noResults": "Żadna szansa nie pasuje do filtrów",
+    "clear": "Wyczyść filtry",
+    "columns": {
+      "title": "Szansa",
+      "stage": "Etap",
+      "amount": "Kwota",
+      "company": "Firma",
+      "owner": "Opiekun",
+      "expectedClose": "Planowane zamknięcie"
+    },
+    "fields": {
+      "title": "Nazwa",
+      "amount": "Kwota",
+      "amountHelp": "Na przykład 24 000,50. Zostaw puste, jeśli jeszcze nie wiesz.",
+      "currency": "Waluta",
+      "stage": "Etap",
+      "owner": "Opiekun",
+      "noOwner": "Bez opiekuna",
+      "company": "Firma",
+      "noCompany": "Bez firmy",
+      "person": "Osoba kontaktowa",
+      "noPerson": "Bez osoby kontaktowej",
+      "personHelp": "Osoby z wybranej firmy.",
+      "expectedClose": "Planowane zamknięcie",
+      "closedAt": "Zamknięta",
+      "lostReason": "Powód przegranej",
+      "lostReasonHelp": "Opcjonalnie, do {max} znaków."
+    },
+    "stages": {
+      "lead": "Lead",
+      "qualified": "Kwalifikacja",
+      "proposal": "Oferta",
+      "negotiation": "Negocjacje",
+      "won": "Wygrana",
+      "lost": "Przegrana"
+    },
+    "stageBoard": "Tablica lejka sprzedaży",
+    "stageFor": "Etap: {name}",
+    "dragHint": "Przeciągnij do innego etapu",
+    "emptyStage": "Brak szans",
+    "recentClosed": "Ostatnie 30 dni",
+    "details": "Szczegóły",
+    "none": "Nie podano",
+    "deactivated": "{name} (dezaktywowany)",
+    "edit": "Edytuj szansę",
+    "editTitle": "Edycja: {name}",
+    "saveChanges": "Zapisz zmiany",
+    "created": "Dodano: {name}",
+    "saved": "Zapisano zmiany",
+    "moved": "{name} → {stage}",
+    "movedBack": "Cofnięto: {name} → {stage}",
+    "lostTitle": "Oznaczyć szansę {name} jako przegraną?",
+    "lostBody": "Zapisz powód, jeśli go znasz. Pojawi się przy szansie.",
+    "markLost": "Oznacz jako przegraną",
+    "timelineCreated": "Utworzona w etapie {stage}",
+    "timelineMoved": "{from} → {to}",
+    "delete": "Usuń szansę",
+    "deleteTitle": "Usunąć szansę {name}?",
+    "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. Tego nie da się cofnąć.",
+    "deleted": "Usunięto: {name}",
+    "section": "Szanse",
+    "noDeals": "Nie ma jeszcze szans"
   }
 }

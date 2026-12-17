@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { MAX, noteInput, parseForm } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
-import { addNote, deleteNote, restoreNote } from "@/lib/notes";
+import { addNote, deleteNote, type NoteParent, restoreNote } from "@/lib/notes";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
 
-const parent = z.union([z.strictObject({ personId: z.uuid() }), z.strictObject({ companyId: z.uuid() })]);
+const parent = z.union([z.strictObject({ personId: z.uuid() }), z.strictObject({ companyId: z.uuid() }), z.strictObject({ dealId: z.uuid() })]);
 // The deleted row travels to the browser and back for Undo, sealed so it cannot be altered (author, time, parent).
 const UNDO_AAD = "note:undo";
 // Only as long as the Undo toast offers it (8 s), plus a margin for a slow answer.
@@ -20,13 +20,14 @@ const undoRow = z.object({
   body: z.string(),
   personId: z.uuid().nullable(),
   companyId: z.uuid().nullable(),
+  dealId: z.uuid().nullable(),
   authorId: z.string().nullable(),
   createdAt: z.coerce.date(),
   deletedAt: z.number(),
 });
 const refresh = () => revalidatePath("/(app)", "layout");
 
-export async function addNoteAction(to: { personId: string } | { companyId: string }, form: FormData) {
+export async function addNoteAction(to: NoteParent, form: FormData) {
   const { user } = await requireMember();
   const target = parent.safeParse(to);
   if (!target.success) return { ok: false, error: "not_found" } as const;

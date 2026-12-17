@@ -1,0 +1,219 @@
+"use client";
+
+import { cn } from "cn";
+import { GripVertical } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import Link from "next/link";
+import { type DragEvent, type PointerEvent, useOptimistic, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
+import type { DealRow } from "@/lib/deals";
+import { StageSelect, useDealMove } from "./deal-move";
+
+type BoardDeal = Pick<DealRow, "id" | "title" | "stage" | "amountMinor" | "currency" | "companyName" | "ownerName">;
+
+/** The stage column at a screen point (touch drags have no drop events); short columns count down to the bottom. */
+function stageAt(x: number, y: number): Stage | undefined {
+  const column = [...document.querySelectorAll<HTMLElement>("[data-stage]")].find((el) => {
+    const box = el.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top;
+  });
+  return DEAL_STAGES.find((s) => s === column?.dataset.stage);
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+/** Integer minor units per currency, never mixed. */
+function totals(deals: BoardDeal[]) {
+  const sums = new Map<string, number>();
+  for (const d of deals) if (d.amountMinor !== null) sums.set(d.currency, (sums.get(d.currency) ?? 0) + d.amountMinor);
+  return [...sums].sort(([a], [b]) => a.localeCompare(b));
+}
+
+/**
+ * The pipeline, adapted from MailOcean's CRM board: one column per stage. Cards move by drag and drop (HTML5 with a
+ * mouse, the grip with touch or pen) or with each card's stage select (the keyboard and screen-reader path). Every
+ * move shows at once, rolls back when the server refuses it and offers Undo.
+ */
+export function Board({ deals }: { deals: BoardDeal[] }) {
+  const t = useTranslations("deals");
+  const format = useFormatter();
+  const [items, moveOptimistic] = useOptimistic(deals, (state, moved: { id: string; stage: Stage }) => state.map((d) => (d.id === moved.id ? { ...d, stage: moved.stage } : d)));
+  const [moved, setMoved] = useState<string | null>(null);
+  const { move, dialog } = useDealMove((id, stage) => {
+    setMoved(id);
+    moveOptimistic({ id, stage });
+  });
+  const [over, setOver] = useState<Stage | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  // Touch drag: the finger's position for the floating label; the ref blocks a parallel HTML5 drag.
+  const [ghost, setGhost] = useState<{ title: string; x: number; y: number } | null>(null);
+  const touchDrag = useRef<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastStep = useRef(0);
+
+  const money = (minor: number, currency: string) => format.number(minor / 100, { style: "currency", currency });
+  const dropOn = (stage: Stage, id: string) => {
+    // Only cards from this board: dropped text that happens to be some deal's id moves nothing.
+    const found = items.find((d) => d.id === id);
+    if (found) move(found, stage);
+  };
+  const endDrag = () => {
+    touchDrag.current = null;
+    setDragging(null);
+    setGhost(null);
+    setOver(null);
+  };
+  const drop = (stage: Stage) => (e: DragEvent) => {
+    e.preventDefault();
+    // The moved card remounts in its new column, so its own dragend never reaches React: reset here.
+    endDrag();
+    dropOn(stage, e.dataTransfer.getData("text/plain"));
+  };
+  const grip = (deal: BoardDeal) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      // A mouse drags the whole card with HTML5 drag and drop.
+      if (e.pointerType === "mouse") return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      touchDrag.current = deal.id;
+      setDragging(deal.id);
+      setGhost({ title: deal.title, x: e.clientX, y: e.clientY });
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      if (touchDrag.current !== deal.id) return;
+      setGhost({ title: deal.title, x: e.clientX, y: e.clientY });
+      setOver(stageAt(e.clientX, e.clientY) ?? null);
+      // Near an edge the board steps one column (it snaps per column), at most every 500 ms.
+      // shortcut: steps only while the finger moves; a timer-driven scroll if members ask for it.
+      const box = scroller.current?.getBoundingClientRect();
+      const edge = box && (e.clientX < box.left + 48 ? -1 : e.clientX > box.right - 48 ? 1 : 0);
+      if (edge && e.timeStamp - lastStep.current > 500) {
+        lastStep.current = e.timeStamp;
+        scroller.current?.scrollBy({ left: edge * 300, behavior: "smooth" });
+      }
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => {
+      if (touchDrag.current !== deal.id) return;
+      const stage = stageAt(e.clientX, e.clientY);
+      endDrag();
+      if (stage) dropOn(stage, deal.id);
+    },
+    onPointerCancel: endDrag,
+  });
+
+  return (
+    <>
+      <div ref={scroller} role="group" aria-label={t("stageBoard")} className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:snap-proximity md:px-0">
+        {DEAL_STAGES.map((stage) => {
+          const inStage = items.filter((d) => d.stage === stage);
+          const target = over === stage && dragging !== null && items.find((d) => d.id === dragging)?.stage !== stage;
+          const closed = stage === "won" || stage === "lost";
+          return (
+            <section
+              key={stage}
+              data-stage={stage}
+              aria-labelledby={`stage-${stage}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(stage);
+              }}
+              onDragLeave={() => setOver((current) => (current === stage ? null : current))}
+              onDrop={drop(stage)}
+              className={cn(
+                "glass-dense grid w-[min(18rem,85vw)] shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-120",
+                target && "border-brand-ink ring-2 ring-brand/40",
+              )}
+            >
+              <header className="grid gap-0.5 px-1">
+                <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-semibold">
+                  {t(`stages.${stage}`)}
+                  <span className="font-normal text-muted-foreground tabular-nums">{inStage.length}</span>
+                  {closed && <span className="ml-auto text-xs font-normal text-muted-foreground">{t("recentClosed")}</span>}
+                </h2>
+                <p className="flex min-h-4 flex-wrap gap-x-3 text-xs text-text-secondary tabular-nums">
+                  {totals(inStage).map(([currency, sum]) => (
+                    <span key={currency}>{money(sum, currency)}</span>
+                  ))}
+                </p>
+              </header>
+              {/* Long columns scroll on their own, so every stage stays in view. */}
+              <ol className="-mr-1 grid max-h-[calc(100dvh-18rem)] gap-2 overflow-y-auto pr-1">
+                {inStage.map((deal) => (
+                  <li
+                    key={deal.id}
+                    draggable
+                    onDragStart={(e) => {
+                      if (touchDrag.current) return e.preventDefault();
+                      e.dataTransfer.setData("text/plain", deal.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragging(deal.id);
+                    }}
+                    onDragEnd={endDrag}
+                    className={cn(
+                      "grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color,opacity] duration-120 hover:border-input active:cursor-grabbing",
+                      dragging === deal.id && "opacity-50",
+                      moved === deal.id && "value-flash",
+                    )}
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <div className="grid min-w-0 gap-0.5">
+                        <Link href={`/deals/${deal.id}`} className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline max-md:py-1">
+                          {deal.title}
+                        </Link>
+                        {deal.companyName && <span className="truncate text-xs text-text-secondary">{deal.companyName}</span>}
+                      </div>
+                      {/* Touch and pen drag from the grip (the card itself keeps scrolling); the stage select is the accessible path. */}
+                      <span
+                        aria-hidden="true"
+                        title={t("dragHint")}
+                        {...grip(deal)}
+                        className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground max-md:size-11"
+                      >
+                        <GripVertical className="size-4" />
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StageSelect
+                        deal={deal}
+                        label={t("stageFor", { name: deal.title })}
+                        onMove={(next) => move(deal, next)}
+                        className="h-7 min-w-0 border-transparent bg-transparent px-2 text-xs text-text-secondary shadow-none hover:border-input focus-visible:border-ring max-md:h-11"
+                      />
+                      {deal.amountMinor !== null && <span className="ml-auto text-xs font-medium whitespace-nowrap tabular-nums">{money(deal.amountMinor, deal.currency)}</span>}
+                      {deal.ownerName && (
+                        <span title={deal.ownerName} className={cn("grid size-6 shrink-0 place-items-center rounded-full bg-accent text-[0.625rem] font-semibold text-text-secondary", deal.amountMinor === null && "ml-auto")}>
+                          <span aria-hidden="true">{initials(deal.ownerName)}</span>
+                          <span className="sr-only">{deal.ownerName}</span>
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {target && <div aria-hidden="true" className="h-14 rounded-md border-2 border-dashed border-brand-ink/50" />}
+              {inStage.length === 0 && !target && <p className="px-1 text-xs text-muted-foreground">{t("emptyStage")}</p>}
+            </section>
+          );
+        })}
+      </div>
+      {ghost &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="glass-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium shadow-lg"
+            style={{ left: ghost.x, top: ghost.y, transform: "translate(-50%, calc(-100% - 16px))" }}
+          >
+            {ghost.title}
+          </div>,
+          document.body,
+        )}
+      {dialog}
+    </>
+  );
+}

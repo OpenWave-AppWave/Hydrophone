@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, date, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
+import { CURRENCIES, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
 
 export * from "./auth-schema";
 
@@ -112,7 +113,55 @@ export const person = pgTable(
   ],
 );
 
-/** A typed note on exactly one person or one company; later features add voice notes to the same timeline. */
+const inList = (column: unknown, values: readonly string[]) => sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+
+export const deal = pgTable(
+  "deal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    // Minor units (grosze, cents): never floats.
+    amountMinor: bigint("amount_minor", { mode: "number" }),
+    currency: text("currency").notNull().default("PLN"),
+    stage: text("stage", { enum: DEAL_STAGES }).notNull().default("lead"),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    companyId: uuid("company_id").references(() => company.id, { onDelete: "set null" }),
+    personId: uuid("person_id").references(() => person.id, { onDelete: "set null" }),
+    expectedClose: date("expected_close"),
+    closedAt: timestamp("closed_at"),
+    lostReason: text("lost_reason"),
+    createdById: text("created_by_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("deal_currency_check", inList(table.currency, CURRENCIES)),
+    check("deal_stage_check", inList(table.stage, DEAL_STAGES)),
+    check("deal_amount_check", sql`${table.amountMinor} between 0 and ${sql.raw(String(MAX_AMOUNT_MINOR))}`),
+    index("deal_stage_updated_idx").on(table.stage, table.updatedAt.desc()),
+    index("deal_owner_idx").on(table.ownerId),
+    index("deal_company_idx").on(table.companyId),
+    index("deal_person_idx").on(table.personId),
+  ],
+);
+
+/** Append-only history of a deal's stage (written with the deal update, gone with the deal). */
+export const dealStageChange = pgTable(
+  "deal_stage_change",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deal.id, { onDelete: "cascade" }),
+    fromStage: text("from_stage", { enum: DEAL_STAGES }),
+    toStage: text("to_stage", { enum: DEAL_STAGES }).notNull(),
+    actorId: text("actor_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc())],
+);
+
+/** A typed note on exactly one person, company or deal; later features add voice notes to the same timeline. */
 export const note = pgTable(
   "note",
   {
@@ -120,13 +169,15 @@ export const note = pgTable(
     body: text("body").notNull(),
     personId: uuid("person_id").references(() => person.id, { onDelete: "cascade" }),
     companyId: uuid("company_id").references(() => company.id, { onDelete: "cascade" }),
+    dealId: uuid("deal_id").references(() => deal.id, { onDelete: "cascade" }),
     authorId: text("author_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
-    check("note_parent_check", sql`num_nonnulls(${table.personId}, ${table.companyId}) = 1`),
+    check("note_parent_check", sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1`),
     index("note_person_idx").on(table.personId, table.createdAt.desc()),
     index("note_company_idx").on(table.companyId, table.createdAt.desc()),
+    index("note_deal_idx").on(table.dealId, table.createdAt.desc()),
   ],
 );
 

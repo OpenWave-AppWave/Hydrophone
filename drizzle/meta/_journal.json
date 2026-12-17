@@ -22,6 +22,20 @@
       "when": 1797537383675,
       "tag": "0002_crm_core",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797538740498,
+      "tag": "0003_deal_pipeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797540510947,
+      "tag": "0004_deal_amount_check",
+      "breakpoints": true
     }
   ]
 }

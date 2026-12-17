@@ -3,10 +3,11 @@ import { note, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/team";
 
-export type NoteParent = { personId: string } | { companyId: string };
+export type NoteParent = { personId: string } | { companyId: string } | { dealId: string };
 export type NoteRow = typeof note.$inferSelect;
 
-const parentWhere = (parent: NoteParent) => ("personId" in parent ? eq(note.personId, parent.personId) : eq(note.companyId, parent.companyId));
+const parentWhere = (parent: NoteParent) =>
+  "personId" in parent ? eq(note.personId, parent.personId) : "companyId" in parent ? eq(note.companyId, parent.companyId) : eq(note.dealId, parent.dealId);
 
 /** Newest first, with the author's name (kept for deactivated members). shortcut: every note at once; page it once timelines grow long. */
 export function listNotes(parent: NoteParent) {
@@ -18,7 +19,7 @@ export function listNotes(parent: NoteParent) {
     .orderBy(desc(note.createdAt), desc(note.id));
 }
 
-/** False when the person or company no longer exists. */
+/** False when the person, company or deal no longer exists. */
 export async function addNote(authorId: string, parent: NoteParent, body: string) {
   try {
     await db.insert(note).values({ ...parent, authorId, body });
@@ -35,7 +36,7 @@ export async function deleteNote(id: string) {
   return row ?? null;
 }
 
-/** Undo: puts a deleted note back with its id, author and time; false when its person or company is gone meanwhile. */
+/** Undo: puts a deleted note back with its id, author and time; false when its person, company or deal is gone meanwhile. */
 export async function restoreNote(row: NoteRow) {
   try {
     await db.insert(note).values(row).onConflictDoNothing();

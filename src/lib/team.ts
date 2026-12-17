@@ -360,3 +360,8 @@ export async function getTeam() {
   ]);
   return { members, invites, events };
 }
+
+/** Active members by name, for pickers such as a deal's owner. */
+export function activeMembers() {
+  return db.select({ id: user.id, name: user.name }).from(user).where(isNull(user.deactivatedAt)).orderBy(user.name);
+}

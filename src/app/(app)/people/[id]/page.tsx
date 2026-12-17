@@ -13,6 +13,7 @@ import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { getPerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
+import { DealsSection } from "../../deals/deals-section";
 import { deletePersonAction } from "../actions";
 
 // One lookup per request for the title and the page; a malformed id is simply not found.
@@ -68,6 +69,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
         }
       />
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="grid gap-4">
         <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
           <h2 id="details-title" className="text-base font-semibold">
             {t("people.details")}
@@ -81,6 +83,8 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
             ))}
           </dl>
         </section>
+        <DealsSection parent={{ personId: found.id }} />
+        </div>
         <Timeline parent={{ personId: found.id }} />
       </div>
     </div>

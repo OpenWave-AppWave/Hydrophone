@@ -34,7 +34,9 @@ for (const variant of VARIANTS) {
     const companyId = sql(`insert into company (name, website, city) values ('A11y ${t}', 'https://a11y.example', 'Gdańsk') returning id;`).trim();
     const personId = sql(`insert into person (first_name, last_name, title, company_id) values ('Łucja', 'A11y ${t}', 'CTO', '${companyId}') returning id;`).trim();
     sql(`insert into note (body, person_id) values ('Called about the offer', '${personId}');`);
-    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`]) {
+    const dealId = sql(`insert into deal (title, amount_minor, company_id, person_id, owner_id) values ('A11y deal ${t}', 2400050, '${companyId}', '${personId}', (select id from "user" where email = '${member.email}')) returning id;`).trim();
+    sql(`insert into deal_stage_change (deal_id, to_stage) values ('${dealId}', 'lead');`);
+    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`]) {
       await audit(page, path);
     }
   });

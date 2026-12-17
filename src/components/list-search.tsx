@@ -20,11 +20,11 @@ export function ListSearch({ label, help, q }: { label: string; help: string; q?
   );
 }
 
-/** Previous / next under a list; keeps the search. */
-export async function Pager({ path, q, page, pages }: { path: string; q?: string; page: number; pages: number }) {
+/** Previous / next under a list; keeps the search and any other filters in `params`. */
+export async function Pager({ path, q, params, page, pages }: { path: string; q?: string; params?: Record<string, string>; page: number; pages: number }) {
   if (pages <= 1) return null;
   const t = await getTranslations("pagination");
-  const href = (to: number) => `${path}?${new URLSearchParams({ ...(q && { q }), ...(to > 1 && { page: String(to) }) })}`;
+  const href = (to: number) => `${path}?${new URLSearchParams({ ...params, ...(q && { q }), ...(to > 1 && { page: String(to) }) })}`;
   const link = "inline-flex items-center rounded-md px-2 font-medium text-brand-ink underline-offset-4 hover:underline max-md:min-h-11";
   return (
     <nav aria-label={t("label")} className="flex items-center justify-between gap-3 text-sm">

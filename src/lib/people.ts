@@ -1,4 +1,4 @@
-import { count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { company, person } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
@@ -93,4 +93,12 @@ export async function updatePerson(id: string, input: PersonInput): Promise<Save
 export async function deletePerson(id: string) {
   const rows = await db.delete(person).where(eq(person.id, id)).returning({ id: person.id });
   return rows.length > 0;
+}
+
+/** For the deal form's contact select. shortcut: every person in one native select; a search field once there are thousands. */
+export function personOptions() {
+  return db
+    .select({ id: person.id, firstName: person.firstName, lastName: person.lastName, companyId: person.companyId })
+    .from(person)
+    .orderBy(asc(sql`lower(${person.firstName})`), asc(person.id));
 }

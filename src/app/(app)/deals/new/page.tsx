@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { z } from "zod";
+import { PageHeader } from "@/components/page-header";
+import { withoutQueryValues } from "@/lib/db";
+import { requireMember } from "@/lib/session";
+import { DealForm } from "../deal-form";
+import { dealFormOptions } from "../options";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("deals"))("add") };
+}
+
+const prefill = z.uuid().catch("");
+
+/** `?company=` and `?person=` prefill the links (from a company or person page). */
+export default async function NewDealPage({ searchParams }: PageProps<"/deals/new">) {
+  const { user } = await requireMember();
+  const params = await searchParams;
+  const [options, t] = await Promise.all([withoutQueryValues(dealFormOptions()), getTranslations("deals")]);
+  const person = options.people.find((p) => p.id === prefill.parse(params.person));
+  const companyId = prefill.parse(params.company) || person?.companyId || "";
+  return (
+    <div className="grid gap-6">
+      <PageHeader title={t("add")} />
+      <section aria-label={t("add")} className="glass-dense max-w-3xl rounded-lg p-5">
+        <DealForm
+          dealId={null}
+          initial={{
+            title: "",
+            amountMinor: null,
+            currency: "PLN",
+            stage: "lead",
+            ownerId: user.id,
+            companyId: options.companies.some((c) => c.id === companyId) ? companyId : null,
+            personId: person?.id ?? null,
+            expectedClose: null,
+            lostReason: null,
+          }}
+          {...options}
+        />
+      </section>
+    </div>
+  );
+}

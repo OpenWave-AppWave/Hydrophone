@@ -8,8 +8,9 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { addNoteAction, deleteNoteAction, restoreNoteAction } from "@/app/(app)/notes/actions";
 import { MAX } from "@/lib/crm-input";
+import type { NoteParent } from "@/lib/notes";
 
-export function NoteForm({ parent }: { parent: { personId: string } | { companyId: string } }) {
+export function NoteForm({ parent }: { parent: NoteParent }) {
   const t = useTranslations();
   const toast = useToast();
   const [error, setError] = useState<string>();
