@@ -3,7 +3,7 @@ import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
 import { parseAmount } from "@/lib/money";
 
 /** Field limits, shared by the schemas and the forms' `maxLength`. */
-export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500 } as const;
+export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300 } as const;
 
 const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
 const optional = (max: number) =>
@@ -78,6 +78,26 @@ export const dealInput = z.object({
   lostReason: optional(MAX.lostReason),
 });
 export type DealInput = z.output<typeof dealInput>;
+
+const optionalId = (error: string) => z.union([z.literal(""), z.uuid(error)]).transform((s) => s || null);
+
+export const taskInput = z
+  .object({
+    title: required(MAX.task),
+    dueDate: z.union([z.literal(""), z.iso.date("invalid_date")]).transform((s) => s || null),
+    dueTime: z.union([z.literal(""), z.iso.time({ precision: -1, error: "invalid_time" })]).transform((s) => s || null),
+    // better-auth ids are opaque strings; the foreign key and the active check in tasks.ts decide.
+    assigneeId: z
+      .string()
+      .max(100, "assignee_inactive")
+      .transform((s) => s || null),
+    personId: optionalId("not_found"),
+    companyId: optionalId("not_found"),
+    dealId: optionalId("not_found"),
+  })
+  .refine((t) => !t.dueTime || t.dueDate, { message: "time_without_date", path: ["dueTime"] })
+  .refine((t) => [t.personId, t.companyId, t.dealId].filter(Boolean).length <= 1, { message: "not_found", path: ["personId"] });
+export type TaskInput = z.output<typeof taskInput>;
 
 export const noteInput = z.object({ body: z.string().trim().min(1, "note_required").max(MAX.note, "too_long") });
 

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, date, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 import { CURRENCIES, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
 
@@ -161,6 +162,8 @@ export const dealStageChange = pgTable(
   (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc())],
 );
 
+export const NOTE_KINDS = ["note", "task_done"] as const;
+
 /** A typed note on exactly one person, company or deal; later features add voice notes to the same timeline. */
 export const note = pgTable(
   "note",
@@ -171,14 +174,66 @@ export const note = pgTable(
     companyId: uuid("company_id").references(() => company.id, { onDelete: "cascade" }),
     dealId: uuid("deal_id").references(() => deal.id, { onDelete: "cascade" }),
     authorId: text("author_id").references(() => user.id),
+    // `task_done`: written when a linked task is completed (body = the task's title), removed when it is reopened.
+    kind: text("kind", { enum: NOTE_KINDS }).notNull().default("note"),
+    taskId: uuid("task_id").references((): AnyPgColumn => task.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
+    check("note_kind_check", inList(table.kind, NOTE_KINDS)),
+    index("note_task_idx").on(table.taskId),
     check("note_parent_check", sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1`),
     index("note_person_idx").on(table.personId, table.createdAt.desc()),
     index("note_company_idx").on(table.companyId, table.createdAt.desc()),
     index("note_deal_idx").on(table.dealId, table.createdAt.desc()),
   ],
+);
+
+/** A to-do with an optional due day (Europe/Warsaw calendar date) and time, linked to at most one record. */
+export const task = pgTable(
+  "task",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    dueDate: date("due_date"),
+    dueTime: time("due_time"),
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    // Deleting the record keeps an open task without its link; done tasks are deleted with the record (people.ts etc.).
+    personId: uuid("person_id").references(() => person.id, { onDelete: "set null" }),
+    companyId: uuid("company_id").references(() => company.id, { onDelete: "set null" }),
+    dealId: uuid("deal_id").references(() => deal.id, { onDelete: "set null" }),
+    doneAt: timestamp("done_at"),
+    doneById: text("done_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("task_link_check", sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) <= 1`),
+    check("task_time_check", sql`${table.dueTime} is null or ${table.dueDate} is not null`),
+    index("task_assignee_idx").on(table.assigneeId, table.doneAt, table.dueDate),
+    index("task_person_idx").on(table.personId),
+    index("task_company_idx").on(table.companyId),
+    index("task_deal_idx").on(table.dealId),
+  ],
+);
+
+export const REMINDER_STATUSES = ["sending", "sent", "failed"] as const;
+
+/** One morning task email per member and Warsaw day; the row is the claim (task-reminders.ts). */
+export const taskReminder = pgTable(
+  "task_reminder",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    status: text("status", { enum: REMINDER_STATUSES }).notNull(),
+    attempts: integer("attempts").notNull().default(1),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] }), check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES))],
 );
 
 export const SETTING_NAMES = ["system_smtp"] as const;

@@ -7,6 +7,8 @@ export type SystemMailContent = {
   preheader: string;
   heading: string;
   paragraphs: string[];
+  /** A list of links (a reminder's tasks), each text linking to its own page. */
+  links?: { text: string; url: string }[];
   button?: { label: string; url: string };
   /** Under the button, e.g. the link written out for clients that block buttons. */
   after?: string[];
@@ -41,6 +43,7 @@ export function systemMailHtml(c: SystemMailContent) {
   .at-muted { color:#8b8f98 !important; }
   .at-btn { background:#6ee7b7 !important; }
   .at-btn-link { color:#0b0b10 !important; }
+  .at-link { color:#6ee7b7 !important; }
 }
 </style>
 </head>
@@ -58,6 +61,7 @@ export function systemMailHtml(c: SystemMailContent) {
 <tr><td class="at-card" style="background:#ffffff;border:1px solid #e3e7ea;border-radius:14px;padding:28px 28px 14px">
 <h1 class="at-heading" style="margin:0 0 14px;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-0.01em;color:#0b0b10">${escape(c.heading)}</h1>
 ${c.paragraphs.map((t) => p(t, "font-size:15px;line-height:1.6;color:#3a3f47")).join("\n")}
+${c.links?.length ? `<ul style="margin:0 0 14px;padding-left:20px">${c.links.map((l) => `<li class="at-text" style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#3a3f47"><a class="at-link" href="${escape(l.url)}" style="color:#047857;text-decoration:underline">${escape(l.text)}</a></li>`).join("")}</ul>` : ""}
 ${button}
 ${(c.after ?? []).map((t) => `<p class="at-muted" style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#6b7079;word-break:break-word;overflow-wrap:anywhere">${escape(t)}</p>`).join("\n")}
 </td></tr>

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/team";
 
 export type NoteParent = { personId: string } | { companyId: string } | { dealId: string };
-export type NoteRow = typeof note.$inferSelect;
+export type NoteRow = typeof note.$inferInsert;
 
 const parentWhere = (parent: NoteParent) =>
   "personId" in parent ? eq(note.personId, parent.personId) : "companyId" in parent ? eq(note.companyId, parent.companyId) : eq(note.dealId, parent.dealId);
@@ -12,7 +12,7 @@ const parentWhere = (parent: NoteParent) =>
 /** Newest first, with the author's name (kept for deactivated members). shortcut: every note at once; page it once timelines grow long. */
 export function listNotes(parent: NoteParent) {
   return db
-    .select({ id: note.id, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name })
+    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
     .where(parentWhere(parent))

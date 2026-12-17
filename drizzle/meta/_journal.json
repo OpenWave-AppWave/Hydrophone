@@ -36,6 +36,13 @@
       "when": 1797540510947,
       "tag": "0004_deal_amount_check",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797540925409,
+      "tag": "0005_tasks_reminders",
+      "breakpoints": true
     }
   ]
 }

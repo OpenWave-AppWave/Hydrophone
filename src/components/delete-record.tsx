@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 /** Delete button with a confirm dialog naming the record; back to the list with a toast. Labels from `<ns>.delete*`. */
-export function DeleteRecord({ ns, name, action, listHref }: { ns: "people" | "companies" | "deals"; name: string; action: () => Promise<{ ok: boolean; error?: string }>; listHref: string }) {
+export function DeleteRecord({ ns, name, action, listHref }: { ns: "people" | "companies" | "deals" | "tasks"; name: string; action: () => Promise<{ ok: boolean; error?: string }>; listHref: string }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();

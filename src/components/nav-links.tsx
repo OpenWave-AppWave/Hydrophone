@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Handshake, House, Plug, UserRound, Users } from "lucide-react";
+import { Building2, Handshake, House, ListChecks, Plug, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +14,7 @@ export const NAV_GROUPS = [
   {
     key: "crm",
     items: [
+      { href: "/tasks", key: "tasks", icon: ListChecks },
       { href: "/deals", key: "deals", icon: Handshake },
       { href: "/people", key: "people", icon: UserRound },
       { href: "/companies", key: "companies", icon: Building2 },
@@ -38,7 +39,10 @@ export function RailTip({ label, children }: { label: ReactNode; children: React
   );
 }
 
-export function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+/** The member's open tasks due today or earlier, for the Tasks pill (coral when any is overdue, mint otherwise). */
+export type TaskCounts = { due: number; overdue: number };
+
+export function NavLinks({ collapsed = false, onNavigate, tasks }: { collapsed?: boolean; onNavigate?: () => void; tasks: TaskCounts }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const id = useId();
@@ -62,6 +66,9 @@ export function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolea
           <ul aria-labelledby={group.key ? `${id}-${group.key}` : undefined} className="grid gap-1">
             {group.items.map(({ href, key, icon: Icon }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              const count = key === "tasks" ? tasks.due : 0;
+              const spoken = count > 0 ? (tasks.overdue ? t("tasksOverdue", { count, overdue: tasks.overdue }) : t("tasksDue", { count })) : null;
+              const tone = tasks.overdue ? "bg-destructive text-destructive-foreground" : "bg-brand-ink text-background";
               const link = (
                 <Link
                   href={href}
@@ -75,9 +82,37 @@ export function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolea
                 >
                   <Icon className="size-4 shrink-0 transition-transform duration-[240ms] ease-glide group-hover/nav:translate-x-0.5" aria-hidden="true" />
                   <span className={cn(collapsed && "sr-only")}>{t(key)}</span>
+                  {spoken &&
+                    (collapsed ? (
+                      <span className={cn("absolute top-1.5 right-1.5 size-2 animate-pop rounded-full", tone)}>
+                        <span className="sr-only">{spoken}</span>
+                      </span>
+                    ) : (
+                      <span className={cn("ml-auto animate-pop rounded-full px-1.5 text-xs font-semibold tabular-nums", tone)}>
+                        <span aria-hidden="true">{count}</span>
+                        <span className="sr-only">{spoken}</span>
+                      </span>
+                    ))}
                 </Link>
               );
-              return <li key={href}>{collapsed ? <RailTip label={t(key)}>{link}</RailTip> : link}</li>;
+              return (
+                <li key={href}>
+                  {collapsed ? (
+                    <RailTip
+                      label={
+                        <>
+                          {t(key)}
+                          {spoken && <span className="block font-normal text-text-secondary">{spoken}</span>}
+                        </>
+                      }
+                    >
+                      {link}
+                    </RailTip>
+                  ) : (
+                    link
+                  )}
+                </li>
+              );
             })}
           </ul>
         </div>

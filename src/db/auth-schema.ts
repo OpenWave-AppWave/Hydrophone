@@ -16,6 +16,7 @@ export const user = pgTable("user", {
   mustChangePassword: boolean("must_change_password").default(false),
   deactivatedAt: timestamp("deactivated_at"),
   lastSignInAt: timestamp("last_sign_in_at"),
+  taskEmail: boolean("task_email").default(true).notNull(),
 });
 
 export const session = pgTable(

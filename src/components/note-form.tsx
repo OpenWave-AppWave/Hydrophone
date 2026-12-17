@@ -61,6 +61,8 @@ export function NoteEntry({ id, label, children }: { id: string; label: string; 
       title: t("notes.deleted"),
       undo: async () => {
         const restored = await restoreNoteAction(result.undo);
+        // Undo before the delete's refresh arrived keeps this entry mounted: show it again.
+        if (restored.ok) setHidden(false);
         toast(restored.ok ? { title: t("notes.restored") } : { variant: "error", title: t(`errors.${restored.error}`) });
       },
     });

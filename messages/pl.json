@@ -108,7 +108,11 @@
     "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
     "changePassword": "Zmień hasło",
     "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
-    "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach."
+    "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
+    "taskEmailTitle": "Przypomnienia",
+    "taskEmail": "Wysyłaj mi rano listę zadań",
+    "taskEmailHelp": "O 7:00 (czasu warszawskiego), w dni, gdy masz zadania na dziś lub zaległe.",
+    "taskEmailSaved": "Zapisano."
   },
   "nav": {
     "label": "Nawigacja główna",
@@ -126,14 +130,21 @@
     },
     "people": "Osoby",
     "companies": "Firmy",
-    "deals": "Szanse"
+    "deals": "Szanse",
+    "tasks": "Zadania",
+    "tasksDue": "{count, plural, one {# zadanie do zrobienia} few {# zadania do zrobienia} many {# zadań do zrobienia} other {# zadania do zrobienia}}",
+    "tasksOverdue": "{count, plural, one {# zadanie do zrobienia, zaległe} few {# zadania do zrobienia, zaległe: {overdue}} many {# zadań do zrobienia, zaległe: {overdue}} other {# zadania do zrobienia, zaległe: {overdue}}}"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
-    "description": "Twoje kontakty, deale i kolejne kroki.",
-    "emptyTitle": "Na razie pusto",
-    "emptyBody": "Osoby, firmy, deale i notatki głosowe pojawią się wkrótce. Tymczasem zaproś zespół.",
-    "emptyAction": "Zaproś zespół"
+    "description": "Co jest na dziś i na ten tydzień.",
+    "overdue": "Zaległe",
+    "today": "Dziś",
+    "next": "Najbliższe 7 dni",
+    "nothingTitle": "Na dziś nic nie ma",
+    "nothingBody": "Zaległych zadań też nie. Zaplanuj kolejny krok poniżej.",
+    "quickAdd": "Dodaj zadanie",
+    "allTasks": "Wszystkie zadania"
   },
   "integrations": {
     "title": "Integracje",
@@ -214,7 +225,10 @@
       "actions": "Akcje",
       "active": "Aktywny",
       "deactivated": "Dezaktywowany",
-      "actionsFor": "Akcje dla {name}"
+      "actionsFor": "Akcje dla {name}",
+      "deactivatedTitle": "Dezaktywowani ({count})",
+      "deactivatedRecent": "Ostatnio dezaktywowani: {shown} z {count}.",
+      "showAllDeactivated": "Pokaż wszystkich ({count})"
     },
     "temporaryPassword": {
       "action": "Ustaw hasło tymczasowe",
@@ -260,7 +274,8 @@
         "password_reset_requested": "Prośba o reset hasła",
         "password_reset": "Reset hasła przez e-mail",
         "smtp_saved": "Zapisano serwer poczty systemowej",
-        "smtp_removed": "Usunięto serwer poczty systemowej"
+        "smtp_removed": "Usunięto serwer poczty systemowej",
+        "password_changed": "Zmiana hasła"
       },
       "system": "System"
     }
@@ -269,7 +284,8 @@
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
     "people": "Osoby, którym sprzedajecie, od ostatnio zmienionych.",
     "companies": "Firmy, w których pracują wasze osoby.",
-    "deals": "To, co próbujemy sprzedać, etap po etapie."
+    "deals": "To, co próbujemy sprzedać, etap po etapie.",
+    "tasks": "Wszystko do zrobienia, według terminu."
   },
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -308,7 +324,11 @@
     "person_not_in_company": "Ta osoba nie pracuje w wybranej firmie.",
     "owner_inactive": "Wybierz aktywnego członka zespołu jako opiekuna.",
     "changed": "Ktoś w międzyczasie przeniósł tę szansę.",
-    "move_failed": "Nie udało się przenieść szansy."
+    "move_failed": "Nie udało się przenieść szansy.",
+    "assignee_inactive": "Wybierz aktywnego członka zespołu.",
+    "invalid_time": "Wpisz godzinę, np. 09:30.",
+    "time_without_date": "Godzina wymaga terminu.",
+    "task_changed": "Ktoś w międzyczasie zmienił to zadanie."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -495,5 +515,72 @@
     "deleted": "Usunięto: {name}",
     "section": "Szanse",
     "noDeals": "Nie ma jeszcze szans"
+  },
+  "tasks": {
+    "title": "Zadania",
+    "section": "Zadania",
+    "add": "Dodaj zadanie",
+    "adding": "Dodawanie…",
+    "added": "Dodano zadanie",
+    "save": "Zapisz zadanie",
+    "saved": "Zapisano zadanie",
+    "empty": "Nie ma jeszcze zadań",
+    "emptyBody": "Dodaj kolejny krok przy osobie, firmie lub szansie albo tutaj.",
+    "noResults": "Żadne zadanie nie pasuje do filtrów",
+    "clear": "Wyczyść filtry",
+    "count": "{count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}}",
+    "fields": {
+      "title": "Zadanie",
+      "dueDate": "Termin",
+      "dueTime": "Godzina",
+      "assignee": "Przypisane do",
+      "link": "Dotyczy"
+    },
+    "unassigned": "Nikt",
+    "filters": {
+      "assignee": "Przypisane do",
+      "me": "Mnie",
+      "anyone": "Wszystkich",
+      "status": "Stan",
+      "open": "Otwarte",
+      "done": "Zrobione",
+      "due": "Termin",
+      "overdue": "Zaległe",
+      "today": "Dziś",
+      "week": "Ten tydzień",
+      "any": "Dowolny"
+    },
+    "columns": {
+      "done": "Zrobione",
+      "title": "Zadanie",
+      "due": "Termin",
+      "assignee": "Przypisane do",
+      "record": "Dotyczy"
+    },
+    "complete": "Oznacz „{title}” jako zrobione",
+    "reopen": "Oznacz „{title}” jako niezrobione",
+    "completed": "Zrobione: {title}",
+    "reopened": "Przywrócono: {title}",
+    "overdue": "Zaległe",
+    "noDue": "Bez terminu",
+    "dueToday": "Dziś",
+    "edit": "Edytuj",
+    "editTitle": "Edytuj zadanie",
+    "delete": "Usuń zadanie",
+    "deleteTitle": "Usunąć „{name}”?",
+    "deleteBody": "Zadanie zniknie dla wszystkich. Wpis na osi czasu zostanie.",
+    "deleted": "Usunięto: {name}",
+    "timelineDone": "Zrobione zadanie: {title}",
+    "noTasks": "Brak otwartych zadań.",
+    "mail": {
+      "subject": "{count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}} na dziś",
+      "heading": "Twoje zadania na dziś",
+      "today": "{title} (dziś)",
+      "todayAt": "{title} (dziś o {time})",
+      "overdue": "{title} (zaległe od {date})",
+      "button": "Otwórz Hydrophone",
+      "fallback": "Jeśli przycisk nie działa, otwórz ten adres:",
+      "footer": "Dostajesz tę wiadomość, bo masz zadania z terminem. Wyłączysz ją na stronie Konto: {url}"
+    }
   }
 }

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
 import { type Browser, type BrowserContextOptions, test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
@@ -60,3 +61,16 @@ export function sql(query: string) {
 }
 
 export const tag = () => randomBytes(3).toString("hex");
+
+/**
+ * WCAG 2.1 AA violations of the page once its entrance animations have finished: axe measures contrast on what is
+ * painted, and content fading in (`animate-enter` starts at 40% opacity) reads as low contrast. Endless decorative
+ * loops (`animate-float`, `animate-live`) never finish and are not waited for.
+ */
+export async function wcagViolations(page: Page) {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  );
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  return violations;
+}

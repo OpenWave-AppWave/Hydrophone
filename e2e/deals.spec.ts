@@ -34,8 +34,8 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   await page.getByLabel("Contact person").selectOption({ label: `Łukasz Nowak${t}` });
   await page.getByLabel("Expected close").fill("2027-01-31");
   await page.getByRole("button", { name: "Add deal" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(toast(page, `${title} added`)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   const details = page.getByRole("region", { name: "Details" });
   await expect(details).toContainText("PLN 24,000.50");
   await expect(details).toContainText("Jan 31, 2027");
@@ -48,8 +48,9 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   await page.goto(`/companies/${companyId}`);
   await expect(page.getByRole("region", { name: /Deals/ }).getByRole("link", { name: new RegExp(title) })).toBeVisible();
 
+  // A member's language is set by their first sign-in, so the Polish view needs one who signs in from Polish.
   const polish = await newUserPage(browser, { locale: "pl-PL" });
-  await signIn(polish, member);
+  await signIn(polish, createMember("dealspl"));
   await polish.goto(dealUrl);
   await expect(polish.getByRole("region", { name: "Szczegóły" })).toContainText("24 000,50 zł");
 });
@@ -189,7 +190,7 @@ test("deleting a deal names it and removes it with its notes", async ({ page }) 
   await expect(page.getByRole("region", { name: "Timeline" }).getByText(`Deal note ${t}`)).toBeVisible();
   await page.getByRole("button", { name: "Delete deal" }).click();
   await page.getByRole("alertdialog", { name: `Delete ${title}?` }).getByRole("button", { name: "Delete deal" }).click();
-  await expect(page).toHaveURL(/\/deals$/);
   await expect(toast(page, `${title} deleted`)).toBeVisible();
+  await expect(page).toHaveURL(/\/deals$/);
   expect(sql(`select count(*) from note where deal_id = '${id}';`).trim()).toBe("0");
 });

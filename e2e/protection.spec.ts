@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createMember, signIn, test as memberTest } from "./fixtures";
 
-const PROTECTED_PAGES = ["/", "/team", "/account", "/new-password", "/people", "/people/new", "/companies", "/companies/new", `/people/${crypto.randomUUID()}`, `/companies/${crypto.randomUUID()}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${crypto.randomUUID()}`];
+const PROTECTED_PAGES = ["/", "/team", "/account", "/new-password", "/people", "/people/new", "/companies", "/companies/new", `/people/${crypto.randomUUID()}`, `/companies/${crypto.randomUUID()}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${crypto.randomUUID()}`, "/tasks", `/tasks/${crypto.randomUUID()}`];
 
 test("every application page redirects to sign-in without a session", async ({ request }) => {
   for (const path of PROTECTED_PAGES) {
@@ -13,7 +13,7 @@ test("every application page redirects to sign-in without a session", async ({ r
 });
 
 test("server actions are unreachable without a session", async ({ request }) => {
-  for (const path of ["/team", "/people", "/companies/new", "/deals", "/deals/new"]) {
+  for (const path of ["/team", "/people", "/companies/new", "/deals", "/deals/new", "/tasks", "/account"]) {
     const response = await request.post(path, { headers: { "Next-Action": "0".repeat(42) }, data: "[]", maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
   }
@@ -55,7 +55,7 @@ memberTest("signed-in pages load without policy violations; API answers are sand
   // Blocks that page code catches (eval probes) reach only the event, not the console.
   await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => console.error(`Content Security Policy: ${e.violatedDirective}`)));
   await signIn(page, createMember(`csp-${randomBytes(3).toString("hex")}`));
-  for (const path of ["/", "/team", "/account", "/people", "/people/new", "/companies", "/deals", "/deals?view=list", "/deals/new"]) {
+  for (const path of ["/", "/team", "/account", "/people", "/people/new", "/companies", "/deals", "/deals?view=list", "/deals/new", "/tasks"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }

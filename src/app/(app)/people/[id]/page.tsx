@@ -7,6 +7,7 @@ import { z } from "zod";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
+import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/people/[id]">): P
 }
 
 export default async function PersonPage({ params }: PageProps<"/people/[id]">) {
-  await requireMember();
+  const { user } = await requireMember();
   const [found, t] = await Promise.all([load((await params).id), getTranslations()]);
   if (!found) notFound();
   const name = fullName(found);
@@ -84,6 +85,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
           </dl>
         </section>
         <DealsSection parent={{ personId: found.id }} />
+        <TasksSection link={{ personId: found.id }} memberId={user.id} />
         </div>
         <Timeline parent={{ personId: found.id }} />
       </div>

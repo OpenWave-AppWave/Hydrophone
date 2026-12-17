@@ -1,8 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, signIn, sql, tag, test } from "./fixtures";
+import { createMember, expect, newUserPage, signIn, sql, tag, test, wcagViolations } from "./fixtures";
 
-const WCAG_21_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const VARIANTS = [
   { colorScheme: "light", locale: "en-US" },
   { colorScheme: "dark", locale: "en-US" },
@@ -13,7 +11,7 @@ const VARIANTS = [
 async function audit(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
-  const { violations } = await new AxeBuilder({ page }).withTags(WCAG_21_AA).analyze();
+  const violations = await wcagViolations(page);
   expect(violations, `${path}: ${violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")}`).toEqual([]);
 }
 
@@ -36,7 +34,10 @@ for (const variant of VARIANTS) {
     sql(`insert into note (body, person_id) values ('Called about the offer', '${personId}');`);
     const dealId = sql(`insert into deal (title, amount_minor, company_id, person_id, owner_id) values ('A11y deal ${t}', 2400050, '${companyId}', '${personId}', (select id from "user" where email = '${member.email}')) returning id;`).trim();
     sql(`insert into deal_stage_change (deal_id, to_stage) values ('${dealId}', 'lead');`);
-    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`]) {
+    const day = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offset * 86_400_000));
+    const me = `(select id from "user" where email = '${member.email}')`;
+    const taskId = sql(`insert into task (title, due_date, assignee_id, deal_id) values ('Send the offer ${t}', '${day(-1)}', ${me}, '${dealId}'), ('Call back ${t}', '${day(0)}', ${me}, null), ('Plan ${t}', '${day(3)}', ${me}, null) returning id;`).trim().split("\n")[0];
+    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`, "/tasks", "/tasks?status=done&assignee=anyone", `/tasks/${taskId}`]) {
       await audit(page, path);
     }
   });

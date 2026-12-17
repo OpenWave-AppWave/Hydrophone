@@ -7,6 +7,7 @@ import { z } from "zod";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
+import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { getCompany } from "@/lib/companies";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/companies/[id]">)
 }
 
 export default async function CompanyPage({ params }: PageProps<"/companies/[id]">) {
-  await requireMember();
+  const { user } = await requireMember();
   const [found, t] = await Promise.all([load((await params).id), getTranslations()]);
   if (!found) notFound();
   const link = "underline-offset-4 hover:underline";
@@ -98,6 +99,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
             )}
           </section>
           <DealsSection parent={{ companyId: found.id }} />
+          <TasksSection link={{ companyId: found.id }} memberId={user.id} />
         </div>
         <Timeline parent={{ companyId: found.id }} />
       </div>

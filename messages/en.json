@@ -108,7 +108,11 @@
     "passwordHelp": "At least 12 characters. Your other sessions end.",
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Your other sessions have ended.",
-    "languageHelp": "Applies to the whole interface on all your devices."
+    "languageHelp": "Applies to the whole interface on all your devices.",
+    "taskEmailTitle": "Reminders",
+    "taskEmail": "Email me my tasks each morning",
+    "taskEmailHelp": "At 7:00 (Warsaw time), on days when you have tasks due or overdue.",
+    "taskEmailSaved": "Saved."
   },
   "nav": {
     "label": "Main navigation",
@@ -126,14 +130,21 @@
     },
     "people": "People",
     "companies": "Companies",
-    "deals": "Deals"
+    "deals": "Deals",
+    "tasks": "Tasks",
+    "tasksDue": "{count, plural, one {# task due} other {# tasks due}}",
+    "tasksOverdue": "{count, plural, one {# task due, overdue} other {# tasks due, {overdue} overdue}}"
   },
   "dashboard": {
     "greeting": "Hi, {name}",
-    "description": "Your contacts, deals and next steps.",
-    "emptyTitle": "Nothing here yet",
-    "emptyBody": "People, companies, deals and voice notes come next. Meanwhile, invite your team.",
-    "emptyAction": "Invite your team"
+    "description": "What is due today and this week.",
+    "overdue": "Overdue",
+    "today": "Today",
+    "next": "Next 7 days",
+    "nothingTitle": "Nothing due today",
+    "nothingBody": "No overdue tasks either. Plan the next step below.",
+    "quickAdd": "Add a task",
+    "allTasks": "All tasks"
   },
   "integrations": {
     "title": "Integrations",
@@ -214,7 +225,10 @@
       "actions": "Actions",
       "active": "Active",
       "deactivated": "Deactivated",
-      "actionsFor": "Actions for {name}"
+      "actionsFor": "Actions for {name}",
+      "deactivatedTitle": "Deactivated ({count})",
+      "deactivatedRecent": "Most recently deactivated: {shown} of {count}.",
+      "showAllDeactivated": "Show all ({count})"
     },
     "temporaryPassword": {
       "action": "Set temporary password",
@@ -260,7 +274,8 @@
         "password_reset_requested": "Password reset requested",
         "password_reset": "Password reset by email",
         "smtp_saved": "System mail server saved",
-        "smtp_removed": "System mail server removed"
+        "smtp_removed": "System mail server removed",
+        "password_changed": "Password changed"
       },
       "system": "System"
     }
@@ -269,7 +284,8 @@
     "team": "Who can sign in, open invites and a log of account changes.",
     "people": "The people you sell to, newest changes first.",
     "companies": "The companies your people work for.",
-    "deals": "What we are trying to sell, stage by stage."
+    "deals": "What we are trying to sell, stage by stage.",
+    "tasks": "Everything to do, by due date."
   },
   "errors": {
     "generic": "Something went wrong. Try again.",
@@ -308,7 +324,11 @@
     "person_not_in_company": "This person does not work at the picked company.",
     "owner_inactive": "Pick an active member as the owner.",
     "changed": "Someone moved this deal meanwhile.",
-    "move_failed": "The deal could not be moved."
+    "move_failed": "The deal could not be moved.",
+    "assignee_inactive": "Pick an active member to assign it to.",
+    "invalid_time": "Enter a time such as 09:30.",
+    "time_without_date": "A time needs a due date.",
+    "task_changed": "Someone changed this task meanwhile."
   },
   "offline": {
     "title": "You are offline",
@@ -495,5 +515,72 @@
     "deleted": "{name} deleted",
     "section": "Deals",
     "noDeals": "No deals yet"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "section": "Tasks",
+    "add": "Add task",
+    "adding": "Adding…",
+    "added": "Task added",
+    "save": "Save task",
+    "saved": "Task saved",
+    "empty": "No tasks yet",
+    "emptyBody": "Add a follow-up from a person, company or deal, or here.",
+    "noResults": "No tasks match these filters",
+    "clear": "Clear filters",
+    "count": "{count, plural, one {# task} other {# tasks}}",
+    "fields": {
+      "title": "Task",
+      "dueDate": "Due date",
+      "dueTime": "Time",
+      "assignee": "Assigned to",
+      "link": "Linked to"
+    },
+    "unassigned": "Nobody",
+    "filters": {
+      "assignee": "Assigned to",
+      "me": "Me",
+      "anyone": "Anyone",
+      "status": "Status",
+      "open": "Open",
+      "done": "Done",
+      "due": "Due",
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "This week",
+      "any": "Any time"
+    },
+    "columns": {
+      "done": "Done",
+      "title": "Task",
+      "due": "Due",
+      "assignee": "Assigned to",
+      "record": "Linked to"
+    },
+    "complete": "Mark “{title}” as done",
+    "reopen": "Mark “{title}” as not done",
+    "completed": "Done: {title}",
+    "reopened": "Reopened: {title}",
+    "overdue": "Overdue",
+    "noDue": "No due date",
+    "dueToday": "Today",
+    "edit": "Edit",
+    "editTitle": "Edit task",
+    "delete": "Delete task",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteBody": "The task is removed for everyone. Its entry on a timeline stays.",
+    "deleted": "{name} deleted",
+    "timelineDone": "Task done: {title}",
+    "noTasks": "No open tasks.",
+    "mail": {
+      "subject": "{count, plural, one {# task} other {# tasks}} for today",
+      "heading": "Your tasks for today",
+      "today": "{title} (today)",
+      "todayAt": "{title} (today at {time})",
+      "overdue": "{title} (overdue since {date})",
+      "button": "Open Hydrophone",
+      "fallback": "If the button does not work, open this address:",
+      "footer": "You get this email because you have tasks due. Turn it off on your Account page: {url}"
+    }
   }
 }

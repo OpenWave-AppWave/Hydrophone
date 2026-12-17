@@ -7,7 +7,8 @@ import * as schema from "@/db/schema";
 import { db } from "@/lib/db";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwords";
 import { allow, clientIp, secondsLeft, used } from "@/lib/rate-limit";
-import { normalizeEmail } from "@/lib/team";
+import { requestLocale } from "@/lib/locale";
+import { normalizeEmail, recordSignIn } from "@/lib/team";
 
 const SIGN_IN_FAIL_WINDOW_MS = 15 * 60_000;
 // Failed sign-ins per address: from one visitor address (IPv6 /64), and from everywhere. The IP limit (3 per 10 s)
@@ -77,6 +78,7 @@ export const auth = betterAuth({
       mustChangePassword: { type: "boolean", required: false, defaultValue: false, input: false },
       deactivatedAt: { type: "date", required: false, input: false },
       lastSignInAt: { type: "date", required: false, input: false },
+      taskEmail: { type: "boolean", required: true, defaultValue: true, input: false },
     },
   },
   databaseHooks: {
@@ -92,8 +94,8 @@ export const auth = betterAuth({
             throw new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
           }
         },
-        after: async (session) => {
-          await db.update(schema.user).set({ lastSignInAt: new Date() }).where(eq(schema.user.id, session.userId));
+        after: async (session, ctx) => {
+          await recordSignIn(session.userId, requestLocale(ctx?.headers));
         },
       },
     },

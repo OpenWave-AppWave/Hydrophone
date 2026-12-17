@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { cn } from "cn";
 import { AccountMenu } from "@/components/account-menu";
-import { NavLinks, RailTip } from "@/components/nav-links";
+import { NavLinks, RailTip, type TaskCounts } from "@/components/nav-links";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export function SidebarFooter({ user, collapsed = false }: { user: SidebarUser; 
 }
 
 /** The desktop sidebar; collapses to an icon rail, remembered in a cookie the server reads for the first render. */
-export function Sidebar({ collapsed: initial, user }: { collapsed: boolean; user: SidebarUser }) {
+export function Sidebar({ collapsed: initial, user, tasks }: { collapsed: boolean; user: SidebarUser; tasks: TaskCounts }) {
   const t = useTranslations("nav");
   const [collapsed, setCollapsed] = useState(initial);
   function toggle() {
@@ -53,7 +53,7 @@ export function Sidebar({ collapsed: initial, user }: { collapsed: boolean; user
           <RailTip label={t(collapsed ? "expand" : "collapse")}>{toggleButton}</RailTip>
         </div>
         <nav aria-label={t("label")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-          <NavLinks collapsed={collapsed} />
+          <NavLinks collapsed={collapsed} tasks={tasks} />
         </nav>
         <SidebarFooter user={user} collapsed={collapsed} />
       </aside>

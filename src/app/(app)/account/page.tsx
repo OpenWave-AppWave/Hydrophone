@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { requireMember } from "@/lib/session";
-import { PasswordForm, ProfileForm } from "./account-forms";
+import { PasswordForm, ProfileForm, TaskEmailToggle } from "./account-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("account"))("title") };
@@ -24,6 +24,12 @@ export default async function AccountPage() {
           {t("account.passwordTitle")}
         </h2>
         <PasswordForm />
+      </section>
+      <section aria-labelledby="reminders-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h2 id="reminders-title" className="text-base font-semibold">
+          {t("account.taskEmailTitle")}
+        </h2>
+        <TaskEmailToggle on={user.taskEmail} />
       </section>
       <section aria-labelledby="language-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <h2 id="language-title" className="text-base font-semibold">

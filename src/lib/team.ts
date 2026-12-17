@@ -5,6 +5,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { account, accountEvent, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import type { Locale } from "@/lib/locale";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
 
@@ -46,10 +47,10 @@ export async function actorIsActive(tx: Tx, actorId: string) {
   return Boolean(actor && !actor.deactivatedAt);
 }
 
-async function insertMember(tx: Tx, email: string, name: string, password: string) {
+async function insertMember(tx: Tx, email: string, name: string, password: string, locale: Locale | null = null) {
   const id = randomUUID();
   const now = new Date();
-  await tx.insert(user).values({ id, email, name, emailVerified: true, createdAt: now, updatedAt: now });
+  await tx.insert(user).values({ id, email, name, locale, emailVerified: true, createdAt: now, updatedAt: now });
   await tx.insert(account).values({
     id: randomUUID(),
     accountId: id,
@@ -133,7 +134,8 @@ export async function findOpenInvite(token: string) {
 }
 
 /** Consumes the invite and creates the member atomically; a concurrent revoke or second accept gets invite_invalid. */
-export async function acceptInvite(token: string, name: string, password: string): Promise<Result<{ email: string }>> {
+/** `locale`: the invite page's language, kept so mail sent before the first language pick (reminders) speaks it. */
+export async function acceptInvite(token: string, name: string, password: string, locale: Locale | null = null): Promise<Result<{ email: string }>> {
   try {
     return await db.transaction(async (tx) => {
       const [consumed] = await tx
@@ -149,7 +151,7 @@ export async function acceptInvite(token: string, name: string, password: string
         )
         .returning({ id: invite.id, email: invite.email });
       if (!consumed) return { ok: false as const, error: "invite_invalid" };
-      const userId = await insertMember(tx, consumed.email, name, password);
+      const userId = await insertMember(tx, consumed.email, name, password, locale);
       await tx.update(invite).set({ acceptedUserId: userId }).where(eq(invite.id, consumed.id));
       await tx
         .insert(accountEvent)
@@ -316,7 +318,15 @@ export async function replaceTemporaryPassword(userId: string, keepSessionToken:
   return { ok: true };
 }
 
-export async function updateProfile(userId: string, values: { name?: string; locale?: string }) {
+/** After each sign-in; the request's language becomes the member's only while they have not picked one. */
+export async function recordSignIn(userId: string, locale: Locale) {
+  await db
+    .update(user)
+    .set({ lastSignInAt: new Date(), locale: sql`coalesce(${user.locale}, ${locale})` })
+    .where(eq(user.id, userId));
+}
+
+export async function updateProfile(userId: string, values: { name?: string; locale?: string; taskEmail?: boolean }) {
   await db.update(user).set(values).where(eq(user.id, userId));
 }
 

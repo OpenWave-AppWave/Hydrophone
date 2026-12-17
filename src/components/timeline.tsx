@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { EmptyState } from "@/components/empty-state";
@@ -13,7 +13,7 @@ import { listNotes, type NoteParent } from "@/lib/notes";
  */
 export async function Timeline({ parent }: { parent: NoteParent }) {
   const [entries, t, format] = await Promise.all([
-    withoutQueryValues("dealId" in parent ? dealTimeline(parent.dealId) : listNotes(parent).then((notes) => notes.map((n) => ({ kind: "note" as const, ...n })))),
+    withoutQueryValues("dealId" in parent ? dealTimeline(parent.dealId) : listNotes(parent)),
     getTranslations(),
     getFormatter(),
   ]);
@@ -53,6 +53,20 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                       {entry.fromStage ? t("deals.timelineMoved", { from: t(`deals.stages.${entry.fromStage}`), to }) : t("deals.timelineCreated", { stage: to })}
                     </span>
                     <span className="text-text-secondary">{actor}</span>
+                    {when(entry.createdAt).node}
+                  </p>
+                </li>
+              );
+            }
+            if (entry.kind === "task_done") {
+              return (
+                <li key={entry.id} className="flex items-center gap-3 px-3 py-1">
+                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-cls-interested-bg text-cls-interested-fg">
+                    <Check className="size-3.5" />
+                  </span>
+                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+                    <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body })}</span>
+                    <span className="text-text-secondary">{entry.authorName ?? t("notes.unknownAuthor")}</span>
                     {when(entry.createdAt).node}
                   </p>
                 </li>

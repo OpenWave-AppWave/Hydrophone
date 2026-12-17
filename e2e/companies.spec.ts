@@ -60,8 +60,8 @@ test("deleting a company keeps its people, unlinked", async ({ page }) => {
   await page.goto(companyUrl);
   await page.getByRole("button", { name: "Delete company" }).click();
   await page.getByRole("alertdialog", { name: `Delete ${name}?` }).getByRole("button", { name: "Delete company" }).click();
-  await expect(page).toHaveURL(/\/companies$/);
   await expect(page.getByRole("status").filter({ hasText: `${name} deleted` })).toBeVisible();
+  await expect(page).toHaveURL(/\/companies$/);
   for (const url of people) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

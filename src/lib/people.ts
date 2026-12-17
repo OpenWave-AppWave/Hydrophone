@@ -4,6 +4,7 @@ import { fullName, type PersonInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
+import { deleteDoneTasks } from "@/lib/tasks";
 
 export const PAGE_SIZE = 50;
 
@@ -89,10 +90,13 @@ export async function updatePerson(id: string, input: PersonInput): Promise<Save
   }
 }
 
-/** Final; the person's notes go with them (foreign key cascade). */
-export async function deletePerson(id: string) {
-  const rows = await db.delete(person).where(eq(person.id, id)).returning({ id: person.id });
-  return rows.length > 0;
+/** Final; the person's notes and done tasks go with them, open tasks stay unlinked. */
+export function deletePerson(id: string) {
+  return db.transaction(async (tx) => {
+    await deleteDoneTasks(tx, { personId: id });
+    const rows = await tx.delete(person).where(eq(person.id, id)).returning({ id: person.id });
+    return rows.length > 0;
+  });
 }
 
 /** For the deal form's contact select. shortcut: every person in one native select; a search field once there are thousands. */

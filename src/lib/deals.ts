@@ -7,6 +7,7 @@ import { escapeLike } from "@/lib/like";
 import { listNotes } from "@/lib/notes";
 import { PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, isForeignKeyViolation, type Tx } from "@/lib/team";
+import { deleteDoneTasks } from "@/lib/tasks";
 
 const CLOSED_STAGES: readonly Stage[] = ["won", "lost"];
 const OPEN_STAGES = DEAL_STAGES.filter((s) => !CLOSED_STAGES.includes(s));
@@ -108,7 +109,7 @@ export function stageChanges(dealId: string) {
 /** Notes and stage changes on one list, newest first. */
 export async function dealTimeline(dealId: string) {
   const [notes, changes] = await Promise.all([listNotes({ dealId }), stageChanges(dealId)]);
-  return [...notes.map((n) => ({ kind: "note" as const, ...n })), ...changes.map((c) => ({ kind: "stage" as const, ...c }))].sort(
+  return [...notes, ...changes.map((c) => ({ kind: "stage" as const, ...c }))].sort(
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
   );
 }
@@ -208,10 +209,13 @@ export async function moveDeal(id: string, stage: Stage, actorId: string, { lost
   });
 }
 
-/** Final; its notes and stage history go with it (foreign key cascade). */
-export async function deleteDeal(id: string) {
-  const rows = await db.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
-  return rows.length > 0;
+/** Final; its notes, stage history and done tasks go with it, open tasks stay unlinked. */
+export function deleteDeal(id: string) {
+  return db.transaction(async (tx) => {
+    await deleteDoneTasks(tx, { dealId: id });
+    const rows = await tx.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
+    return rows.length > 0;
+  });
 }
 
 /** For the Deals page's first-run empty state. */

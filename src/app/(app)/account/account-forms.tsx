@@ -1,11 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { useActionState, useOptimistic, useTransition } from "react";
+import { useToast } from "@/components/toast";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
-import { changePasswordAction, updateProfileAction } from "./actions";
+import { changePasswordAction, setTaskEmailAction, updateProfileAction } from "./actions";
 
 export function ProfileForm({ name, email }: { name: string; email: string }) {
   const t = useTranslations();
@@ -40,5 +41,40 @@ export function PasswordForm() {
         <FormMessage success={state.ok ? t("account.passwordChanged") : null} />
       </div>
     </form>
+  );
+}
+
+/** The morning task email, on or off at once. */
+export function TaskEmailToggle({ on }: { on: boolean }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const [checked, setChecked] = useOptimistic(on);
+  const [, startTransition] = useTransition();
+  return (
+    <div className="flex items-start gap-3">
+      <input
+        id="task-email"
+        type="checkbox"
+        checked={checked}
+        aria-describedby="task-email-help"
+        onChange={(e) => {
+          const next = e.target.checked;
+          startTransition(async () => {
+            setChecked(next);
+            const result = await setTaskEmailAction(next);
+            toast(result.ok ? { title: t("account.taskEmailSaved") } : { variant: "error", title: t(`errors.${result.error}`) });
+          });
+        }}
+        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--brand-ink)] max-md:size-5"
+      />
+      <div className="grid gap-0.5">
+        <label htmlFor="task-email" className="cursor-pointer text-sm font-medium max-md:py-2">
+          {t("account.taskEmail")}
+        </label>
+        <p id="task-email-help" className="text-xs text-muted-foreground">
+          {t("account.taskEmailHelp")}
+        </p>
+      </div>
+    </div>
   );
 }

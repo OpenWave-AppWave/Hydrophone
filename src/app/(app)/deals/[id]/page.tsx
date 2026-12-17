@@ -6,6 +6,7 @@ import { cache, type ReactNode } from "react";
 import { z } from "zod";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
+import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/deals/[id]">): Pr
 }
 
 export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
-  await requireMember();
+  const { user } = await requireMember();
   const [found, t, format] = await Promise.all([load((await params).id), getTranslations(), getFormatter()]);
   if (!found) notFound();
   const link = "font-medium text-brand-ink underline-offset-4 hover:underline";
@@ -67,6 +68,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
         }
       />
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-4">
         <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
           <h2 id="details-title" className="text-base font-semibold">
             {t("deals.details")}
@@ -86,6 +88,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
             ))}
           </dl>
         </section>
+        <TasksSection link={{ dealId: found.id }} memberId={user.id} />
+        </div>
         <Timeline parent={{ dealId: found.id }} />
       </div>
     </div>

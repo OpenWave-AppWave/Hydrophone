@@ -2,9 +2,10 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
+import { sendDueReminders } from "@/lib/task-reminders";
 import { createMember, memberName } from "@/lib/team";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-task-reminders [--now <ISO date-time>]";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -43,8 +44,20 @@ async function readPasswordFromStdin() {
 async function main(): Promise<number> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" } },
+    options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" }, now: { type: "string" } },
   });
+  if (positionals[0] === "send-task-reminders") {
+    // Same run as the worker's 15-minute job: nothing before 7:00 Warsaw, at most one email per member and day.
+    // `--now` pins the clock (e2e, catching up a missed day); the worker always uses the real time.
+    const now = z.iso.datetime({ offset: true }).optional().safeParse(values.now);
+    if (!now.success) {
+      console.error(`invalid --now\n${USAGE}`);
+      return 1;
+    }
+    const { sent, failed } = await sendDueReminders(now.data ? new Date(now.data) : new Date());
+    console.log(`task reminders: ${sent} sent, ${failed} failed`);
+    return failed ? 1 : 0;
+  }
   if (positionals[0] !== "create-member") {
     console.error(USAGE);
     return 1;

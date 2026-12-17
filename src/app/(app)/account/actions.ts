@@ -28,3 +28,12 @@ export async function changePasswordAction(_state: FormState, form: FormData): P
   const result = await withoutQueryValues(changeOwnPassword(user.id, session.token, current, next));
   return result.ok ? { ok: true } : { error: result.error };
 }
+
+/** Account page: the morning task email on or off. */
+export async function setTaskEmailAction(on: boolean) {
+  const { user: member } = await requireMember();
+  if (typeof on !== "boolean") return { ok: false, error: "generic" } as const;
+  await withoutQueryValues(updateProfile(member.id, { taskEmail: on }));
+  revalidatePath("/account");
+  return { ok: true } as const;
+}

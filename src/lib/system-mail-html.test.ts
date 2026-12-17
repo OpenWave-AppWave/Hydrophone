@@ -7,6 +7,7 @@ describe("systemMailHtml", () => {
       preheader: "<b>pre</b>",
       heading: "Reset <script>alert(1)</script>",
       paragraphs: ['Tom & "Jerry"'],
+      links: [{ text: "<b>Call</b>", url: 'https://app.test/deals/1"><script>' }],
       button: { label: "Go", url: 'https://app.test/reset-password/abc"><img src=x>' },
       after: ["https://app.test/x?a=1&b=2"],
       footer: "<i>f</i>",
@@ -16,6 +17,8 @@ describe("systemMailHtml", () => {
     expect(html).toContain("Tom &amp; &quot;Jerry&quot;");
     expect(html).toContain('href="https://app.test/reset-password/abc&quot;&gt;&lt;img src=x&gt;"');
     expect(html).toContain("a=1&amp;b=2");
+    expect(html).toContain('<a class="at-link" href="https://app.test/deals/1&quot;&gt;&lt;script&gt;"');
+    expect(html).toContain("&lt;b&gt;Call&lt;/b&gt;</a>");
     expect(html).toContain('src="cid:hydrophone-logo"');
   });
 });

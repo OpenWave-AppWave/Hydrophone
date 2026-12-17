@@ -9,8 +9,8 @@ test("add a person, find them by part of the name, open and edit them", async ({
   await page.getByLabel("Last name").fill(`Nowak${t}`);
   await page.getByLabel("Email").fill(`lukasz.${t}@firma.pl`);
   await page.getByRole("button", { name: "Add person" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: `Łukasz Nowak${t}` })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: `Łukasz Nowak${t} added` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `Łukasz Nowak${t}` })).toBeVisible();
 
   await page.getByRole("link", { name: "People", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search people" }).fill(`łukasz nowak${t}`);
@@ -130,8 +130,8 @@ test("deleting a person asks first, names them, and removes their notes", async 
   await page.getByRole("button", { name: "Delete person" }).click();
   const dialog = page.getByRole("alertdialog", { name: `Delete Usuwany${t}?` });
   await dialog.getByRole("button", { name: "Delete person" }).click();
-  await expect(page).toHaveURL(/\/people$/);
   await expect(page.getByRole("status").filter({ hasText: `Usuwany${t} deleted` })).toBeVisible();
+  await expect(page).toHaveURL(/\/people$/);
   expect(sql(`select count(*) from note where body = 'To be deleted' and person_id = '${personUrl.split("/").pop()}';`).trim()).toBe("0");
   // The page streams behind a skeleton, so the status is already 200: the not-found page is what shows.
   for (const url of [personUrl, "/people/not-a-uuid"]) {

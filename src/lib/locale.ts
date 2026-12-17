@@ -24,3 +24,7 @@ export function pickLocale(
     .find((entry) => isLocale(entry.language));
   return preferred ? (preferred.language as Locale) : "en";
 }
+
+/** A request's locale before the member has picked one: the visitor's cookie, then the browser's preference. */
+export const requestLocale = (headers: Headers | undefined) =>
+  pickLocale(null, new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`).exec(headers?.get("cookie") ?? "")?.[1], headers?.get("accept-language"));

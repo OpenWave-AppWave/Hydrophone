@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { createMember, expect, formAlert, newPassword, newUserPage, signIn, test } from "./fixtures";
+import { createMember, expect, formAlert, newPassword, newUserPage, signIn, test, wcagViolations } from "./fixtures";
 
 async function memberAction(page: Page, name: string, action: string) {
   await page.goto("/team");
@@ -25,8 +24,7 @@ test("a temporary password ends sessions and forces a new password", async ({ pa
   await expect(targetPage).toHaveURL(/\/sign-in/);
   await signIn(targetPage, { email: target.email, password: temporary });
   await expect(targetPage).toHaveURL(/\/new-password$/);
-  const { violations } = await new AxeBuilder({ page: targetPage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  expect((await wcagViolations(targetPage)).map((v) => v.id)).toEqual([]);
   await targetPage.goto("/team");
   await expect(targetPage).toHaveURL(/\/new-password$/);
 

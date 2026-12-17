@@ -1,7 +1,9 @@
 "use server";
 
+import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
+import { isLocale } from "@/lib/locale";
 import { validateNewPassword } from "@/lib/passwords";
 import { getSession } from "@/lib/session";
 import { acceptInvite, findOpenInvite, memberName } from "@/lib/team";
@@ -19,5 +21,6 @@ export async function acceptInviteAction(token: string, name: string, password: 
   if (!(await withoutQueryValues(findOpenInvite(parsed.data.token)))) return { ok: false, error: "invite_invalid" } as const;
   const passwordError = await validateNewPassword(parsed.data.password);
   if (passwordError) return { ok: false, error: passwordError } as const;
-  return withoutQueryValues(acceptInvite(parsed.data.token, parsed.data.name, parsed.data.password));
+  const locale = await getLocale();
+  return withoutQueryValues(acceptInvite(parsed.data.token, parsed.data.name, parsed.data.password, isLocale(locale) ? locale : null));
 }

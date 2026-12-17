@@ -8,9 +8,12 @@ import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ToastProvider } from "@/components/toast";
 import { Wordmark } from "@/components/wave-mark";
+import { withoutQueryValues } from "@/lib/db";
+import { dueCount } from "@/lib/tasks";
+import { warsawToday } from "@/lib/warsaw";
 
 export async function AppShell({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
-  const [t, store] = await Promise.all([getTranslations(), cookies()]);
+  const [t, store, tasks] = await Promise.all([getTranslations(), cookies(), withoutQueryValues(dueCount(user.id, warsawToday(new Date())))]);
   const account = { name: user.name, email: user.email };
   return (
     <ToastProvider>
@@ -21,10 +24,10 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
         >
           {t("common.skipToContent")}
         </a>
-        <Sidebar collapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={account} />
+        <Sidebar collapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} user={account} tasks={tasks} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="glass-float sticky top-0 z-30 flex h-14 items-center gap-2 border-x-0 border-t-0 px-4 md:hidden">
-            <MobileNav user={account} />
+            <MobileNav user={account} tasks={tasks} />
             <Wordmark />
             <div className="flex-1" />
             <div className="flex items-center gap-2">
