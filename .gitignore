@@ -1,0 +1,37 @@
+# env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# dependencies and build output
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# test output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# local data (voice recordings, uploads)
+data/
+storage/
+
+# AQUA state and decisions hold infrastructure details; the repository is public (same as MailOcean, ADTsunami)
+.aqua/
+docs/aqua.md
+
+# misc
+.DS_Store
+*.log
+.vercel
+e2e/results/

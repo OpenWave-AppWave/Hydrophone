@@ -1,0 +1,50 @@
+# Local development and tests only: Postgres, GreenMail and test hooks. Never merged by itself: set
+# COMPOSE_FILE=compose.yaml:compose.dev.yaml in the local .env (see .env.example). Coolify uses compose.yaml alone.
+# Ports are published on loopback and shifted so all Ocean apps run side by side (web 3003, Postgres 5435, IMAPS 3995).
+services:
+  db:
+    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_USER: hydrophone
+      POSTGRES_DB: hydrophone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydrophone -d hydrophone"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Local SMTP/IMAP server for e2e tests (system mail: password reset links, invites). Login "jan" with the password
+  # below; any recipient is accepted and gets an account whose login and password are its address.
+  greenmail:
+    image: greenmail/standalone:2.1.8@sha256:d556b8c7df01ba04a0e0f67dacab2c5f75a61207a51774e0654c179b83a671e1
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=jan:greenmail-pass-123@example.test -Dgreenmail.verbose=false"
+    # IMAPS on the loopback only, so e2e can read what Hydrophone delivered.
+    ports:
+      - "127.0.0.1:3995:3993"
+
+  web:
+    environment: &local-env
+      DATABASE_URL: postgres://hydrophone:${POSTGRES_PASSWORD}@db:5432/hydrophone
+      # Test hook, local only: GreenMail (private address, self-signed TLS, port 3465).
+      INSECURE_MAIL_TEST_HOSTS: greenmail
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3003:3000"
+
+  worker:
+    environment: *local-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
