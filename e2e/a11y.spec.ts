@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, signIn, test } from "./fixtures";
+import { createMember, expect, newUserPage, signIn, sql, tag, test } from "./fixtures";
 
 const WCAG_21_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const VARIANTS = [
@@ -30,6 +30,12 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account", "/integrations"]) await audit(page, path);
+    const t = tag();
+    const companyId = sql(`insert into company (name, website, city) values ('A11y ${t}', 'https://a11y.example', 'Gdańsk') returning id;`).trim();
+    const personId = sql(`insert into person (first_name, last_name, title, company_id) values ('Łucja', 'A11y ${t}', 'CTO', '${companyId}') returning id;`).trim();
+    sql(`insert into note (body, person_id) values ('Called about the offer', '${personId}');`);
+    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`]) {
+      await audit(page, path);
+    }
   });
 }

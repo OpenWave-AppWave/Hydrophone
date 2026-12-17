@@ -53,3 +53,10 @@ export async function signOut(page: Page) {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in/);
 }
+
+/** Runs SQL in the compose database, for seeding volumes the UI would take minutes to create. */
+export function sql(query: string) {
+  return execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "hydrophone", "-d", "hydrophone", "-v", "ON_ERROR_STOP=1", "-qAt"], { input: query, encoding: "utf8" });
+}
+
+export const tag = () => randomBytes(3).toString("hex");

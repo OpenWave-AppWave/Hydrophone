@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+/** Field limits, shared by the schemas and the forms' `maxLength`. */
+export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000 } as const;
+
+const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, "too_long")
+    .transform((s) => s || null);
+
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(MAX.email, "too_long")
+  .pipe(z.union([z.literal(""), z.email("invalid_email")]))
+  .transform((s) => s || null);
+
+/** "acme.pl" becomes "https://acme.pl"; any other scheme (javascript:, ftp:) is refused. */
+const website = optional(MAX.website).transform((value, ctx) => {
+  if (!value) return null;
+  const href = /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  const url = URL.parse(href);
+  if (url && (url.protocol === "https:" || url.protocol === "http:") && url.hostname) return href;
+  ctx.addIssue({ code: "custom", message: "invalid_website" });
+  return z.NEVER;
+});
+
+// A malformed id cannot name an existing company.
+const companyId = z
+  .union([z.literal(""), z.uuid("company_missing")])
+  .transform((s) => s || null);
+
+export const personInput = z.object({
+  firstName: required(MAX.name),
+  lastName: optional(MAX.name),
+  email,
+  phone: optional(MAX.phone),
+  title: optional(MAX.title),
+  companyId,
+});
+export type PersonInput = z.output<typeof personInput>;
+
+export const companyInput = z.object({
+  name: required(MAX.name),
+  website,
+  phone: optional(MAX.phone),
+  city: optional(MAX.city),
+});
+export type CompanyInput = z.output<typeof companyInput>;
+
+export const noteInput = z.object({ body: z.string().trim().min(1, "note_required").max(MAX.note, "too_long") });
+
+/** Reads the schema's fields from a form; errors come back per field as message codes (`errors.<code>`). */
+export function parseForm<S extends z.ZodObject>(schema: S, form: FormData) {
+  const raw = Object.fromEntries(Object.keys(schema.shape).map((key) => [key, String(form.get(key) ?? "")]));
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return { ok: true, data: parsed.data as z.output<S> } as const;
+  const errors: Record<string, string> = {};
+  for (const issue of parsed.error.issues) errors[String(issue.path[0])] ??= issue.message;
+  return { ok: false, errors } as const;
+}
+
+/** `?q=` and `?page=` of a list page; a repeated parameter counts once. */
+export function listParams(params: Record<string, string | string[] | undefined>) {
+  const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
+  return { q: one(params.q).trim().slice(0, MAX.name) || undefined, // Offsets beyond this are not useful and very large ones are invalid SQL.
+    page: Math.min(Math.max(1, Math.floor(Number(one(params.page))) || 1), 10_000) };
+}
+
+export const fullName = (p: { firstName: string; lastName: string | null }) => [p.firstName, p.lastName].filter(Boolean).join(" ");

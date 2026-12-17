@@ -30,7 +30,7 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 
 ## Layout
 
-- `src/app`: routes. `(app)/` is the signed-in area (home, `integrations`, `team`, `account`); `sign-in`,
+- `src/app`: routes. `(app)/` is the signed-in area (home, `people`, `companies`, `integrations`, `team`, `account`); `sign-in`,
   `forgot-password`, `reset-password/[token]`, `invite/[token]`, `new-password`, `offline` are public or semi-public.
   `manifest.ts` is the web app manifest. Server Actions live next to their page in `actions.ts`.
 - `src/lib`: shared server code. Accounts: `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`,

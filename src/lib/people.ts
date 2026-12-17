@@ -1,0 +1,96 @@
+import { count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { company, person } from "@/db/schema";
+import { fullName, type PersonInput } from "@/lib/crm-input";
+import { db } from "@/lib/db";
+import { escapeLike } from "@/lib/like";
+import { isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
+
+export const PAGE_SIZE = 50;
+
+export type SaveResult = { ok: true; id: string } | { ok: false; error: "email_taken"; personId: string; name: string } | { ok: false; error: "company_missing" | "not_found" };
+
+const nameSql = sql`concat_ws(' ', ${person.firstName}, ${person.lastName})`;
+
+/** Newest changes first; `q` matches any part of the name, email, phone, title or company name. */
+export async function listPeople({ q, page = 1 }: { q?: string; page?: number }) {
+  const pattern = q && escapeLike(q);
+  const where = pattern
+    ? or(ilike(nameSql, pattern), ilike(person.email, pattern), ilike(person.phone, pattern), ilike(person.title, pattern), ilike(company.name, pattern))
+    : undefined;
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: person.id,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        email: person.email,
+        phone: person.phone,
+        title: person.title,
+        companyId: person.companyId,
+        companyName: company.name,
+        updatedAt: person.updatedAt,
+      })
+      .from(person)
+      .leftJoin(company, eq(company.id, person.companyId))
+      .where(where)
+      .orderBy(desc(person.updatedAt), desc(person.id))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
+    db.select({ total: count() }).from(person).leftJoin(company, eq(company.id, person.companyId)).where(where),
+  ]);
+  return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+export async function getPerson(id: string) {
+  const [row] = await db
+    .select({
+      id: person.id,
+      firstName: person.firstName,
+      lastName: person.lastName,
+      email: person.email,
+      phone: person.phone,
+      title: person.title,
+      companyId: person.companyId,
+      companyName: company.name,
+      updatedAt: person.updatedAt,
+    })
+    .from(person)
+    .leftJoin(company, eq(company.id, person.companyId))
+    .where(eq(person.id, id));
+  return row ?? null;
+}
+
+// The unique index and the company foreign key decide, so two saves at once cannot slip past a check.
+async function saveError(error: unknown, email: string | null): Promise<SaveResult> {
+  if (isUniqueViolation(error) && email) {
+    const [owner] = await db.select({ id: person.id, firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.email, email));
+    // The owner was deleted between the violation and this lookup.
+    return owner ? { ok: false, error: "email_taken", personId: owner.id, name: fullName(owner) } : { ok: false, error: "not_found" };
+  }
+  if (isForeignKeyViolation(error)) return { ok: false, error: "company_missing" };
+  throw error;
+}
+
+export async function createPerson(actorId: string, input: PersonInput): Promise<SaveResult> {
+  try {
+    const [row] = await db.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id });
+    return { ok: true, id: row.id };
+  } catch (error) {
+    return saveError(error, input.email);
+  }
+}
+
+export async function updatePerson(id: string, input: PersonInput): Promise<SaveResult> {
+  try {
+    const [row] = await db.update(person).set({ ...input, updatedAt: new Date() }).where(eq(person.id, id)).returning({ id: person.id });
+    return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
+  } catch (error) {
+    return saveError(error, input.email);
+  }
+}
+
+/** Final; the person's notes go with them (foreign key cascade). */
+export async function deletePerson(id: string) {
+  const rows = await db.delete(person).where(eq(person.id, id)).returning({ id: person.id });
+  return rows.length > 0;
+}

@@ -121,8 +121,11 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "groups": {
-      "settings": "Settings"
-    }
+      "settings": "Settings",
+      "crm": "CRM"
+    },
+    "people": "People",
+    "companies": "Companies"
   },
   "dashboard": {
     "greeting": "Hi, {name}",
@@ -262,7 +265,9 @@
     }
   },
   "pageHeader": {
-    "team": "Who can sign in, open invites and a log of account changes."
+    "team": "Who can sign in, open invites and a log of account changes.",
+    "people": "The people you sell to, newest changes first.",
+    "companies": "The companies your people work for."
   },
   "errors": {
     "generic": "Something went wrong. Try again.",
@@ -286,11 +291,116 @@
     "reset_rate_limited": "Too many attempts. Try again in 15 minutes.",
     "reset_invalid": "The link is no longer valid. Request a new one.",
     "smtp_password_required": "Enter the password: the server or login changed.",
-    "rate_limited": "Too many attempts in a short time. Try again in a minute."
+    "rate_limited": "Too many attempts in a short time. Try again in a minute.",
+    "required": "Fill in this field.",
+    "too_long": "Use at most {max} characters.",
+    "invalid_website": "Enter a web address such as acme.pl or https://acme.pl.",
+    "email_taken": "This email already belongs to another person.",
+    "company_missing": "This company no longer exists. Pick another one.",
+    "note_required": "A note needs text.",
+    "undo_expired": "This note can no longer be restored."
   },
   "offline": {
     "title": "You are offline",
     "body": "Hydrophone needs a connection to show your data. Pages open again as soon as you are back online.",
     "retry": "Try again"
+  },
+  "pagination": {
+    "label": "Pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {page} of {pages}"
+  },
+  "people": {
+    "title": "People",
+    "add": "Add person",
+    "search": "Search people",
+    "searchHelp": "Name, email, phone, job title or company",
+    "count": "{count, plural, one {# person} other {# people}}",
+    "empty": "No people yet",
+    "emptyBody": "Add the people you sell to. Notes, deals and voice notes attach to them.",
+    "noResults": "No people match this search",
+    "clear": "Clear search",
+    "columns": {
+      "name": "Name",
+      "company": "Company",
+      "email": "Email",
+      "phone": "Phone",
+      "updated": "Updated"
+    },
+    "fields": {
+      "firstName": "First name",
+      "lastName": "Last name",
+      "email": "Email",
+      "phone": "Phone",
+      "title": "Job title",
+      "company": "Company",
+      "noCompany": "No company"
+    },
+    "details": "Details",
+    "none": "Not given",
+    "edit": "Edit person",
+    "editTitle": "Edit {name}",
+    "saveChanges": "Save changes",
+    "created": "{name} added",
+    "saved": "Changes saved",
+    "emailTaken": "This email already belongs to {name}.",
+    "openExisting": "Open {name}",
+    "delete": "Delete person",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "This deletes the person and all their notes. It cannot be undone.",
+    "deleted": "{name} deleted"
+  },
+  "companies": {
+    "title": "Companies",
+    "add": "Add company",
+    "search": "Search companies",
+    "searchHelp": "Name, website, phone or city",
+    "count": "{count, plural, one {# company} other {# companies}}",
+    "empty": "No companies yet",
+    "emptyBody": "Add the companies you sell to, then link people to them.",
+    "noResults": "No companies match this search",
+    "clear": "Clear search",
+    "columns": {
+      "name": "Name",
+      "city": "City",
+      "website": "Website",
+      "phone": "Phone",
+      "people": "People",
+      "updated": "Updated"
+    },
+    "fields": {
+      "name": "Name",
+      "website": "Website",
+      "websiteHelp": "For example acme.pl",
+      "phone": "Phone",
+      "city": "City"
+    },
+    "details": "Details",
+    "people": "People",
+    "noPeople": "No one is linked to this company yet. Pick it in a person's form.",
+    "edit": "Edit company",
+    "editTitle": "Edit {name}",
+    "saveChanges": "Save changes",
+    "created": "{name} added",
+    "saved": "Changes saved",
+    "delete": "Delete company",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "This deletes the company and its notes. Its people stay, without a company. It cannot be undone.",
+    "deleted": "{name} deleted"
+  },
+  "notes": {
+    "title": "Timeline",
+    "label": "New note",
+    "add": "Add note",
+    "adding": "Adding…",
+    "added": "Note added",
+    "empty": "No notes yet",
+    "emptyBody": "Write down what happened: a call, a meeting, a promise.",
+    "delete": "Delete note",
+    "deleteFrom": "Delete note by {author} from {date}",
+    "deleted": "Note deleted",
+    "restored": "Note restored",
+    "unknownAuthor": "Unknown member"
   }
 }

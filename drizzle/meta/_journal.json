@@ -15,6 +15,13 @@
       "when": 1797536550050,
       "tag": "0001_account_event_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797537383675,
+      "tag": "0002_crm_core",
+      "breakpoints": true
     }
   ]
 }

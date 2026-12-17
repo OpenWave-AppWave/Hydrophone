@@ -75,6 +75,61 @@ export const accountEvent = pgTable(
   ],
 );
 
+export const company = pgTable(
+  "company",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    website: text("website"),
+    phone: text("phone"),
+    city: text("city"),
+    createdById: text("created_by_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [index("company_updated_at_idx").on(table.updatedAt.desc())],
+);
+
+export const person = pgTable(
+  "person",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name"),
+    // Stored trimmed and lower-cased (crm-input.ts), so the plain unique index is case-insensitive.
+    email: text("email"),
+    phone: text("phone"),
+    title: text("title"),
+    companyId: uuid("company_id").references(() => company.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("person_email_idx").on(table.email).where(sql`email is not null`),
+    index("person_company_idx").on(table.companyId),
+    index("person_updated_at_idx").on(table.updatedAt.desc()),
+  ],
+);
+
+/** A typed note on exactly one person or one company; later features add voice notes to the same timeline. */
+export const note = pgTable(
+  "note",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    body: text("body").notNull(),
+    personId: uuid("person_id").references(() => person.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id").references(() => company.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("note_parent_check", sql`num_nonnulls(${table.personId}, ${table.companyId}) = 1`),
+    index("note_person_idx").on(table.personId, table.createdAt.desc()),
+    index("note_company_idx").on(table.companyId, table.createdAt.desc()),
+  ],
+);
+
 export const SETTING_NAMES = ["system_smtp"] as const;
 
 /** Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted. */

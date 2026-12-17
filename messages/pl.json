@@ -121,8 +121,11 @@
     "collapse": "Zwiń panel boczny",
     "expand": "Rozwiń panel boczny",
     "groups": {
-      "settings": "Ustawienia"
-    }
+      "settings": "Ustawienia",
+      "crm": "CRM"
+    },
+    "people": "Osoby",
+    "companies": "Firmy"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
@@ -262,7 +265,9 @@
     }
   },
   "pageHeader": {
-    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont."
+    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
+    "people": "Osoby, którym sprzedajecie, od ostatnio zmienionych.",
+    "companies": "Firmy, w których pracują wasze osoby."
   },
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -286,11 +291,116 @@
     "reset_rate_limited": "Za dużo prób. Spróbuj ponownie za 15 minut.",
     "reset_invalid": "Link jest już nieważny. Poproś o nowy.",
     "smtp_password_required": "Podaj hasło: zmienił się serwer albo login.",
-    "rate_limited": "Za dużo prób w krótkim czasie. Spróbuj ponownie za minutę."
+    "rate_limited": "Za dużo prób w krótkim czasie. Spróbuj ponownie za minutę.",
+    "required": "Wypełnij to pole.",
+    "too_long": "Wpisz najwyżej {max} znaków.",
+    "invalid_website": "Wpisz adres strony, na przykład acme.pl lub https://acme.pl.",
+    "email_taken": "Ten e-mail należy już do innej osoby.",
+    "company_missing": "Ta firma już nie istnieje. Wybierz inną.",
+    "note_required": "Notatka musi mieć treść.",
+    "undo_expired": "Tej notatki nie można już przywrócić."
   },
   "offline": {
     "title": "Jesteś offline",
     "body": "Hydrophone potrzebuje połączenia, żeby pokazać dane. Strony otworzą się znowu, gdy wrócisz do sieci.",
     "retry": "Spróbuj ponownie"
+  },
+  "pagination": {
+    "label": "Strony",
+    "previous": "Poprzednia strona",
+    "next": "Następna strona",
+    "page": "Strona {page} z {pages}"
+  },
+  "people": {
+    "title": "Osoby",
+    "add": "Dodaj osobę",
+    "search": "Szukaj osób",
+    "searchHelp": "Imię i nazwisko, e-mail, telefon, stanowisko lub firma",
+    "count": "{count, plural, one {# osoba} few {# osoby} many {# osób} other {# osoby}}",
+    "empty": "Nie ma jeszcze osób",
+    "emptyBody": "Dodaj osoby, którym sprzedajecie. Notatki, szanse i notatki głosowe trafiają do nich.",
+    "noResults": "Żadna osoba nie pasuje do wyszukiwania",
+    "clear": "Wyczyść wyszukiwanie",
+    "columns": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "updated": "Zmieniono"
+    },
+    "fields": {
+      "firstName": "Imię",
+      "lastName": "Nazwisko",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "title": "Stanowisko",
+      "company": "Firma",
+      "noCompany": "Bez firmy"
+    },
+    "details": "Szczegóły",
+    "none": "Nie podano",
+    "edit": "Edytuj osobę",
+    "editTitle": "Edytuj: {name}",
+    "saveChanges": "Zapisz zmiany",
+    "created": "Dodano: {name}",
+    "saved": "Zapisano zmiany",
+    "emailTaken": "Ten e-mail należy już do osoby {name}.",
+    "openExisting": "Otwórz: {name}",
+    "delete": "Usuń osobę",
+    "deleteTitle": "Usunąć osobę {name}?",
+    "deleteBody": "Osoba zostanie usunięta razem ze wszystkimi notatkami. Tego nie można cofnąć.",
+    "deleted": "Usunięto: {name}"
+  },
+  "companies": {
+    "title": "Firmy",
+    "add": "Dodaj firmę",
+    "search": "Szukaj firm",
+    "searchHelp": "Nazwa, strona, telefon lub miasto",
+    "count": "{count, plural, one {# firma} few {# firmy} many {# firm} other {# firmy}}",
+    "empty": "Nie ma jeszcze firm",
+    "emptyBody": "Dodaj firmy, którym sprzedajecie, a potem przypisz do nich osoby.",
+    "noResults": "Żadna firma nie pasuje do wyszukiwania",
+    "clear": "Wyczyść wyszukiwanie",
+    "columns": {
+      "name": "Nazwa",
+      "city": "Miasto",
+      "website": "Strona",
+      "phone": "Telefon",
+      "people": "Osoby",
+      "updated": "Zmieniono"
+    },
+    "fields": {
+      "name": "Nazwa",
+      "website": "Strona internetowa",
+      "websiteHelp": "Na przykład acme.pl",
+      "phone": "Telefon",
+      "city": "Miasto"
+    },
+    "details": "Szczegóły",
+    "people": "Osoby",
+    "noPeople": "Nikt nie jest jeszcze przypisany do tej firmy. Wybierz ją w formularzu osoby.",
+    "edit": "Edytuj firmę",
+    "editTitle": "Edytuj: {name}",
+    "saveChanges": "Zapisz zmiany",
+    "created": "Dodano: {name}",
+    "saved": "Zapisano zmiany",
+    "delete": "Usuń firmę",
+    "deleteTitle": "Usunąć firmę {name}?",
+    "deleteBody": "Firma zostanie usunięta razem z notatkami. Jej osoby zostaną, bez firmy. Tego nie można cofnąć.",
+    "deleted": "Usunięto: {name}"
+  },
+  "notes": {
+    "title": "Oś czasu",
+    "label": "Nowa notatka",
+    "add": "Dodaj notatkę",
+    "adding": "Dodawanie…",
+    "added": "Dodano notatkę",
+    "empty": "Nie ma jeszcze notatek",
+    "emptyBody": "Zapisz, co się wydarzyło: rozmowę, spotkanie, obietnicę.",
+    "delete": "Usuń notatkę",
+    "deleteFrom": "Usuń notatkę: {author}, {date}",
+    "deleted": "Usunięto notatkę",
+    "restored": "Przywrócono notatkę",
+    "unknownAuthor": "Nieznany członek zespołu"
   }
 }

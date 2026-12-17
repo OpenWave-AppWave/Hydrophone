@@ -35,6 +35,11 @@ export const isUniqueViolation = (error: unknown): boolean =>
   error !== null &&
   ((error as { code?: string }).code === "23505" || isUniqueViolation((error as { cause?: unknown }).cause));
 
+export const isForeignKeyViolation = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  ((error as { code?: string }).code === "23503" || isForeignKeyViolation((error as { cause?: unknown }).cause));
+
 /** Locks the actor's row against a concurrent deactivation and confirms they are still active. */
 export async function actorIsActive(tx: Tx, actorId: string) {
   const [actor] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, actorId)).for("share");

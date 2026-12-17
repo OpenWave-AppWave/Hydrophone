@@ -1,6 +1,6 @@
 "use client";
 
-import { House, Plug, Users } from "lucide-react";
+import { Building2, House, Plug, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -11,6 +11,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 /** The navigation by work stage; settings sit at the bottom. */
 export const NAV_GROUPS = [
   { key: null, items: [{ href: "/", key: "home", icon: House }] },
+  {
+    key: "crm",
+    items: [
+      { href: "/people", key: "people", icon: UserRound },
+      { href: "/companies", key: "companies", icon: Building2 },
+    ],
+  },
   {
     key: "settings",
     items: [
