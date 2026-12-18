@@ -5,6 +5,7 @@ import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { type Conn, isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
+import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 
@@ -109,15 +110,15 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
   }
 }
 
-/** Final; the person's notes and done tasks go with them, open tasks stay unlinked. */
-export function deletePerson(id: string) {
+/** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. */
+export function deletePerson(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ id: person.id });
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
-  });
+  }, purged);
 }
 
 /** For the deal form's contact select. shortcut: every person in one native select; a search field once there are thousands. */

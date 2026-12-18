@@ -163,7 +163,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             }
             if (entry.kind === "task_done") {
               return (
-                <li key={entry.id} className="flex items-center gap-3 px-3 py-1">
+                <li key={entry.id} id={`note-${entry.id}`} className="flex scroll-mt-20 items-center gap-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
                   <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-cls-interested-bg text-cls-interested-fg">
                     <Check className="size-3.5" />
                   </span>
@@ -177,7 +177,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             }
             const author = entry.authorName ?? t("notes.unknownAuthor");
             const { full, node } = when(entry.createdAt);
-            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} options={options} canSuggest={canSuggest} />;
+            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} options={options} canSuggest={canSuggest} parent={parent} />;
             return (
               <NoteEntry key={entry.id} id={entry.id} label={t("notes.deleteFrom", { author, date: full })}>
                 <BlobAvatar seed={entry.authorId ?? "unknown"} label={author} />

@@ -1,6 +1,8 @@
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, notInArray, sql } from "drizzle-orm";
 import { note, user, voiceChange } from "@/db/schema";
 import { db } from "@/lib/db";
+import { forgetSources } from "@/lib/insights/sources";
+import type { Subject } from "@/lib/queue";
 import { deleteAudio } from "@/lib/recordings";
 import { isForeignKeyViolation, type Tx } from "@/lib/team";
 
@@ -19,18 +21,24 @@ export const voiceColumns = {
   extractionStatus: note.extractionStatus,
   extractionError: note.extractionError,
   extractionVersion: note.extractionVersion,
+  // 012: a recording of a whole conversation and its speaker turns.
+  noticeVersion: note.noticeVersion,
+  diarization: note.diarization,
 };
 
 // A note a confirmed voice note wrote (006). The outer table is named explicitly: Drizzle renders `${note.id}` unqualified.
 const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.record_id = "note"."id" and vc.field is null)`;
 
-/** Newest first, with the author's name (kept for deactivated members). shortcut: every note at once; page it once timelines grow long. */
+/**
+ * Newest first, with the author's name (kept for deactivated members); never the record's analysis (012), which has its
+ * own section. shortcut: every note at once; page it once timelines grow long.
+ */
 export function listNotes(parent: NoteParent) {
   return db
     .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, fromVoice, ...voiceColumns })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
-    .where(parentWhere(parent))
+    .where(and(parentWhere(parent), ne(note.kind, "analysis")))
     .orderBy(desc(note.createdAt), desc(note.id));
 }
 
@@ -45,25 +53,35 @@ export async function addNote(authorId: string, parent: NoteParent, body: string
   }
 }
 
-/** A record's delete (`work`): its voice notes go with it (cascade), and their audio files right after the commit. */
-export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) => Promise<boolean>) {
+/**
+ * A record's delete (`work`): its voice notes go with it (cascade), and their audio files right after the commit.
+ * 012: other records' analyses that cited its notes are cleared in the same transaction; their subjects are added to
+ * `purged` for the caller to queue.
+ */
+export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) => Promise<boolean>, purged: Subject[] = []) {
   const { deleted, files } = await db.transaction(async (tx) => {
-    const files = await tx.select({ path: note.audioPath }).from(note).where(and(parentWhere(parent), eq(note.kind, "voice"))).for("update");
-    return { deleted: await work(tx), files };
+    const notes = await tx.select({ id: note.id, kind: note.kind, path: note.audioPath }).from(note).where(and(parentWhere(parent), ne(note.kind, "analysis"))).for("update");
+    const deleted = await work(tx);
+    if (deleted) purged.push(...(await forgetSources(tx, notes.map((n) => n.id))));
+    return { deleted, files: notes.filter((n) => n.kind === "voice") };
   });
   for (const { path } of files) if (path) await deleteAudio(path);
   return deleted;
 }
 
-/** Returns the deleted row so it can be restored by Undo; null when it was already gone. Voice notes: `deleteVoiceNote`. */
-export async function deleteNote(id: string) {
+/**
+ * Returns the deleted row so it can be restored by Undo, and the analyses that cited it (cleared here, FR-008: the
+ * caller queues them); null when it was already gone. Voice notes: `deleteVoiceNote`; analyses are never deleted here.
+ */
+export async function deleteNote(id: string): Promise<{ row: typeof note.$inferSelect; purged: Subject[] } | null> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .delete(note)
-      .where(and(eq(note.id, id), ne(note.kind, "voice")))
+      .where(and(eq(note.id, id), notInArray(note.kind, ["voice", "analysis"])))
       .returning();
-    if (row) await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
-    return row ?? null;
+    if (!row) return null;
+    await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    return { row, purged: await forgetSources(tx, [id]) };
   });
 }
 

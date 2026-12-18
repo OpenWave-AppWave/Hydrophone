@@ -3,10 +3,13 @@
 import { Check, RotateCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
+import { analyseAction } from "@/app/(app)/insights/actions";
 import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
 import { ProposalRow, type ProposalStage, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
 import { useToast } from "@/components/toast";
 import type { CustomEntity, CustomFieldDef } from "@/lib/crm-constants";
+import type { Passage } from "@/lib/insights/read";
+import type { Subject } from "@/lib/queue";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -20,6 +23,8 @@ export function ProposalsPanel({
   options,
   customFields,
   stages,
+  analysis,
+  passages,
 }: {
   noteId: string;
   version: number;
@@ -27,6 +32,9 @@ export function ProposalsPanel({
   options: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
   stages: ProposalStage[];
+  // 012: the next steps of a deal's or person's analysis: "Suggest again" updates the analysis.
+  analysis?: Subject;
+  passages?: Record<string, Passage>;
 }) {
   const t = useTranslations();
   const toast = useToast();
@@ -58,7 +66,7 @@ export function ProposalsPanel({
         toast({ variant: "error", title: t(Object.keys(result.failed).length ? "voice.proposals.someFailed" : "voice.proposals.fixErrors") });
         return;
       }
-      toast({ variant: "error", title: t(`errors.${result.error}`) });
+      toast({ variant: "error", title: analysis && result.error === "changed" ? t("insights.changed") : t(`errors.${result.error}`) });
     });
 
   async function undo(token: string) {
@@ -66,7 +74,7 @@ export function ProposalsPanel({
     toast(result.ok ? { title: t("voice.proposals.undone") } : { variant: "error", title: t(`errors.${result.error}`) });
   }
 
-  const other = (action: typeof dismissProposalsAction, done: string) =>
+  const other = (action: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>, done: string) =>
     startTransition(async () => {
       const result = await action(noteId);
       toast(result.ok ? { title: t(done) } : { variant: "error", title: t(`errors.${result.error}`) });
@@ -76,7 +84,7 @@ export function ProposalsPanel({
     <section aria-labelledby={`proposals-${noteId}`} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
         <h3 id={`proposals-${noteId}`} className="text-sm font-semibold">
-          {t("voice.proposals.title")}
+          {t(analysis ? "insights.proposals" : "voice.proposals.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>
       </div>
@@ -93,6 +101,7 @@ export function ProposalsPanel({
             options={options}
             customFields={customFields}
             stages={stages}
+            passages={passages}
           />
         ))}
       </ul>
@@ -106,7 +115,13 @@ export function ProposalsPanel({
           <X aria-hidden="true" />
           <span className="max-sm:sr-only">{t("voice.proposals.dismiss")}</span>
         </Button>
-        <Button type="button" variant="ghost" disabled={pending} onClick={() => other(rerunExtractionAction, "voice.proposals.rerunning")} className="max-md:h-11 max-sm:w-11">
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => (analysis ? other(() => analyseAction(analysis), "insights.started") : other(rerunExtractionAction, "voice.proposals.rerunning"))}
+          className="max-md:h-11 max-sm:w-11"
+        >
           <RotateCw aria-hidden="true" />
           <span className="max-sm:sr-only">{t("voice.proposals.rerun")}</span>
         </Button>

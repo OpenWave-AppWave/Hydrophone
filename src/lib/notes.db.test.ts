@@ -31,11 +31,12 @@ describe("notes", () => {
     expect([newer.body, older.body, newer.authorName]).toEqual(["newer", "older", "Note author"]);
 
     const deleted = await deleteNote(older.id);
-    expect(deleted?.body).toBe("older");
+    expect(deleted?.row.body).toBe("older");
+    expect(deleted?.purged).toEqual([]);
     expect((await listNotes({ personId })).map((n) => n.body)).toEqual(["newer"]);
     expect(await deleteNote(older.id)).toBeNull();
 
-    expect(await restoreNote(deleted!)).toBe(true);
+    expect(await restoreNote(deleted!.row)).toBe(true);
     expect(await listNotes({ personId })).toEqual([newer, older]);
   });
 
@@ -54,7 +55,7 @@ describe("notes", () => {
     const deleted = await deleteNote(row.id);
     await deletePerson(created.id);
     expect(await addNote(actor, { personId: created.id }, "y")).toBe(false);
-    expect(await restoreNote(deleted!)).toBe(false);
+    expect(await restoreNote(deleted!.row)).toBe(false);
   });
 
   it("a note belongs to exactly one person or company", async () => {

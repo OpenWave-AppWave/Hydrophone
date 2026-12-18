@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // Speech and AI settings are instance-wide: the specs that change them run one after the other (providers, voice,
 // voice-crm, custom-fields: AI-fillable fields change every extraction's schema), next to everything else.
-const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "live-voice.spec.ts", "custom-fields.spec.ts"];
+const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "live-voice.spec.ts", "sales-insights.spec.ts", "custom-fields.spec.ts"];
 // Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
 // them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
 const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
@@ -36,6 +36,8 @@ export default defineConfig({
     { name: "voice-crm", testMatch: "voice-to-crm.spec.ts", dependencies: ["voice"], use: FAKE_MICROPHONE },
     // 011: live voice sets the live minutes and the fake realtime scripts; 012 and 013 chain after it.
     { name: "live-voice", testMatch: "live-voice.spec.ts", dependencies: ["voice-crm"], use: FAKE_MICROPHONE },
-    { name: "custom-fields", testMatch: "custom-fields.spec.ts", dependencies: ["live-voice"], use: FAKE_MICROPHONE },
+    // 012: the speech-to-text function (diarized recordings) and analyses read the instance-wide settings too.
+    { name: "insights", testMatch: "sales-insights.spec.ts", dependencies: ["live-voice"], use: FAKE_MICROPHONE },
+    { name: "custom-fields", testMatch: "custom-fields.spec.ts", dependencies: ["insights"], use: FAKE_MICROPHONE },
   ],
 });

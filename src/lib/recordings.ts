@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createWriteStream, openAsBlob } from "node:fs";
+import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 /**
  * Voice note audio on the recordings volume. File names are only ever `<note id>.<ext>` built on the server (SR-002);
@@ -29,6 +33,69 @@ export async function saveAudio(name: string, bytes: Uint8Array) {
     throw error;
   }
 }
+
+export class TooLarge extends Error {}
+
+/**
+ * 012: a request body streamed to a temporary file with a hard byte cap (a recording up to 100 MB never sits in
+ * memory). Returns the temporary name, the first 16 bytes (for `sniffAudio`) and the size; over `max` the file is
+ * removed and TooLarge thrown. The caller adopts the file (`adoptAudio`) or removes it (`dropTemp`).
+ */
+export async function receiveAudio(body: ReadableStream<Uint8Array>, max: number) {
+  await mkdir(recordingsDir(), { recursive: true });
+  const temp = `.${randomUUID()}.tmp`;
+  const path = join(recordingsDir(), temp);
+  let size = 0;
+  const head: number[] = [];
+  const count = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      size += chunk.length;
+      if (size > max) return done(new TooLarge());
+      for (let i = 0; head.length < 16 && i < chunk.length; i++) head.push(chunk[i]);
+      done(null, chunk);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(body as NodeReadableStream<Uint8Array>), count, createWriteStream(path, { flags: "wx" }));
+  } catch (error) {
+    await rm(path, { force: true });
+    throw error;
+  }
+  return { temp, head: new Uint8Array(head), size };
+}
+
+const tempPath = (temp: string) => {
+  if (!TEMP_NAME.test(temp)) throw new Error("invalid temporary name");
+  return join(recordingsDir(), temp);
+};
+
+/** Gives a received temporary file its final name `<note id>.<ext>`. */
+export async function adoptAudio(temp: string, name: string) {
+  await rename(tempPath(temp), pathOf(name));
+}
+export async function dropTemp(temp: string) {
+  await rm(tempPath(temp), { force: true });
+}
+
+/** Free bytes on the recordings volume for an unprivileged writer (FR-010: uploads stop below a floor). */
+export async function freeBytes() {
+  await mkdir(recordingsDir(), { recursive: true });
+  const s = await statfs(recordingsDir());
+  return s.bavail * s.bsize;
+}
+
+/** A stored file's size, 0 when it is gone. */
+export async function audioSize(name: string) {
+  try {
+    return (await stat(pathOf(name))).size;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+/** The stored file as a Blob read from disk when sent (a 100 MB recording is never read into memory at once). */
+export const audioBlob = (name: string, type: string) => openAsBlob(pathOf(name), { type });
 
 /** The open file and its size, or null when it is gone. */
 export async function openAudio(name: string) {

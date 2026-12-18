@@ -7,6 +7,7 @@ import { z } from "zod";
 import { customDetails } from "@/components/custom-values";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
+import { InsightsSection } from "@/components/insights/insights-section";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
@@ -90,7 +91,10 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
         <DealsSection parent={{ personId: found.id }} />
         <TasksSection link={{ personId: found.id }} memberId={user.id} />
         </div>
-        <Timeline parent={{ personId: found.id }} />
+        <div className="grid min-w-0 gap-4">
+          <InsightsSection subject={{ type: "person", id: found.id }} label={name} memberId={user.id} />
+          <Timeline parent={{ personId: found.id }} />
+        </div>
       </div>
     </div>
   );

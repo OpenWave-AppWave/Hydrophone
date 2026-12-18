@@ -377,3 +377,35 @@ describe("custom fields (007)", () => {
     }
   });
 });
+
+describe("an analysis's next steps (012)", () => {
+  it("confirm, Undo and Dismiss work on an analysis note: tasks on the deal, assigned to the confirming member", async () => {
+    const [row] = await db.insert(note).values({ kind: "analysis", dealId, extractionStatus: "proposed", extractionVersion: 4 }).returning({ id: note.id });
+    notes.push(row.id);
+    const step = (title: string, dueDate: string) => ({ kind: "create_task" as const, payload: { values: { title, dueDate, dueTime: "", link: `deal:${dealId}` }, labels: { [`deal:${dealId}`]: "Deal" }, why: "Bo tak.", cites: [] } });
+    await db.insert(voiceProposal).values([
+      { noteId: row.id, position: 0, ...step(`Wyślij ofertę ${t}`, "") },
+      { noteId: row.id, position: 1, ...step(`Zadzwoń ${t}`, "2030-01-02") },
+      { noteId: row.id, position: 2, ...step(`Pomiń ${t}`, "") },
+    ]);
+    const rows = await proposals(row.id);
+    // A review shown before the analysis changed cannot be confirmed.
+    expect(await confirmProposals(row.id, 3, include(rows), actor)).toEqual({ ok: false, error: "changed" });
+    const result = await confirmProposals(row.id, 4, include(rows, { [rows[1].id]: { values: { dueDate: "2030-02-03" } }, [rows[2].id]: { include: false } }), actor);
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.applied).toBe(2);
+    const created = await db.select({ title: task.title, dueDate: task.dueDate, dealId: task.dealId, assigneeId: task.assigneeId }).from(task).where(eq(task.dealId, dealId));
+    expect(created.filter((c) => c.title.endsWith(t)).sort((a, b) => a.title.localeCompare(b.title))).toEqual([
+      { title: `Wyślij ofertę ${t}`, dueDate: null, dealId, assigneeId: actor },
+      { title: `Zadzwoń ${t}`, dueDate: "2030-02-03", dealId, assigneeId: actor },
+    ]);
+    expect((await noteRow(row.id)).dealId).toBe(dealId);
+    expect(await undoConfirm(result.undo, actor)).toEqual({ ok: true });
+    expect(await db.$count(task, and(eq(task.dealId, dealId), eq(task.title, `Zadzwoń ${t}`)))).toBe(0);
+    expect((await noteRow(row.id)).extractionStatus).toBe("proposed");
+    expect(await dismissProposals(row.id)).toBe(true);
+    expect((await noteRow(row.id)).extractionStatus).toBe("dismissed");
+    // Re-run of the 006 extraction stays a voice-note action.
+    expect(await rerunExtraction(row.id)).toBe(false);
+  });
+});

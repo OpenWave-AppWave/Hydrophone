@@ -9,8 +9,8 @@ const directive = (policy: string, name: string) => policy.split("; ").find((d) 
 describe("proxy matcher", () => {
   const matches = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
   it("skips only static files and the voice note upload (which checks the member before reading its body)", () => {
-    for (const path of ["/api/voice-notes", "/sw.js", "/audio-worklet.js", "/_next/static/x.js"]) expect(matches(path), path).toBe(false);
-    for (const path of ["/", "/team", "/api/health", "/api/voice-notes/0b0b/audio", "/api/voice-notes-x", "/api/run/testAi"]) expect(matches(path), path).toBe(true);
+    for (const path of ["/api/voice-notes", "/api/recordings", "/sw.js", "/audio-worklet.js", "/_next/static/x.js"]) expect(matches(path), path).toBe(false);
+    for (const path of ["/", "/team", "/api/health", "/api/voice-notes/0b0b/audio", "/api/voice-notes-x", "/api/recordings/x", "/api/run/testAi"]) expect(matches(path), path).toBe(true);
   });
 });
 

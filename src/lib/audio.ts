@@ -25,3 +25,9 @@ export function sniffAudio(bytes: Uint8Array, declared: string) {
 // 10 minutes at 160 kbit/s (above what the recorder asks for, room for Safari's AAC): bounds upload and transcription cost.
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 export const MAX_AUDIO_MS = 10 * 60 * 1000;
+// 012 (owner decision): a recording of a whole conversation up to 100 MB and 2 hours (in-app at 64 kbit/s: about
+// 58 MB); 500 MB of recordings per member per Warsaw day; uploads stop while the volume has less than twice the cap.
+export const MAX_RECORDING_BYTES = 100 * 1024 * 1024;
+export const MAX_RECORDING_MS = 2 * 60 * 60 * 1000;
+export const DAILY_RECORDING_BYTES = 500 * 1024 * 1024;
+export const MIN_FREE_BYTES = 2 * MAX_RECORDING_BYTES;

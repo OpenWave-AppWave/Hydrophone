@@ -5,6 +5,7 @@ import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
+import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 import type { Conn } from "@/lib/team";
@@ -75,12 +76,12 @@ export async function updateCompany(id: string, input: CompanyInput, conn: Conn 
   return rows.length > 0;
 }
 
-/** Final; its people and open tasks stay without a company, its notes and done tasks are deleted. */
-export function deleteCompany(id: string) {
+/** Final; its people and open tasks stay without a company, its notes and done tasks are deleted. `purged` collects the analyses that cited the company's notes (012), for the caller to queue. */
+export function deleteCompany(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ companyId: id }, async (tx) => {
     await deleteDoneTasks(tx, { companyId: id });
     const rows = await tx.delete(company).where(eq(company.id, id)).returning({ id: company.id });
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
-  });
+  }, purged);
 }

@@ -7,15 +7,24 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { appSetting, note, user } from "@/db/schema";
 import { saveFunctions, saveKey } from "@/lib/ai/settings";
 import { DEFAULT_FUNCTIONS } from "@/lib/ai/models";
+import { createCompany } from "@/lib/companies";
+import { dealInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
+import { createDeal, deleteDeal } from "@/lib/deals";
+import { saveSpeakerLabels, speakerChoices } from "@/lib/insights/labels";
+import { RECORDING_NOTICE_VERSION } from "@/lib/insights/schema";
 import { listNotes } from "@/lib/notes";
 import { createPerson, deletePerson } from "@/lib/people";
+import { receiveAudio } from "@/lib/recordings";
 import { createMember } from "@/lib/team";
+import { sales } from "@/test/sales";
 import {
   assignVoiceNote,
   cleanupRecordings,
   createVoiceNote,
   deleteVoiceNote,
+  ParentGone,
+  recordingBytesToday,
   recordingRetention,
   retryTranscription,
   saveRecordingRetention,
@@ -119,10 +128,10 @@ describe("voice notes", () => {
   it("deleting a voice note deletes its file at once", async () => {
     const { id } = await upload();
     expect(await files()).toContain(`${id}.webm`);
-    expect(await deleteVoiceNote(id)).toBe(true);
+    expect(await deleteVoiceNote(id)).toEqual({ purged: [] });
     expect(await files()).not.toContain(`${id}.webm`);
     expect(await row(id)).toBeUndefined();
-    expect(await deleteVoiceNote(id)).toBe(false);
+    expect(await deleteVoiceNote(id)).toBeNull();
   });
 });
 
@@ -131,7 +140,7 @@ describe("transcription job", () => {
     const { id } = await upload({ personId });
     expect(await transcribeVoiceNote(id)).toBe("waiting_provider");
     expect((await row(id)).transcriptStatus).toBe("waiting_provider");
-    expect(await resumeTranscriptions()).toContain(id);
+    expect(await resumeTranscriptions()).toContainEqual({ id, conversation: false });
 
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer([{ model_id: "scribe_v3" }]));
     expect(await saveKey("elevenlabs", "xi-db-test-key-0000", actor)).toEqual({ ok: true });
@@ -147,7 +156,7 @@ describe("transcription job", () => {
     // Saved here first, then deleted from the provider's history.
     expect(String(fetch.mock.calls[2][0])).toMatch(/\/v1\/speech-to-text\/transcripts\/tr_db$/);
     expect(fetch.mock.calls[2][1]?.method).toBe("DELETE");
-    expect(await resumeTranscriptions()).not.toContain(id);
+    expect((await resumeTranscriptions()).map((n) => n.id)).not.toContain(id);
     // A second run of the same job changes nothing and calls nobody.
     expect(await transcribeVoiceNote(id)).toBe("skipped");
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -160,8 +169,8 @@ describe("transcription job", () => {
     expect(await transcribeVoiceNote(id)).toBe("failed");
     expect(await row(id)).toMatchObject({ transcriptStatus: "failed", transcriptError: "invalid_key", attempts: 1 });
     expect((await voiceInbox()).map((n) => n.id)).toContain(id);
-    expect(await retryTranscription(id)).toBe(true);
-    expect(await retryTranscription(id)).toBe(false);
+    expect(await retryTranscription(id)).toEqual({ id, conversation: false });
+    expect(await retryTranscription(id)).toBeNull();
     expect(await row(id)).toMatchObject({ transcriptStatus: "pending", transcriptError: null, attempts: 0 });
     expect(await transcribeVoiceNote(id)).toBe("done");
     expect((await row(id)).body).toBe("Tak.");
@@ -208,6 +217,132 @@ describe("retention", () => {
     // Not transcribed within the retention: it can never be now.
     expect(await row(waiting.id)).toMatchObject({ transcriptStatus: "failed", transcriptError: "audio_missing", audioDeletedAt: expect.any(Date) });
     expect(await voiceAudio(done.id)).toBeNull();
-    expect(await retryTranscription(done.id)).toBe(false);
+    expect(await retryTranscription(done.id)).toBeNull();
+  });
+});
+
+describe("recordings of whole conversations (012)", () => {
+  const stream = (bytes: Uint8Array) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+  const record = async (parent: { personId: string } | { dealId: string }) => {
+    const { temp } = await receiveAudio(stream(WEBM), 1_000);
+    return createVoiceNote({ clientId: randomUUID(), parent, authorId: actor, audio: { temp, mime: "audio/webm", ext: "webm" }, durationMs: 60_000, notice: RECORDING_NOTICE_VERSION });
+  };
+  const words = [
+    { text: "Dzień", start: 0, end: 0.3, type: "word", speaker_id: "speaker_0" },
+    { text: "dobry.", start: 0.3, end: 0.6, type: "word", speaker_id: "speaker_0" },
+    { text: "Budżet", start: 1, end: 1.4, type: "word", speaker_id: "speaker_1" },
+    { text: "mamy.", start: 1.4, end: 1.8, type: "word", speaker_id: "speaker_1" },
+  ];
+  const functions = (stt: { provider: "openrouter" | "elevenlabs"; model: string }) => saveFunctions({ ...DEFAULT_FUNCTIONS, stt }, actor);
+
+  it("is never put into the Voice inbox: a missing record refuses it and removes its file", async () => {
+    await expect(record({ dealId: randomUUID() })).rejects.toBeInstanceOf(ParentGone);
+    expect((await files()).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    const kept = await record({ personId });
+    expect(await row(kept.id)).toMatchObject({ noticeVersion: RECORDING_NOTICE_VERSION, personId, transcriptStatus: "pending" });
+    expect(await files()).toContain(`${kept.id}.webm`);
+  });
+
+  it("goes only to the chosen transcription function, and only one that separates speakers", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer([{ model_id: "scribe_v3" }])).mockResolvedValueOnce(answer({ data: { limit: null, usage: 0 } }));
+    expect(await saveKey("elevenlabs", "xi-db-test-key-0000", actor)).toEqual({ ok: true });
+    expect(await saveKey("openrouter", "sk-or-db-test-0000", actor)).toEqual({ ok: true });
+    const { id } = await record({ personId });
+
+    // OpenRouter with a model that cannot diarize: it waits, although an ElevenLabs key is saved (never used silently).
+    await functions({ provider: "openrouter", model: "openai/whisper-1" });
+    fetch.mockResolvedValueOnce(answer({ id: "openai/whisper-1", output_modalities: [{ supported_parameters: { keyterms: {} } }] }));
+    expect(await transcribeVoiceNote(id)).toBe("waiting_provider");
+    expect(await row(id)).toMatchObject({ transcriptStatus: "waiting_provider", transcriptError: "needs_elevenlabs", attempts: 0 });
+    expect(fetch.mock.calls.slice(2).map(([url]) => String(url))).toEqual(["https://openrouter.ai/api/v1/audio/transcriptions/models/openai/whisper-1"]);
+
+    // Switched to ElevenLabs: queued again on its own queue and transcribed with speakers; no extraction by itself.
+    await functions({ provider: "elevenlabs", model: "scribe_v3" });
+    expect(await resumeTranscriptions()).toContainEqual({ id, conversation: true });
+    fetch.mockResolvedValueOnce(answer({ text: "Dzień dobry. Budżet mamy.", audio_duration_secs: 1.8, transcription_id: "tr_conv", words })).mockResolvedValueOnce(answer({}));
+    expect(await transcribeVoiceNote(id)).toBe("done");
+    const form = fetch.mock.calls.at(-2)![1]?.body as FormData;
+    expect([form.get("diarize"), form.get("timestamps_granularity"), form.has("use_speaker_library")]).toEqual(["true", "word", false]);
+    expect(await row(id)).toMatchObject({
+      body: "Dzień dobry. Budżet mamy.",
+      transcriptStatus: "done",
+      extractionStatus: "none",
+      durationMs: 1_800,
+      diarization: {
+        turns: [
+          { speaker: "speaker_0", start: 0, end: 0.6, text: "Dzień dobry." },
+          { speaker: "speaker_1", start: 1, end: 1.8, text: "Budżet mamy." },
+        ],
+        labels: {},
+      },
+    });
+  });
+
+  it("OpenRouter transcribes it when its model separates speakers", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(answer({ id: "elevenlabs/scribe-v2", output_modalities: [{ supported_parameters: { diarize: { type: "boolean" } } }] }))
+      .mockResolvedValueOnce(answer({ text: "Tak. Nie.", words: [{ word: "Tak.", start: 0, end: 0.2, speaker: 0 }, { word: "Nie.", start: 0.5, end: 0.7, speaker: 1 }] }));
+    await functions({ provider: "openrouter", model: "elevenlabs/scribe-v2" });
+    const { id } = await record({ personId });
+    expect(await transcribeVoiceNote(id)).toBe("done");
+    expect((await row(id)).diarization?.turns.map((t) => t.speaker)).toEqual(["speaker_0", "speaker_1"]);
+    await functions({ provider: "elevenlabs", model: "scribe_v3" });
+  });
+
+  it("retention deletes the audio and keeps the turns", async () => {
+    const { id } = await record({ personId });
+    const diarization = { turns: [{ speaker: "speaker_0", start: 0, end: 1, text: "Zostaje." }], labels: {} };
+    await db.update(note).set({ transcriptStatus: "done", body: "Zostaje.", diarization, createdAt: new Date(Date.now() - 31 * 86_400_000) }).where(eq(note.id, id));
+    await cleanupRecordings();
+    expect(await row(id)).toMatchObject({ audioDeletedAt: expect.any(Date), body: "Zostaje.", diarization });
+    expect(await files()).not.toContain(`${id}.webm`);
+  });
+
+  it("counts today's recordings for the daily quota, not yesterday's or deleted audio", async () => {
+    const before = await recordingBytesToday(actor);
+    const today = await record({ personId });
+    const yesterday = await record({ personId });
+    await db.update(note).set({ createdAt: new Date(Date.now() - 86_400_000 - 60_000) }).where(eq(note.id, yesterday.id));
+    expect(await recordingBytesToday(actor)).toBe(before + WEBM.length);
+    await deleteVoiceNote(today.id);
+    expect(await recordingBytesToday(actor)).toBe(before);
+  });
+
+  it("labels: speakers from the turns, people offered for the record only, roles from the list", async () => {
+    const companyId = await createCompany(actor, { name: `Labels ${randomBytes(2).toString("hex")}`, website: null, phone: null, city: null });
+    const make = async (firstName: string, company: string | null) => {
+      const p = await createPerson(actor, { firstName, lastName: "Etykieta", email: null, phone: null, title: null, companyId: company });
+      if (!p.ok) throw new Error(p.error);
+      return p.id;
+    };
+    const [contact, colleague, stranger] = [await make("Jan", companyId), await make("Ewa", companyId), await make("Obcy", null)];
+    const st = await sales();
+    const d = await createDeal(actor, dealInput.parse({ title: "Etykiety", amount: "", currency: "PLN", pipelineId: st.id, stageId: st.lead, ownerId: "", companyId, personId: contact, expectedClose: "", lostReason: "" }));
+    if (!d.ok) throw new Error(d.error);
+    const { id } = await record({ dealId: d.id });
+    const turns = [
+      { speaker: "speaker_0", start: 0, end: 1, text: "a" },
+      { speaker: "speaker_1", start: 1, end: 2, text: "b" },
+    ];
+    await db.update(note).set({ transcriptStatus: "done", body: "a b", diarization: { turns, labels: {} } }).where(eq(note.id, id));
+
+    expect((await speakerChoices({ dealId: d.id, personId: null })).map((c) => c.id)).toEqual([contact, colleague]);
+    expect(await saveSpeakerLabels(id, { speaker_7: { role: "member" } })).toEqual({ ok: false, error: "invalid" });
+    expect(await saveSpeakerLabels(id, { speaker_1: { role: "client", personId: stranger } })).toEqual({ ok: false, error: "invalid" });
+    expect(await saveSpeakerLabels(id, { speaker_1: { role: "member", personId: contact } })).toEqual({ ok: false, error: "invalid" });
+    expect(await saveSpeakerLabels(randomUUID(), { speaker_1: { role: "member" } })).toEqual({ ok: false, error: "not_found" });
+    const labels = { speaker_0: { role: "member" as const }, speaker_1: { role: "client" as const, personId: colleague } };
+    expect(await saveSpeakerLabels(id, labels)).toEqual({ ok: true, subject: { type: "deal", id: d.id } });
+    expect((await row(id)).diarization).toEqual({ turns, labels });
+    // Saved again unchanged: nothing to analyse again.
+    expect(await saveSpeakerLabels(id, { speaker_1: { role: "client", personId: colleague }, speaker_0: { role: "member" } })).toEqual({ ok: true, subject: null });
+    await deleteDeal(d.id);
+    await Promise.all([contact, colleague, stranger].map((p) => deletePerson(p)));
   });
 });

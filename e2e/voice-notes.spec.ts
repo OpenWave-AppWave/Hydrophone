@@ -157,7 +157,7 @@ test("signing out with recordings still on the device warns first and then delet
   await expect(page).toHaveURL(/\/sign-in/);
   const left = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const open = indexedDB.open("hydrophone-voice", 1);
+      const open = indexedDB.open("hydrophone-voice");
       open.onsuccess = () => resolve(open.result);
     });
     return new Promise<number>((resolve) => {

@@ -240,7 +240,7 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
                 <Field
                   id={`ai-${fn}-model`}
                   label={t("integrations.ai.functions.model")}
-                  help={fn === "llm" ? t("integrations.ai.functions.llmHelp") : undefined}
+                  help={fn === "llm" ? t("integrations.ai.functions.llmHelp") : fn === "stt" ? t("integrations.ai.functions.sttHelp") : undefined}
                   list={`ai-${fn}-models`}
                   required
                   maxLength={120}

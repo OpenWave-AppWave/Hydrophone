@@ -9,6 +9,13 @@ export const TRANSCRIBE_OPTIONS = { policy: "stately", retryLimit: 2, retryDelay
 /** `extract` (006): proposed CRM changes from a transcript, one job per note, one retry for a passing provider failure. */
 export const EXTRACT_QUEUE = "extract";
 export const EXTRACT_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
+/** 012: a recording of a whole conversation: diarized, up to 2 hours of audio, so a long expiry (one at a time per worker). */
+export const CONVERSATION_QUEUE = "transcribe-conversation";
+export const CONVERSATION_OPTIONS = { policy: "stately", retryLimit: 2, retryDelay: 60, retryBackoff: true, expireInSeconds: 1800 } as const;
+/** 012: the analysis of one deal or person; manual and automatic runs share the subject's key, so never two at once. */
+export const INSIGHT_QUEUE = "insight";
+export const INSIGHT_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
+export type Subject = { type: "deal" | "person"; id: string };
 
 let started: Promise<PgBoss> | undefined;
 
@@ -20,6 +27,8 @@ function boss() {
     await client.start();
     await client.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);
     await client.createQueue(EXTRACT_QUEUE, EXTRACT_OPTIONS);
+    await client.createQueue(CONVERSATION_QUEUE, CONVERSATION_OPTIONS);
+    await client.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
     return client;
   })().catch((error) => {
     started = undefined;
@@ -28,11 +37,21 @@ function boss() {
   return started;
 }
 
-/** Queues transcription of these voice notes; a note already queued is not queued twice. */
-export async function queueTranscription(ids: string[]) {
-  if (!ids.length) return;
-  const client = await boss();
-  for (const id of ids) await client.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+/** Queues transcription of these voice notes, recordings of conversations on their own queue; never twice at once. */
+export async function queueTranscription(notes: { id: string; conversation: boolean }[], client?: PgBoss) {
+  if (!notes.length) return;
+  const c = client ?? (await boss());
+  for (const { id, conversation } of notes) await c.send(conversation ? CONVERSATION_QUEUE : TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+}
+
+/** Queues the analysis of a deal or person (012); dropped when one already waits (it reads the notes when it runs). */
+export async function queueAnalysis(subject: Subject, { trigger = "manual", client }: { trigger?: "manual" | "auto"; client?: PgBoss } = {}) {
+  await (client ?? (await boss())).send(INSIGHT_QUEUE, { subject, trigger }, { singletonKey: `${subject.type}:${subject.id}` });
+}
+
+/** 012 (FR-008): analyses cleared because a cited note went; queued again later (sweep) if the queue is down now. */
+export async function queueAnalyses(subjects: Subject[]) {
+  for (const subject of subjects) await queueAnalysis(subject).catch((error) => console.error(`analysis queued later (${error instanceof Error ? error.name : "unknown"})`));
 }
 
 /** Queues the extraction of proposed changes from a voice note's transcript; `client`: the worker's own pg-boss. */

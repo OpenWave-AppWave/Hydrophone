@@ -85,7 +85,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   // Only real static files skip the proxy; everything else is checked. The service worker and the manifest are public
   // files an installed app loads signed out; sw.js gets its own policy from next.config.ts. The voice note upload skips
-  // it too: the proxy would buffer the whole body before any check; the route checks the member and size itself. The
-  // live voice worklet (011) is a static script the page's AudioWorklet loads; a redirect would fail as a MIME mismatch.
-  matcher: ["/((?!_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|icon-[\\w-]+\\.png$|robots\\.txt$|sw\\.js$|audio-worklet\\.js$|manifest\\.webmanifest$|api/voice-notes$).*)"],
+  // it too, as does the recording upload (012): the proxy would buffer the whole body before any check; the routes
+  // check the member and size themselves. The live voice worklet (011) is a static script the page's AudioWorklet
+  // loads; a redirect would fail as a MIME mismatch.
+  matcher: ["/((?!_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|icon-[\\w-]+\\.png$|robots\\.txt$|sw\\.js$|audio-worklet\\.js$|manifest\\.webmanifest$|api/voice-notes$|api/recordings$).*)"],
 };

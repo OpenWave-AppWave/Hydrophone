@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   );
   if (note.created) {
     // The note is saved either way; the worker queues notes left untranscribed or unextracted at start and daily.
-    const queued = !note.live ? queueTranscription([note.id]) : live?.proposals === null && live.transcript.trim() ? queueExtraction(note.id) : null;
+    const queued = !note.live ? queueTranscription([{ id: note.id, conversation: false }]) : live?.proposals === null && live.transcript.trim() ? queueExtraction(note.id) : null;
     await queued?.catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));
   }
   return Response.json({ ok: true, id: note.id }, { status: note.created ? 201 : 200 });

@@ -6,6 +6,7 @@ import { createCompany, deleteCompany, updateCompany } from "@/lib/companies";
 import { companyInput, parseForm } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
+import { queueAnalyses, type Subject } from "@/lib/queue";
 import { requireMember } from "@/lib/session";
 
 export type CompanyFormState = { ok?: boolean; id?: string; name?: string; error?: string; errors?: Record<string, string> };
@@ -30,6 +31,8 @@ export async function deleteCompanyAction(companyId: string) {
   await requireMember();
   const id = z.uuid().safeParse(companyId);
   // No revalidatePath: it would re-render this (now missing) company's page before the client leaves it.
-  if (!id.success || !(await withoutQueryValues(deleteCompany(id.data)))) return { ok: false, error: "not_found" };
+  const purged: Subject[] = [];
+  if (!id.success || !(await withoutQueryValues(deleteCompany(id.data, purged)))) return { ok: false, error: "not_found" };
+  await queueAnalyses(purged);
   return { ok: true };
 }

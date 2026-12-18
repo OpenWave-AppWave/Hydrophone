@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { BrowserContextOptions, Page } from "@playwright/test";
 import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, wcagViolations } from "./fixtures";
 
@@ -85,6 +86,27 @@ for (const variant of VARIANTS) {
         ('${proposed}', 1, 'create_task', null, '{"values":{"title":"Wyślij ofertę","dueDate":"${day(2)}","dueTime":"","link":""},"labels":{}}', '{"link":{"options":[{"id":"person:${personId}","label":"Łucja A11y ${t}"},{"id":"company:${companyId}","label":"A11y ${t}"}]}}'),
         ('${proposed}', 2, 'create_person', '${personId}', '{"values":{"firstName":"Łucja","lastName":"A11y ${t}","email":"","phone":"+48 600 100 200","title":"","companyId":"${companyId}"},"labels":{"${companyId}":"A11y ${t}"},"dropped":["email"]}', '{"target":{"options":[{"id":"${personId}","label":"Łucja A11y ${t}"}],"allowNew":true}}');`);
       sql(`insert into voice_change (note_id, record_type, record_id, field, before, after, actor_id) values ('${proposed}', 'deal', '${dealId}', 'amountMinor', '2000000', '2400050', ${me}), ('${proposed}', 'deal', '${dealId}', 'stageId', '"${qualified}"', '"${lead}"', ${me});`);
+      // 012: a labelled recording and the deal's analysis with citations, signals and a next step to confirm.
+      const diarization = { turns: [{ speaker: "speaker_0", start: 0, end: 1.2, text: "Dzień dobry." }, { speaker: "speaker_1", start: 1.4, end: 3, text: "Budżet mamy zatwierdzony." }], labels: { speaker_0: { role: "member" } } };
+      const recording = sql(
+        `insert into note (kind, body, deal_id, author_id, audio_path, audio_mime, duration_ms, transcript_status, notice_version, diarization) values ('voice', 'Dzień dobry. Budżet mamy zatwierdzony.', '${dealId}', ${me}, gen_random_uuid() || '.webm', 'audio/webm', 3000, 'done', 1, '${JSON.stringify(diarization)}') returning id;`,
+      ).trim();
+      const unknown = { status: "unknown", text: null, cites: [] };
+      const step = randomUUID();
+      const insight = {
+        summary: [{ text: "Budget approved.", cites: [{ note: recording, turn: 2 }] }],
+        signals: { budget: { status: "known", text: "Approved.", cites: [{ note: recording, turn: 2 }] }, authority: unknown, need: unknown, timeline: unknown, decisionProcess: unknown, champion: unknown, competition: { status: "risk", text: "Another vendor.", cites: [{ note: recording }] } },
+        risks: [{ text: "Another vendor may be cheaper.", cites: [{ note: recording }] }],
+        nextSteps: [{ title: "Send the offer", why: "They are waiting.", dueDate: null, cites: [{ note: recording, turn: 2 }], proposal: step }],
+        sources: [recording],
+        omitted: 0,
+        dropped: 1,
+        trigger: "manual",
+        model: "google/gemini-3.8-flash",
+        at: new Date().toISOString(),
+      };
+      const analysis = sql(`insert into note (kind, deal_id, extraction_status, extraction_version, recorded_at, insight) values ('analysis', '${dealId}', 'proposed', 1, now(), '${JSON.stringify(insight)}') returning id;`).trim();
+      sql(`insert into voice_proposal (id, note_id, position, kind, payload) values ('${step}', '${analysis}', 0, 'create_task', '${JSON.stringify({ values: { title: "Send the offer", dueDate: "", dueTime: "", link: `deal:${dealId}` }, labels: { [`deal:${dealId}`]: `A11y deal ${t}` }, why: "They are waiting.", cites: [{ note: recording, turn: 2 }] })}');`);
       const f = (filters: unknown) => Buffer.from(JSON.stringify(filters)).toString("base64url");
       ids = {
         person: personId,
@@ -117,6 +139,25 @@ for (const variant of VARIANTS) {
         }
       });
     }
+
+    // 012: the recording notice, open over a deal, and a citation chip opened.
+    test("/deals/:deal with the recording notice and a citation open", async ({ browser }) => {
+      const page = await newUserPage(browser, { ...variant, storageState: session });
+      try {
+        await page.goto(`/deals/${ids.deal}`);
+        const insights = page.locator("[data-insights]");
+        await insights.locator('[data-signal="budget"] button[aria-expanded]').click();
+        await expect(insights.locator('[data-signal="budget"] a[href*="#note-"]')).toBeVisible();
+        let violations = await wcagViolations(page);
+        expect(violations, violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")).toEqual([]);
+        await insights.getByRole("button", { name: variant.locale === "pl-PL" ? "Nagraj rozmowę" : "Record a conversation" }).click();
+        await expect(page.getByRole("alertdialog")).toBeVisible();
+        violations = await wcagViolations(page);
+        expect(violations, violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")).toEqual([]);
+      } finally {
+        await page.context().close();
+      }
+    });
 
     for (const path of [...PUBLIC, ...SIGNED_IN]) {
       test(path, async ({ browser }) => {

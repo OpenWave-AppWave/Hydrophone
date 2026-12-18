@@ -3,8 +3,23 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
+import { analyse } from "@/lib/insights/run";
+import { dueAnalyses } from "@/lib/insights/sources";
 import { cleanupLiveSessions } from "@/lib/live/settings";
-import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
+import {
+  CONVERSATION_OPTIONS,
+  CONVERSATION_QUEUE,
+  EXTRACT_OPTIONS,
+  EXTRACT_QUEUE,
+  INSIGHT_OPTIONS,
+  INSIGHT_QUEUE,
+  queueAnalysis,
+  queueExtraction,
+  queueTranscription,
+  type Subject,
+  TRANSCRIBE_OPTIONS,
+  TRANSCRIBE_QUEUE,
+} from "@/lib/queue";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
@@ -51,8 +66,29 @@ await boss.work<{ noteId: string }>(EXTRACT_QUEUE, { localConcurrency: 2 }, asyn
   const { outcome, cost } = await withoutQueryValues(extractVoiceNote(job.data.noteId, job.retryCount < EXTRACT_OPTIONS.retryLimit));
   if (outcome !== "skipped") console.log(`extract: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
 });
+// 012: recordings of whole conversations, diarized, up to 2 hours of audio: one at a time per worker (SR-008).
+await boss.createQueue(CONVERSATION_QUEUE, CONVERSATION_OPTIONS);
+await boss.work<{ noteId: string }>(CONVERSATION_QUEUE, { localConcurrency: 1 }, async ([job]) => {
+  const outcome = await withoutQueryValues(transcribeVoiceNote(job.data.noteId));
+  if (outcome !== "skipped") console.log(`transcribe-conversation: ${outcome}`);
+});
+// 012: analyses of deals and people; one per record at a time (stately key). Logs the outcome and cost, never content.
+await boss.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
+await boss.work<{ subject: Subject; trigger?: "manual" | "auto" }>(INSIGHT_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+  const { outcome, cost } = await withoutQueryValues(analyse(job.data.subject, { trigger: job.data.trigger, canRetry: job.retryCount < INSIGHT_OPTIONS.retryLimit }));
+  if (outcome !== "skipped") console.log(`insight: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
+});
+// Every minute: open deals whose notes have been quiet for 3 minutes and are not yet analysed (FR-006), at most 20.
+await boss.createQueue("insights-sweep", { policy: "stately", expireInSeconds: 120 });
+await boss.schedule("insights-sweep", "* * * * *", null, { tz: "Europe/Warsaw" });
+await boss.work("insights-sweep", async () => {
+  const due = await withoutQueryValues(dueAnalyses());
+  for (const id of due) await queueAnalysis({ type: "deal", id }, { trigger: "auto", client: boss });
+  if (due.length) console.log(`insights-sweep: ${due.length} queued`);
+});
+
 const queueUntranscribed = async () => {
-  for (const id of await withoutQueryValues(resumeTranscriptions())) await boss.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+  await queueTranscription(await withoutQueryValues(resumeTranscriptions()), boss);
   for (const id of await withoutQueryValues(resumeExtractions())) await queueExtraction(id, boss);
 };
 // Notes whose job was lost (the web app stopped between saving and queueing) are picked up at start and daily.

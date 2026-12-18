@@ -3,6 +3,8 @@ import { company, deal, note, person, task, user, voiceChange } from "@/db/schem
 import type { TaskInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
+import { forgetSources } from "@/lib/insights/sources";
+import type { Subject } from "@/lib/queue";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { addDays } from "@/lib/warsaw";
@@ -161,8 +163,11 @@ export function completeTask(id: string, actorId: string) {
   });
 }
 
-/** Opens a done task again (also the Undo of completing) and removes its "Task done" entry; false when not done or gone. */
-export function reopenTask(id: string) {
+/**
+ * Opens a done task again (also the Undo of completing) and removes its "Task done" entry; false when not done or gone.
+ * `purged` collects the analyses that cited that entry (012), for the caller to queue.
+ */
+export function reopenTask(id: string, purged: Subject[] = []) {
   return db.transaction(async (tx) => {
     const rows = await tx
       .update(task)
@@ -170,7 +175,8 @@ export function reopenTask(id: string) {
       .where(and(eq(task.id, id), isNotNull(task.doneAt)))
       .returning({ id: task.id });
     if (!rows.length) return false;
-    await tx.delete(note).where(and(eq(note.taskId, id), eq(note.kind, "task_done")));
+    const removed = await tx.delete(note).where(and(eq(note.taskId, id), eq(note.kind, "task_done"))).returning({ id: note.id });
+    purged.push(...(await forgetSources(tx, removed.map((n) => n.id))));
     return true;
   });
 }

@@ -6,6 +6,7 @@ import { cache, type ReactNode } from "react";
 import { z } from "zod";
 import { customDetails } from "@/components/custom-values";
 import { DeleteRecord } from "@/components/delete-record";
+import { InsightsSection } from "@/components/insights/insights-section";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
@@ -96,7 +97,10 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
         </section>
         <TasksSection link={{ dealId: found.id }} memberId={user.id} />
         </div>
-        <Timeline parent={{ dealId: found.id }} />
+        <div className="grid min-w-0 gap-4">
+          <InsightsSection subject={{ type: "deal", id: found.id }} label={found.title} memberId={user.id} />
+          <Timeline parent={{ dealId: found.id }} />
+        </div>
       </div>
     </div>
   );

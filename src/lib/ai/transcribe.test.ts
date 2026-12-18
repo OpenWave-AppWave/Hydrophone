@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AiError } from "@/lib/ai/providers";
-import { forgetTranscript, keyterms, transcribe } from "@/lib/ai/transcribe";
+import { DIARIZE_TIMEOUT_MS, forgetTranscript, keyterms, openRouterDiarizes, transcribe, turnsFrom } from "@/lib/ai/transcribe";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -57,6 +57,70 @@ describe("transcribe", () => {
     await expect(transcribe({ provider: "openrouter", key: "k" }, "m", input)).rejects.toEqual(new AiError("bad_response"));
     fetch.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
     await expect(transcribe({ provider: "elevenlabs", key: "k" }, "m", input)).rejects.toEqual(new AiError("timeout"));
+  });
+});
+
+describe("diarized transcription (012)", () => {
+  const words = [
+    { text: "Dzień", start: 0, end: 0.4, type: "word", speaker_id: "speaker_0" },
+    { text: " ", start: 0.4, end: 0.5, type: "spacing", speaker_id: "speaker_0" },
+    { text: "dobry.", start: 0.5, end: 0.9, type: "word", speaker_id: "speaker_0" },
+    { text: "(śmiech)", start: 1, end: 1.5, type: "audio_event", speaker_id: "speaker_1" },
+    { text: "Witam", start: 1.6, end: 2, type: "word", speaker_id: "speaker_1" },
+    { text: "Budżet", start: 2.2, end: 2.6, type: "word", speaker_id: "speaker_0" },
+  ];
+
+  it("ElevenLabs: asks for speakers with word timestamps, never for voice matching, names or roles, and waits 20 minutes", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({ text: "Dzień dobry. Witam Budżet", audio_duration_secs: 3, transcription_id: "tr_9", words }));
+    const blob = new Blob([audio], { type: "audio/webm" });
+    const result = await transcribe({ provider: "elevenlabs", key: "xi" }, "scribe_v3", { ...input, audio: blob }, { diarize: true });
+    expect(result.turns).toEqual([
+      { speaker: "speaker_0", start: 0, end: 0.9, text: "Dzień dobry." },
+      { speaker: "speaker_1", start: 1.6, end: 2, text: "Witam" },
+      { speaker: "speaker_0", start: 2.2, end: 2.6, text: "Budżet" },
+    ]);
+    const form = fetch.mock.calls[0][1]?.body as FormData;
+    expect([form.get("diarize"), form.get("timestamps_granularity"), form.get("tag_audio_events")]).toEqual(["true", "word", "false"]);
+    for (const name of ["use_speaker_library", "infer_speaker_names", "detect_speaker_roles", "num_speakers"]) expect(form.has(name)).toBe(false);
+    expect((form.get("file") as File).size).toBe(audio.length);
+    expect(timeout).toHaveBeenCalledWith(DIARIZE_TIMEOUT_MS);
+  });
+
+  it("OpenRouter: diarize with the verbose answer; numbered speakers become speaker_<n>", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      answer({ text: "Tak. Nie.", words: [{ word: "Tak.", start: 0.1, end: 0.3, speaker: 0, speaker_label: "speaker_0" }, { word: "Nie.", start: 0.5, end: 0.7, speaker: 1 }] }),
+    );
+    const result = await transcribe({ provider: "openrouter", key: "sk-or" }, "elevenlabs/scribe-v2", input, { diarize: true });
+    expect(result.turns).toEqual([
+      { speaker: "speaker_0", start: 0.1, end: 0.3, text: "Tak." },
+      { speaker: "speaker_1", start: 0.5, end: 0.7, text: "Nie." },
+    ]);
+    const sent = body(fetch.mock.calls[0][1]);
+    expect([sent.diarize, sent.response_format, sent.provider]).toEqual([true, "verbose_json", { zdr: true, options: { elevenlabs: { tag_audio_events: false } } }]);
+    for (const name of ["use_speaker_library", "infer_speaker_names", "detect_speaker_roles"]) expect(sent).not.toHaveProperty(name);
+  });
+
+  it("a short note asks for no speakers", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({ text: "x", words }));
+    expect((await transcribe({ provider: "elevenlabs", key: "xi" }, "scribe_v3", input)).turns).toBeUndefined();
+    const form = fetch.mock.calls[0][1]?.body as FormData;
+    expect([form.has("diarize"), form.get("timestamps_granularity")]).toEqual([false, "none"]);
+  });
+
+  it("turnsFrom merges one speaker's words and skips spacing and events", () => {
+    expect(turnsFrom([])).toEqual([]);
+    expect(turnsFrom([{ text: "  ", speaker: "speaker_0" }, { text: "a", speaker: "speaker_0" }, { text: "b", speaker: "speaker_0", start: 3, end: 4 }])).toEqual([{ speaker: "speaker_0", start: 0, end: 4, text: "a b" }]);
+  });
+
+  it("tells whether an OpenRouter model separates speakers", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(answer({ id: "elevenlabs/scribe-v2", output_modalities: [{ type: "transcription", supported_parameters: { diarize: { type: "boolean" } } }] }))
+      .mockResolvedValueOnce(answer({ id: "openai/whisper-1", output_modalities: [{ type: "transcription", supported_parameters: { keyterms: {} } }] }));
+    expect(await openRouterDiarizes({ provider: "openrouter", key: "k" }, "elevenlabs/scribe-v2")).toBe(true);
+    expect(fetch.mock.calls[0][0]).toBe("https://openrouter.ai/api/v1/audio/transcriptions/models/elevenlabs/scribe-v2");
+    expect(await openRouterDiarizes({ provider: "openrouter", key: "k" }, "openai/whisper-1")).toBe(false);
   });
 });
 

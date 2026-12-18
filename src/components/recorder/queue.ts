@@ -16,18 +16,31 @@ export type Pending = {
   error?: string;
   // 011: the live session whose transcript the server attaches; only an id, the text stays on the server.
   liveSessionId?: string;
+  // 012: a recording of a whole conversation: the notice version the member confirmed; uploaded raw to /api/recordings.
+  notice?: number;
 };
+/**
+ * 012: a 10-second piece of a conversation still being recorded, kept so a crash or a dead battery loses seconds, not
+ * the meeting (FR-010). Pieces of one recording share its `clientId`; `seq` orders them. Same database as the queue,
+ * tagged with the member and cleared with it (SR-013).
+ */
+export type Piece = { clientId: string; seq: number; memberId: string; blob: Blob; parent: VoiceParent; notice: number; startedAt: number; at: number };
 
 const DB_NAME = "hydrophone-voice";
 const STORE = "pending";
+const PIECES = "pieces";
 export const QUEUE_EVENT = "hydrophone:voice-queue";
 
 let opened: Promise<IDBDatabase> | undefined;
 function database() {
   if (opened) return opened;
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
-  const request = indexedDB.open(DB_NAME, 1);
-  request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "clientId" });
+  const request = indexedDB.open(DB_NAME, 2);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "clientId" });
+    if (!db.objectStoreNames.contains(PIECES)) db.createObjectStore(PIECES, { keyPath: ["clientId", "seq"] });
+  };
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => {
     opened = undefined;
@@ -37,9 +50,9 @@ function database() {
   return promise;
 }
 
-async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const tx = (await database()).transaction(STORE, mode);
-  const request = work(tx.objectStore(STORE));
+async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
+  const tx = (await database()).transaction(store, mode);
+  const request = work(tx.objectStore(store));
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   tx.oncomplete = () => resolve(request.result);
   tx.onerror = tx.onabort = () => reject(tx.error ?? request.error);
@@ -72,11 +85,37 @@ export async function removePending(clientId: string) {
 export async function clearQueue() {
   if (!("indexedDB" in window)) return;
   await run("readwrite", (store) => store.clear());
+  await run("readwrite", (store) => store.clear(), PIECES);
   changed();
+}
+
+/** Keeps one piece of a conversation being recorded (throws on a full device). */
+export const addPiece = (piece: Piece) => run("readwrite", (store) => store.put(piece), PIECES);
+
+/** Drops the pieces of one recording (it became a waiting recording, or was discarded). */
+export const removePieces = (clientId: string) => run("readwrite", (store) => store.delete(IDBKeyRange.bound([clientId, 0], [clientId, Infinity])), PIECES);
+
+/**
+ * Recordings this member left unfinished (a crash, a closed tab, a dead battery): each becomes a waiting recording of
+ * what it had, offered for upload like any other. A recording still running in another tab (a piece in the last 30 s)
+ * is left alone.
+ */
+export async function recoverPieces(memberId: string, now = Date.now()) {
+  const pieces = (await run<Piece[]>("readonly", (store) => store.getAll(), PIECES)).filter((p) => p.memberId === memberId);
+  const groups = [...Map.groupBy(pieces, (p) => p.clientId)].filter(([, group]) => group.every((p) => now - p.at > 30_000));
+  for (const [clientId, group] of groups) {
+    group.sort((a, b) => a.seq - b.seq);
+    const first = group[0];
+    const blob = new Blob(group.map((p) => p.blob), { type: first.blob.type });
+    await addPending({ clientId, memberId, blob, durationMs: group.at(-1)!.at - first.startedAt, parent: first.parent, createdAt: first.startedAt, notice: first.notice });
+    await removePieces(clientId);
+  }
+  return groups.length;
 }
 
 /** "uploaded", `{ error }` (refused: kept with its error), "signed_out" or "later" (offline, server busy: tried again later). */
 export async function uploadNow(item: Pending) {
+  if (item.notice !== undefined) return uploadRecording(item);
   const form = new FormData();
   form.set("clientId", item.clientId);
   form.set("durationMs", String(Math.round(item.durationMs)));
@@ -95,13 +134,38 @@ export async function uploadNow(item: Pending) {
   } catch {
     return "later";
   }
-  if (response.ok) return "uploaded";
-  if (response.status === 401) return "signed_out";
-  if (response.status === 400 || response.status === 413 || response.status === 415) {
+  return outcome(response);
+}
+
+async function outcome(response: Response) {
+  if (response.ok) return "uploaded" as const;
+  if (response.status === 401) return "signed_out" as const;
+  // 429 (hourly limit, daily recording quota) and 507 (server disk nearly full) pass: tried again later.
+  if (response.status === 400 || response.status === 404 || response.status === 413 || response.status === 415) {
     const { error } = (await response.json().catch(() => ({}))) as { error?: string };
     return { error: error ?? "invalid" };
   }
-  return "later";
+  return "later" as const;
+}
+
+/** 012: a conversation goes up as the raw body (up to 100 MB, streamed to disk by the server), fields in the query. */
+async function uploadRecording(item: Pending) {
+  if (!item.parent || item.parent.type === "company") return { error: "invalid" };
+  const query = new URLSearchParams({
+    clientId: item.clientId,
+    parentType: item.parent.type,
+    parentId: item.parent.id,
+    durationMs: String(Math.round(item.durationMs)),
+    recordedAt: String(item.createdAt),
+    notice: String(item.notice),
+  });
+  let response: Response;
+  try {
+    response = await fetch(`/api/recordings?${query}`, { method: "POST", body: item.blob, headers: { "Content-Type": item.blob.type }, signal: AbortSignal.timeout(30_000 + item.blob.size / 25) });
+  } catch {
+    return "later";
+  }
+  return outcome(response);
 }
 
 /** One pass over the member's recordings, oldest first; stops at the first that has to wait. */

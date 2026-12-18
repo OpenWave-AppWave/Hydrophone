@@ -20,9 +20,10 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build /app/dist/worker.mjs /app/dist/cli.mjs /app/dist/migrate.mjs /app/dist/relay.mjs ./
 COPY --from=build /app/drizzle ./drizzle
+COPY --from=build /app/src/server/request-timeout.cjs ./
 # The recordings volume takes this directory's owner when Docker first creates it.
 RUN mkdir -p /app/data/recordings && chown -R node:node /app/data
 USER node
 EXPOSE 3000
 # Migrations run before the server starts; there is a single web container.
-CMD ["sh", "-c", "node migrate.mjs && exec node server.js"]
+CMD ["sh", "-c", "node migrate.mjs && exec node --require ./request-timeout.cjs server.js"]

@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
+import type { Diarization, Insight } from "../lib/insights/schema";
 import type { ViewConfig } from "../lib/views/config";
 
 export * from "./auth-schema";
@@ -267,13 +268,15 @@ export const dealStageChange = pgTable(
   (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc())],
 );
 
-export const NOTE_KINDS = ["note", "task_done", "voice"] as const;
+export const NOTE_KINDS = ["note", "task_done", "voice", "analysis"] as const;
 export const TRANSCRIPT_STATUSES = ["pending", "waiting_provider", "done", "failed"] as const;
 export const EXTRACTION_STATUSES = ["none", "pending", "proposed", "applied", "failed", "dismissed"] as const;
 
 /**
  * A typed note on exactly one person, company or deal. A voice note (`voice`) may have no parent yet (the Voice inbox);
  * its body is the transcript, null until transcribed, and its audio file lives on the recordings volume (recordings.ts).
+ * 012: an `analysis` is the one AI brief of a deal or person (output in `insight`, next steps as `voice_proposal`
+ * rows); a recording of a whole conversation is a voice note with `notice_version` and `diarization`.
  */
 export const note = pgTable(
   "note",
@@ -302,18 +305,28 @@ export const note = pgTable(
     extractionStatus: text("extraction_status", { enum: EXTRACTION_STATUSES }).notNull().default("none"),
     extractionError: text("extraction_error"),
     extractionVersion: integer("extraction_version").notNull().default(0),
+    // 012: an analysis's last good output; null while the first run is pending or after a cited note was deleted.
+    insight: jsonb("insight").$type<Insight>(),
+    // 012: a recording: the version of the recording notice the member confirmed (SR-006), and its speaker turns.
+    noticeVersion: smallint("notice_version"),
+    diarization: jsonb("diarization").$type<Diarization>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     check("note_kind_check", inList(table.kind, NOTE_KINDS)),
     check("note_extraction_status_check", inList(table.extractionStatus, EXTRACTION_STATUSES)),
     index("note_task_idx").on(table.taskId),
-    check("note_body_check", sql`${table.kind} = 'voice' or ${table.body} is not null`),
+    check("note_body_check", sql`${table.kind} in ('voice', 'analysis') or ${table.body} is not null`),
     check("note_transcript_status_check", inList(table.transcriptStatus, TRANSCRIPT_STATUSES)),
     check(
       "note_parent_check",
-      sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1 or (${table.kind} = 'voice' and num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 0)`,
+      sql`(num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1 or (${table.kind} = 'voice' and num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 0)) and (${table.kind} <> 'analysis' or (${table.companyId} is null and num_nonnulls(${table.personId}, ${table.dealId}) = 1))`,
     ),
+    check("note_recording_check", sql`(${table.noticeVersion} is null and ${table.diarization} is null) or ${table.kind} = 'voice'`),
+    check("note_insight_check", sql`${table.insight} is null or ${table.kind} = 'analysis'`),
+    // One analysis per deal and per person (FR-001), also when two members tap Analyse at once.
+    uniqueIndex("note_analysis_deal_idx").on(table.dealId).where(sql`kind = 'analysis'`),
+    uniqueIndex("note_analysis_person_idx").on(table.personId).where(sql`kind = 'analysis'`),
     // The Voice inbox: voice notes without a parent, or whose transcription failed.
     index("note_voice_idx").on(table.createdAt.desc()).where(sql`${table.kind} = 'voice'`),
     index("note_person_idx").on(table.personId, table.createdAt.desc()),

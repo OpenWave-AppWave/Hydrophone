@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { CustomFields } from "@/components/custom-fields";
+import { CitationChips } from "@/components/insights/citation-chip";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
@@ -9,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { CURRENCIES, type CustomEntity, type CustomFieldDef, type StageOption } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { type Candidates, ENTITY_OF, fieldsOf, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
+import type { Passage } from "@/lib/insights/read";
 
 export type ProposalView = {
   id: string;
@@ -73,6 +75,7 @@ export function ProposalRow({
   options,
   customFields,
   stages,
+  passages,
 }: {
   p: ProposalView;
   state: RowState;
@@ -83,6 +86,8 @@ export function ProposalRow({
   options: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
   stages: ProposalStage[];
+  // 012: an analysis's next step shows its reason and citations.
+  passages?: Record<string, Passage>;
 }) {
   const t = useTranslations();
   const id = `proposal-${p.id}`;
@@ -196,6 +201,11 @@ export function ProposalRow({
           {name && <span className="[overflow-wrap:anywhere] text-text-secondary">{name}</span>}
         </p>
       </div>
+      {p.payload.why && (
+        <p className="text-xs text-text-secondary [overflow-wrap:anywhere]">
+          {t("insights.why", { text: p.payload.why })} {passages && p.payload.cites && <CitationChips cites={p.payload.cites} passages={passages} />}
+        </p>
+      )}
       {failed && (
         <p className="text-sm text-destructive" role="alert">
           {t(`voice.proposals.failed.${["not_found", "email_taken", "changed", "company_missing", "person_missing", "person_not_in_company", "owner_inactive", "assignee_inactive"].includes(failed) ? failed : "other"}`)}

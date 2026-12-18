@@ -1,17 +1,23 @@
+import { inArray } from "drizzle-orm";
 import { Mic } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { RecordingTranscript } from "@/components/insights/speaker-labels";
 import type { ProposalView, RecordOptions } from "@/components/proposals/proposal-row";
 import { ProposalsPanel } from "@/components/proposals/proposals-panel";
 import { Badge } from "@/components/ui/badge";
 import { DeleteVoiceNote, RerunExtraction, RetryTranscription } from "@/components/voice-note-actions";
-import type { EXTRACTION_STATUSES, TRANSCRIPT_STATUSES } from "@/db/schema";
+import { type EXTRACTION_STATUSES, person, type TRANSCRIPT_STATUSES } from "@/db/schema";
+import { fullName } from "@/lib/crm-input";
 import { activeFieldsByEntity } from "@/lib/custom-fields";
-import { withoutQueryValues } from "@/lib/db";
+import { db, withoutQueryValues } from "@/lib/db";
 import { noteProposals } from "@/lib/extraction/read";
 import type { Payload } from "@/lib/extraction/schema";
+import { speakerChoices } from "@/lib/insights/labels";
+import { readDiarization } from "@/lib/insights/schema";
+import type { NoteParent } from "@/lib/notes";
 import { stageLabels } from "@/lib/pipelines";
 
 export type VoiceNoteData = {
@@ -26,6 +32,8 @@ export type VoiceNoteData = {
   extractionStatus: (typeof EXTRACTION_STATUSES)[number];
   extractionError: string | null;
   extractionVersion: number;
+  noticeVersion?: number | null;
+  diarization?: unknown;
 };
 
 const EXTRACT_FAILURES = new Set(["invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "bad_response", "invalid_output"]);
@@ -53,6 +61,7 @@ export async function VoiceNote({
   whenFull,
   options,
   canSuggest = false,
+  parent,
   children,
 }: {
   note: VoiceNoteData;
@@ -60,10 +69,21 @@ export async function VoiceNote({
   whenFull: string;
   options?: RecordOptions;
   canSuggest?: boolean;
+  // 012: the record whose timeline shows it (the people a client label may name).
+  parent?: NoteParent;
   children?: ReactNode;
 }) {
   const t = await getTranslations();
   const author = note.authorName ?? t("notes.unknownAuthor");
+  const recording = note.noticeVersion != null;
+  const diarization = recording ? readDiarization(note.diarization) : null;
+  let speakers: { choices: { id: string; label: string }[]; names: Record<string, string> } | null = null;
+  if (diarization) {
+    const choices = parent && !("companyId" in parent) ? await withoutQueryValues(speakerChoices({ dealId: "dealId" in parent ? parent.dealId : null, personId: "personId" in parent ? parent.personId : null })) : [];
+    const labelled = Object.values(diarization.labels).flatMap((l) => (l.personId ? [l.personId] : []));
+    const named = labelled.length ? await withoutQueryValues(db.select({ id: person.id, firstName: person.firstName, lastName: person.lastName }).from(person).where(inArray(person.id, labelled))) : [];
+    speakers = { choices, names: Object.fromEntries(named.map((p) => [p.id, fullName(p)])) };
+  }
   const status = note.transcriptStatus;
   const reason = note.transcriptError && (FAILURES.has(note.transcriptError) ? note.transcriptError : note.transcriptError.startsWith("http_") ? "http" : "unknown");
   const extraction = note.extractionStatus;
@@ -71,7 +91,7 @@ export async function VoiceNote({
     extraction === "proposed" || extraction === "applied" ? ((await withoutQueryValues(noteProposals(note.id))) as (Omit<ProposalView, "payload"> & { payload: Payload; resultId: string | null })[]) : [];
   const extractReason = note.extractionError && (EXTRACT_FAILURES.has(note.extractionError) ? note.extractionError : note.extractionError.startsWith("http_") ? "http" : "unknown");
   return (
-    <li className="grid animate-enter grid-cols-1 gap-3 rounded-md bg-muted/50 p-3">
+    <li id={`note-${note.id}`} className="grid animate-enter scroll-mt-20 grid-cols-1 gap-3 rounded-md bg-muted/50 p-3 target:ring-2 target:ring-brand-ink">
       <div className="flex items-start gap-3">
         <BlobAvatar seed={note.authorId ?? "unknown"} label={author} />
         <div className="grid min-w-0 flex-1 gap-2">
@@ -83,6 +103,7 @@ export async function VoiceNote({
               <span className="sr-only">{t("voice.voiceNote")}, </span>
               {note.durationMs != null && <span className="tabular-nums">{clock(note.durationMs)}</span>}
             </span>
+            {recording && <Badge variant="neutral">{t("recordings.badge")}</Badge>}
             {status === "pending" && <Badge variant="info">{t("voice.status.pending")}</Badge>}
             {status === "waiting_provider" && <Badge variant="warning">{t("voice.status.waiting_provider")}</Badge>}
             {/* On the muted note background the danger tint falls just under 4.5:1: an opaque chip keeps the contrast. */}
@@ -92,15 +113,26 @@ export async function VoiceNote({
               </Badge>
             )}
           </p>
-          {note.audioDeletedAt ? (
-            <p className="text-xs text-muted-foreground">{t("voice.audioDeleted")}</p>
+          {note.audioDeletedAt && <p className="text-xs text-muted-foreground">{t("voice.audioDeleted")}</p>}
+          {diarization && speakers ? (
+            <RecordingTranscript
+              noteId={note.id}
+              audio={note.audioDeletedAt ? null : `/api/voice-notes/${note.id}/audio`}
+              audioLabel={t("voice.playFrom", { author, date: whenFull })}
+              turns={diarization.turns}
+              labels={diarization.labels}
+              names={speakers.names}
+              choices={speakers.choices}
+            />
           ) : (
-            <audio controls preload="none" src={`/api/voice-notes/${note.id}/audio`} aria-label={t("voice.playFrom", { author, date: whenFull })} className="h-10 w-full max-w-md" />
+            !note.audioDeletedAt && <audio controls preload="none" src={`/api/voice-notes/${note.id}/audio`} aria-label={t("voice.playFrom", { author, date: whenFull })} className="h-10 w-full max-w-md" />
           )}
-          {status === "done" && (note.body ? <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{note.body}</p> : <p className="text-sm text-muted-foreground">{t("voice.noSpeech")}</p>)}
+          {status === "done" && !diarization?.turns.length && (note.body ? <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{note.body}</p> : <p className="text-sm text-muted-foreground">{t("voice.noSpeech")}</p>)}
           {status === "waiting_provider" && (
             <p className="text-xs text-text-secondary">
-              {t.rich("voice.waitingHelp", { link: (chunks) => <Link href="/integrations" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link> })}
+              {t.rich(note.transcriptError === "needs_elevenlabs" ? "voice.errors.needs_elevenlabs" : "voice.waitingHelp", {
+                link: (chunks) => <Link href="/integrations" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link>,
+              })}
             </p>
           )}
           {status === "failed" && (

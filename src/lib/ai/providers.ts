@@ -121,24 +121,24 @@ export async function aiRequest(
 
 const failure = (error: unknown) => (error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable");
 
-/** The answer's bytes, at most 2 MB. */
-export async function readBytes(response: Response) {
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_ANSWER) throw new AiError("bad_response");
+/** The answer's bytes, at most 2 MB unless `max` (a diarized 2-hour transcript is larger). */
+export async function readBytes(response: Response, max = MAX_ANSWER) {
+  if (Number(response.headers.get("content-length") ?? 0) > max) throw new AiError("bad_response");
   let bytes: ArrayBuffer;
   try {
     bytes = await response.arrayBuffer();
   } catch (error) {
     throw new AiError(failure(error));
   }
-  if (bytes.byteLength > MAX_ANSWER || bytes.byteLength === 0) throw new AiError("bad_response");
+  if (bytes.byteLength > max || bytes.byteLength === 0) throw new AiError("bad_response");
   return Buffer.from(bytes);
 }
 
 /** The answer parsed and checked against `schema`. */
-export async function readJson<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+export async function readJson<T>(response: Response, schema: z.ZodType<T>, max?: number): Promise<T> {
   let value: unknown;
   try {
-    value = JSON.parse((await readBytes(response)).toString("utf8"));
+    value = JSON.parse((await readBytes(response, max)).toString("utf8"));
   } catch (error) {
     throw error instanceof AiError ? error : new AiError("bad_response");
   }

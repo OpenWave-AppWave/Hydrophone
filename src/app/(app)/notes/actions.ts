@@ -5,6 +5,7 @@ import { z } from "zod";
 import { MAX, noteInput, parseForm } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { addNote, deleteNote, type NoteParent, restoreNote } from "@/lib/notes";
+import { queueAnalyses } from "@/lib/queue";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
 
@@ -41,10 +42,12 @@ export async function addNoteAction(to: NoteParent, form: FormData) {
 export async function deleteNoteAction(noteId: string) {
   await requireMember();
   const id = z.uuid().safeParse(noteId);
-  const row = id.success ? await withoutQueryValues(deleteNote(id.data)) : null;
-  if (!row) return { ok: false, error: "not_found" } as const;
+  const deleted = id.success ? await withoutQueryValues(deleteNote(id.data)) : null;
+  if (!deleted) return { ok: false, error: "not_found" } as const;
+  // 012 (FR-008): analyses that cited the note were cleared with it and are analysed again without it.
+  await queueAnalyses(deleted.purged);
   refresh();
-  return { ok: true, undo: encryptSecret(JSON.stringify({ ...row, deletedAt: Date.now() }), UNDO_AAD) } as const;
+  return { ok: true, undo: encryptSecret(JSON.stringify({ ...deleted.row, deletedAt: Date.now() }), UNDO_AAD) } as const;
 }
 
 export async function restoreNoteAction(token: string) {

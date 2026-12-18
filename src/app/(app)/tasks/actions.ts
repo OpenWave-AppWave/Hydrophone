@@ -5,6 +5,7 @@ import { z } from "zod";
 import { parseForm, taskInput } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
+import { queueAnalyses, type Subject } from "@/lib/queue";
 import { requireMember } from "@/lib/session";
 import { completeTask, createTask, deleteTask, reopenTask, updateTask } from "@/lib/tasks";
 
@@ -32,7 +33,9 @@ export async function setTaskDoneAction(taskId: string, done: boolean) {
   const { user: member } = await requireMember();
   const id = z.uuid().safeParse(taskId);
   if (!id.success || typeof done !== "boolean") return { ok: false, error: "not_found" } as const;
-  const changed = await withoutQueryValues(done ? completeTask(id.data, member.id) : reopenTask(id.data));
+  const purged: Subject[] = [];
+  const changed = await withoutQueryValues(done ? completeTask(id.data, member.id) : reopenTask(id.data, purged));
+  await queueAnalyses(purged);
   refresh();
   return changed ? ({ ok: true } as const) : ({ ok: false, error: "task_changed" } as const);
 }

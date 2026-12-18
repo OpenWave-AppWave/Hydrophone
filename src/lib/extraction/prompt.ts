@@ -30,14 +30,20 @@ const weekday = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCD
 // 007: only when some record type has AI-fillable fields (their labels and hints are the schema's descriptions).
 const CUSTOM_RULE = "\n- custom: fill a property only when the transcript says it; otherwise null. Select values only from the listed options.";
 
-export function extractionMessages(transcript: string, context: ExtractionContext, recordedAt: Date, custom = false): ChatMessage[] {
+/** The Warsaw day and time of `at` and the 14 days after it, for resolving relative dates ("w piątek"). */
+export function dateContext(at: Date) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(recordedAt)
+      .formatToParts(at)
       .map((p) => [p.type, p.value]),
   );
   const day = `${parts.year}-${parts.month}-${parts.day}`;
   const calendar = Array.from({ length: 14 }, (_, i) => addDays(day, i + 1)).map((d) => `${d} ${weekday(d)}`);
+  return { day, time: `${parts.hour}:${parts.minute}`, weekday: weekday(day), calendar };
+}
+
+export function extractionMessages(transcript: string, context: ExtractionContext, recordedAt: Date, custom = false): ChatMessage[] {
+  const { day, time, calendar } = dateContext(recordedAt);
   const alias = new Map(context.records.map((r) => [r.id, r.alias]));
   const stageAlias = new Map(context.stages.map((s) => [s.id, s.alias]));
   // Member-written names, stripped like the rest of the data (SR-007).
@@ -54,7 +60,7 @@ export function extractionMessages(transcript: string, context: ExtractionContex
     return `${r.alias}: ${plain(r.label)}${extra.length ? ` (${extra.join(", ")})` : ""}`;
   });
   const user = [
-    `Recorded: ${day} ${weekday(day)} ${parts.hour}:${parts.minute}, Europe/Warsaw.`,
+    `Recorded: ${day} ${weekday(day)} ${time}, Europe/Warsaw.`,
     `Next days: ${calendar.join("; ")}.`,
     `The note was recorded on: ${context.home ?? "no record (choose the records from the transcript)"}.`,
     "Stages (pipeline / stage, kind):",

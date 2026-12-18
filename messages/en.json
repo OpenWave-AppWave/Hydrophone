@@ -260,6 +260,7 @@
         "spoken": "Sample ready in {seconds} s",
         "sample": "Voice sample",
         "failed": "Test failed: {reason} ({code}).",
+        "sttHelp": "Recordings of whole conversations are transcribed only with this function, and only if it tells speakers apart: ElevenLabs, or an OpenRouter model that does (such as elevenlabs/scribe-v2, files up to 25 MB). Otherwise they wait.",
         "llmHelp": "Google endpoints may keep prompts their safety filters flag for up to 90 days even with zero data retention. For strict privacy set your OpenRouter account to ZDR only, or pick a model whose ZDR endpoints do not keep flagged prompts (Anthropic models, for example)."
       },
       "errors": {
@@ -493,7 +494,13 @@
     "invalid_subscription": "This browser's notification subscription was refused. Try again.",
     "push_unavailable": "Notifications are unavailable on this server right now.",
     "push_failed": "The test notification could not be sent. Try again later.",
-    "live_minutes_invalid": "Enter whole minutes from 0 to 600."
+    "live_minutes_invalid": "Enter whole minutes from 0 to 600.",
+    "llm_missing": "Set up a language model in Integrations first.",
+    "notice_required": "Confirm the recording notice first.",
+    "recording_too_large": "The recording is over 100 MB.",
+    "storage_full": "The server is almost out of space for recordings. Try again later.",
+    "recording_quota": "You have reached today's limit of 500 MB of recordings. Try again tomorrow.",
+    "audio_unsupported": "This file type is not supported. Use M4A, MP3, WAV, OGG or WebM."
   },
   "offline": {
     "title": "You are offline",
@@ -761,6 +768,8 @@
     "refused": {
       "audio_too_large": "Refused: larger than 12 MB.",
       "audio_unsupported": "Refused: the server does not accept this audio format.",
+      "recording_too_large": "Refused: larger than 100 MB.",
+      "not_found": "Refused: the deal or person was deleted.",
       "invalid": "Refused by the server. Try again or discard it."
     },
     "stale": "Waiting for more than 7 days.",
@@ -786,6 +795,9 @@
     "playFrom": "Voice note by {author} from {date}",
     "noSpeech": "No speech recognized.",
     "waitingHelp": "Set up speech to text in <link>Integrations</link>; the note is transcribed then.",
+    "errors": {
+      "needs_elevenlabs": "Recordings need speech to text that tells speakers apart: ElevenLabs, or an OpenRouter model that does (files up to 25 MB). Change it in <link>Integrations</link>; waiting recordings are transcribed then."
+    },
     "failures": {
       "invalid_key": "The provider refused the key ({code}).",
       "quota_exceeded": "The provider key has used up its quota ({code}).",
@@ -1319,5 +1331,139 @@
     "summary": "{today, plural, =0 {{overdue, plural, one {# overdue task} other {# overdue tasks}}} one {# task for today{overdue, plural, =0 {} other {, # overdue}}} other {# tasks for today{overdue, plural, =0 {} other {, # overdue}}}}",
     "testTitle": "Hydrophone",
     "testBody": "Notifications work"
+  },
+  "insights": {
+    "title": "Insights",
+    "intro": "A brief from this record's notes. Every point names its source; open it to check.",
+    "analyse": "Analyse",
+    "update": "Update",
+    "retry": "Retry",
+    "started": "Analysing the notes…",
+    "noLlm": "Analysis needs a language model. Set one up in <link>Integrations</link>.",
+    "empty": "No analysis yet",
+    "emptyBody": "Analyse reads the notes, voice notes and recordings and proposes next steps you confirm.",
+    "analysing": "Analysing…",
+    "updating": "Updating…",
+    "failed": "Last update failed: {reason}",
+    "newNotes": "New notes since this analysis.",
+    "basedOn": "{count, plural, =0 {No notes to read yet.} one {Based on # note} other {Based on # notes}}{omitted, plural, =0 {} one { (# older note not included)} other { (# older notes not included)}}{count, plural, =0 {} other {.}}",
+    "dropped": "{count, plural, one {# statement without a source was left out.} other {# statements without a source were left out.}}",
+    "at": "Analysed {when}",
+    "summary": "Summary",
+    "qualification": "Qualification",
+    "risks": "Risks",
+    "noRisks": "No risks in the notes.",
+    "nextSteps": "Next steps",
+    "proposals": "Proposed tasks",
+    "noSteps": "No next steps proposed.",
+    "stepsDismissed": "Next steps dismissed.",
+    "stepsUpdating": "Next steps follow when the update is done.",
+    "added": "Added as task",
+    "why": "Why: {text}",
+    "changed": "This analysis changed, review it again.",
+    "signals": {
+      "budget": "Budget",
+      "authority": "Authority",
+      "need": "Need",
+      "timeline": "Timeline",
+      "decisionProcess": "Decision process",
+      "champion": "Champion",
+      "competition": "Competition"
+    },
+    "status": {
+      "known": "Known",
+      "unknown": "Unknown",
+      "risk": "Risk"
+    },
+    "failures": {
+      "invalid_key": "the AI provider refused the key ({code})",
+      "quota_exceeded": "the AI provider key has used up its quota ({code})",
+      "no_zdr_endpoint": "no zero-data-retention endpoint serves this model with structured answers ({code})",
+      "unreachable": "the AI provider could not be reached ({code})",
+      "timeout": "the AI provider did not answer in time ({code})",
+      "model_not_found": "the AI provider does not know the model ({code})",
+      "rate_limited": "too many requests to the AI provider ({code})",
+      "bad_response": "the AI provider's answer could not be read ({code})",
+      "invalid_output": "the model's answer did not have the expected form ({code})",
+      "not_configured": "no language model is set up ({code})",
+      "http": "the AI provider answered with an error ({code})",
+      "unknown": "something went wrong ({code})"
+    },
+    "cite": {
+      "sources": "Sources",
+      "open": "Source {alias}",
+      "missing": "This note is no longer there.",
+      "show": "Show on the timeline",
+      "play": "Play from here",
+      "turn": "{who}, {time}"
+    },
+    "speakers": {
+      "member": "Our team",
+      "client": "Client",
+      "clientNamed": "{name} (client)",
+      "other": "Other",
+      "speaker": "Speaker {n}"
+    }
+  },
+  "recordings": {
+    "record": "Record a conversation",
+    "upload": "Upload a recording",
+    "badge": "Recording",
+    "notice": {
+      "title": "Before you record a conversation",
+      "intro": "At the start, tell everyone taking part:",
+      "recorded": "that you are recording the conversation, and for whom (your company);",
+      "purpose": "what for: notes on the sale and an AI summary with suggested next steps;",
+      "keep": "{days, select, forever {that the audio is kept until someone deletes it, the transcript longer;} other {that the audio is kept for {days} days, the transcript longer;}}",
+      "object": "that they may object at any time; then you stop and delete the recording.",
+      "script": "You can say",
+      "scriptText": "{days, select, forever {Before we start: I would like to record our conversation for my notes. Our CRM transcribes it and an AI helps me summarise it. The audio is kept until we delete it. If you would rather I did not, just say so and I will stop and delete it. Is that all right?} other {Before we start: I would like to record our conversation for my notes. Our CRM transcribes it and an AI helps me summarise it. The audio is kept for {days} days. If you would rather I did not, just say so and I will stop and delete it. Is that all right?}}",
+      "told": "I told everyone taking part that this conversation is recorded, and nobody objected.",
+      "start": "Start recording",
+      "online": "Online meetings: upload the meeting tool's audio export instead."
+    },
+    "recorder": {
+      "recording": "Recording a conversation",
+      "elapsed": "Elapsed",
+      "stop": "Stop and save",
+      "discard": "Discard",
+      "discardTitle": "Discard this recording?",
+      "discardBody": "What was recorded so far is deleted from this device.",
+      "screenOn": "The screen stays on while recording. Keep this page open.",
+      "warn": "10 minutes left: the recording stops at 2 hours.",
+      "warnShort": "10 min left",
+      "limit": "2 hours reached: the recording was stopped and saved.",
+      "started": "Recording started.",
+      "saved": "Recording saved. Transcribing…",
+      "savedOffline": "Recording saved on this device; it uploads when the connection is back.",
+      "discarded": "Recording discarded.",
+      "deviceFull": "This device is full: the recording is kept in this tab only. Keep the page open.",
+      "recovered": "{count, plural, one {An unfinished recording was recovered} other {# unfinished recordings were recovered}}; it waits for upload."
+    },
+    "uploadDialog": {
+      "file": "Audio file",
+      "help": "M4A, MP3, WAV, OGG or WebM, up to 100 MB and 2 hours. A WAV over about 18 minutes is too large: export M4A or MP3 instead.",
+      "send": "Upload",
+      "uploading": "Uploading… {percent}%",
+      "uploaded": "Recording uploaded. Transcribing…",
+      "tooLarge": "The file is over 100 MB.",
+      "tooLargeWav": "This WAV file is over 100 MB. Export the recording as M4A or MP3 and upload that.",
+      "tooLong": "The recording is longer than 2 hours.",
+      "failed": "The upload failed. Try again."
+    },
+    "transcript": {
+      "showAll": "Show full transcript ({count} turns)",
+      "playAt": "Play from {time}"
+    },
+    "labels": {
+      "title": "Who is who",
+      "intro": "Mark each speaker. The transcript and the analysis use it.",
+      "role": "{speaker}",
+      "person": "Which client ({speaker})",
+      "unnamed": "Not named",
+      "play": "Play {speaker}",
+      "saved": "Labels saved",
+      "samples": "What they said"
+    }
   }
 }

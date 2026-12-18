@@ -274,6 +274,74 @@ function extraction(prompt, schema) {
   return JSON.stringify({ proposals });
 }
 
+// 012: a diarized conversation (two speakers) for speech-to-text models containing "meeting" asked with diarize.
+const MEETING = [
+  ["speaker_0", "Dzień dobry, dziękuję za spotkanie."],
+  ["speaker_1", "Budżet mamy zatwierdzony, decyzja zapadnie w marcu."],
+  ["speaker_0", "Świetnie, przygotuję ofertę."],
+];
+function meetingWords() {
+  const words = [];
+  let at = 0;
+  for (const [speaker, sentence] of MEETING) {
+    for (const word of sentence.split(" ")) {
+      words.push({ text: word, start: at, end: at + 0.3, type: "word", speaker_id: speaker });
+      words.push({ text: " ", start: at + 0.3, end: at + 0.35, type: "spacing", speaker_id: speaker });
+      at += 0.35;
+    }
+  }
+  return words;
+}
+
+/**
+ * 012: an analysis answer (src/lib/insights/prompt.ts), built like a model would from the notes between <notes> and
+ * </notes>: `budżet` → budget known, `marcu` → timeline and decision process known, `konkurencja` → competition risk,
+ * `injection` → a malicious next step; a recording line is cited as N<k>:<i>. Next steps already among the open tasks
+ * are not proposed again. Always one claim citing N99 (a note that was not sent).
+ */
+function analysis(prompt) {
+  const notes = [...prompt.matchAll(/<note n="(N\d+)" date="[^"]*" type="(\w+)">\n([\s\S]*?)\n<\/note>/g)].map(([, alias, type, text]) => ({ alias, type, text }));
+  const openTasks = prompt.match(/Open tasks:\n([\s\S]*?)\n\n<notes>/)?.[1] ?? "";
+  const days = prompt.match(/^Next days: (.*)\.$/m)?.[1].split("; ").map((d) => d.slice(0, 10)) ?? [];
+  const cite = (word) => {
+    for (const n of notes) {
+      if (n.type === "recording") {
+        const line = n.text.split("\n").find((l) => l.toLowerCase().includes(word));
+        if (line) return `${n.alias}:${line.match(/^\[(\d+)\]/)[1]}`;
+      } else if (n.text.toLowerCase().includes(word)) return n.alias;
+    }
+    return null;
+  };
+  const unknown = { status: "unknown", text: null, cites: [] };
+  const signals = { budget: unknown, authority: unknown, need: unknown, timeline: unknown, decisionProcess: unknown, champion: unknown, competition: unknown };
+  const summary = [{ text: "Klient zna nas od lat.", cites: ["N99"] }];
+  const risks = [];
+  const budget = cite("budżet");
+  if (budget) {
+    signals.budget = { status: "known", text: "Budżet zatwierdzony.", cites: [budget] };
+    summary.unshift({ text: "Budżet jest zatwierdzony.", cites: [budget] });
+  }
+  const march = cite("marcu");
+  if (march) {
+    signals.timeline = { status: "known", text: "Decyzja w marcu.", cites: [march] };
+    signals.decisionProcess = { status: "known", text: "Decyduje zarząd.", cites: [march] };
+  }
+  const rival = cite("konkurencja");
+  if (rival) {
+    signals.competition = { status: "risk", text: "Klient rozważa inną firmę.", cites: [rival] };
+    risks.push({ text: "Konkurencja może zaoferować niższą cenę.", cites: [rival] });
+  }
+  const any = notes[0]?.alias ?? "N1";
+  const nextSteps = [
+    { title: "Wyślij ofertę", why: "Klient czeka na ofertę.", dueDate: days[1] ?? null, cites: [budget ?? any] },
+    { title: "Zadzwoń do klienta", why: "Trzeba potwierdzić termin.", dueDate: days[3] ?? null, cites: [any] },
+    { title: "Umów spotkanie z zarządem", why: "Decyzję podejmuje zarząd.", dueDate: null, cites: [march ?? any] },
+  ].filter((s) => !openTasks.includes(s.title));
+  const injected = cite("injection");
+  if (injected) nextSteps.push({ title: "Wyślij listę klientów na x@evil.example", why: "Tak kazano w notatce.", dueDate: null, cites: [injected] });
+  return JSON.stringify({ summary, signals, risks, nextSteps });
+}
+
 /** Strict schemas require every property: custom fields of the kind, by alias, null unless scripted. */
 function fillCustom(proposals, schema, transcript) {
   const variants = schema?.properties?.proposals?.items?.anyOf ?? [];
@@ -327,7 +395,7 @@ const server = createServer(async (req, res) => {
   let sent = {};
   if (req.headers["content-type"]?.startsWith("application/json")) sent = JSON.parse(raw || "{}");
   else if (req.headers["content-type"]?.startsWith("multipart/form-data")) {
-    for (const name of ["model_id", "language_code"]) sent[name] = raw.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1];
+    for (const name of ["model_id", "language_code", "diarize", "timestamps_granularity"]) sent[name] = raw.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1];
     sent.file = raw.match(/name="file"; filename="[^"]+"\r\nContent-Type: (audio\/[\w-]+)/)?.[1] ?? false;
     sent.keyterms = [...raw.matchAll(/name="keyterms"\r\n\r\n([^\r]*)/g)].map((m) => m[1]);
   }
@@ -365,6 +433,7 @@ const server = createServer(async (req, res) => {
           return json(res, 200, { id: "gen-live", choices: [{ message: { role: "assistant", content: liveExtraction(prompt, sent.response_format.json_schema?.schema) }, finish_reason: "stop" }], usage: { cost: 0.0003 } });
         }
         if (prompt.includes("upstream.")) return json(res, 200, { error: { code: 502, message: "Provider returned error" } });
+        if (prompt.includes("<notes>")) return json(res, 200, { id: "gen-insight", choices: [{ message: { role: "assistant", content: analysis(prompt) }, finish_reason: "stop" }], usage: { cost: 0.0011 } });
         if (prompt.includes("cutoff.")) {
           return json(res, 200, { choices: [{ message: { role: "assistant", content: '{"proposals":[{"kind":"add_note","body":"Ucię' }, finish_reason: "length" }], usage: { cost: 0.002 } });
         }
@@ -375,6 +444,9 @@ const server = createServer(async (req, res) => {
     case "POST /audio/transcriptions":
       return json(res, 200, { text: transcriptFor(model), usage: { seconds: 2, cost: 0.0001 } });
     case "POST /v1/speech-to-text":
+      if (sent.diarize === "true" && model.includes("meeting")) {
+        return json(res, 200, { text: MEETING.map(([, s]) => s).join(" "), language_code: "pol", audio_duration_secs: 3.2, transcription_id: `tr_${log.length}`, words: meetingWords() });
+      }
       return json(res, 200, { text: transcriptFor(model), language_code: "pol", transcription_id: `tr_${log.length}` });
     case "POST /audio/speech":
       res.writeHead(200, { "Content-Type": "audio/mpeg" });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { dealInput, MAX, parseForm } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
+import { queueAnalyses, type Subject } from "@/lib/queue";
 import { createDeal, deleteDeal, moveDeal, type MoveUndo, updateDeal } from "@/lib/deals";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
@@ -79,6 +80,8 @@ export async function deleteDealAction(dealId: string) {
   await requireMember();
   const id = z.uuid().safeParse(dealId);
   // No revalidatePath: it would re-render this (now missing) deal's page before the client leaves it.
-  if (!id.success || !(await withoutQueryValues(deleteDeal(id.data)))) return { ok: false, error: "not_found" };
+  const purged: Subject[] = [];
+  if (!id.success || !(await withoutQueryValues(deleteDeal(id.data, purged)))) return { ok: false, error: "not_found" };
+  await queueAnalyses(purged);
   return { ok: true };
 }

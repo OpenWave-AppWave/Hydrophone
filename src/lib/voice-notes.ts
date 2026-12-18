@@ -1,16 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, appSetting, company, deal, liveSession, note, person, user, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { AiError } from "@/lib/ai/providers";
-import { forgetTranscript, keyterms, MAX_TERMS, transcribe } from "@/lib/ai/transcribe";
+import { forgetTranscript, keyterms, MAX_TERMS, OPENROUTER_MAX_AUDIO, openRouterDiarizes, transcribe } from "@/lib/ai/transcribe";
 import type { AudioMime } from "@/lib/audio";
 import { db } from "@/lib/db";
 import type { StoredProposal } from "@/lib/extraction/schema";
+import { forgetSources } from "@/lib/insights/sources";
 import { type NoteParent, voiceColumns } from "@/lib/notes";
-import { deleteAudio, readAudio, saveAudio, strayRecordings } from "@/lib/recordings";
+import type { Subject } from "@/lib/queue";
+import { adoptAudio, audioBlob, audioSize, deleteAudio, dropTemp, readAudio, saveAudio, strayRecordings } from "@/lib/recordings";
 import { isForeignKeyViolation } from "@/lib/team";
+import { warsawMidnight, warsawToday } from "@/lib/warsaw";
 
 /**
  * Voice notes (005): the audio on the recordings volume, the row at once (status `pending`), the transcript later from
@@ -29,29 +32,37 @@ export type VoiceUpload = {
   clientId: string;
   parent: NoteParent | null;
   authorId: string;
-  audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string };
+  // 012: a recording arrives as a temporary file already on the volume (`receiveAudio`), a voice note as bytes.
+  audio: ({ bytes: Uint8Array<ArrayBuffer> } | { temp: string }) & { mime: AudioMime; ext: string };
   durationMs: number;
   recordedAt?: Date;
   live?: LiveNote;
+  // 012: the version of the recording notice the member confirmed: a recording of a whole conversation.
+  notice?: number;
 };
 
-const byClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
+export const voiceNoteByClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
 
 /**
  * Stores the file and the note. Idempotent by the browser's `clientId`: a repeated upload (a lost answer, a second tab)
- * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox. A live note
- * (011) is stored transcribed, with its proposals and the link from its live session, in the same transaction.
+ * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox; a
+ * recording (012) never goes there: ParentGone, and its file is removed. A live note (011) is stored transcribed, with
+ * its proposals and the link from its live session, in the same transaction.
  */
-export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
-  const existing = await byClientId(clientId);
-  if (existing) return { id: existing.id, created: false, live: false };
+export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live, notice }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
+  const existing = await voiceNoteByClientId(clientId);
+  if (existing) {
+    if ("temp" in audio) await dropTemp(audio.temp);
+    return { id: existing.id, created: false, live: false };
+  }
   // The device's clock is trusted only within reason: not in the future, not before the retention window.
   const now = Date.now();
   const earliest = now - ((await recordingRetention()).days ?? 3650) * 86_400_000;
   const recorded = recordedAt && !Number.isNaN(recordedAt.getTime()) ? new Date(Math.min(now, Math.max(earliest, recordedAt.getTime()))) : null;
   const id = randomUUID();
   const audioPath = `${id}.${audio.ext}`;
-  await saveAudio(audioPath, audio.bytes);
+  if ("temp" in audio) await adoptAudio(audio.temp, audioPath);
+  else await saveAudio(audioPath, audio.bytes);
   const proposals = live?.proposals;
   const transcript = (attach: LiveNote | undefined) =>
     attach
@@ -62,7 +73,7 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
           extractionVersion: proposals?.length ? 1 : 0,
         }
       : { transcriptStatus: "pending" as const };
-  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded };
+  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded, noticeVersion: notice ?? null };
   const insert = (withParent: boolean, attach: LiveNote | undefined) =>
     db.transaction(async (tx) => {
       const rows = await tx
@@ -87,6 +98,7 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
       return await insert(Boolean(parent), attach);
     } catch (error) {
       if (!parent || !isForeignKeyViolation(error)) throw error;
+      if (notice !== undefined) throw new ParentGone();
       return insert(false, attach);
     }
   };
@@ -105,10 +117,25 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
   }
   // The same note arrived twice at once: the other request stored it.
   await deleteAudio(audioPath);
-  return { id: (await byClientId(clientId)).id, created: false, live: false };
+  return { id: (await voiceNoteByClientId(clientId)).id, created: false, live: false };
+}
+
+/**
+ * 012: bytes of recordings this member stored since Warsaw midnight whose audio is still kept, for the daily quota
+ * (SR-007). shortcut: sizes from the files (a member stores a few a day); add a column if that ever grows.
+ */
+export async function recordingBytesToday(memberId: string, now = new Date()) {
+  const rows = await db
+    .select({ audioPath: note.audioPath })
+    .from(note)
+    .where(and(eq(note.authorId, memberId), eq(note.kind, "voice"), isNotNull(note.noticeVersion), isNull(note.audioDeletedAt), gte(note.createdAt, warsawMidnight(warsawToday(now)))));
+  let total = 0;
+  for (const r of rows) if (r.audioPath) total += await audioSize(r.audioPath);
+  return total;
 }
 
 class LiveTaken extends Error {}
+export class ParentGone extends Error {}
 
 /** The playable file of a voice note: its stored name and type, or null (no such note, or the audio is gone). */
 export async function voiceAudio(id: string) {
@@ -164,24 +191,30 @@ export async function assignVoiceNote(id: string, parent: NoteParent) {
   }
 }
 
-/** Deletes the note and its file at once (no Undo: the audio cannot come back). */
-export async function deleteVoiceNote(id: string) {
-  const [row] = await db
-    .delete(note)
-    .where(and(eq(note.id, id), eq(note.kind, "voice")))
-    .returning({ audioPath: note.audioPath });
-  if (row?.audioPath) await deleteAudio(row.audioPath);
-  return Boolean(row);
+/**
+ * Deletes the note and its file at once (no Undo: the audio cannot come back); null when it was gone. Analyses that
+ * cited it are cleared in the same transaction (FR-008): the caller queues them again.
+ */
+export async function deleteVoiceNote(id: string): Promise<{ purged: Subject[] } | null> {
+  const deleted = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(note)
+      .where(and(eq(note.id, id), eq(note.kind, "voice")))
+      .returning({ audioPath: note.audioPath });
+    return row ? { row, purged: await forgetSources(tx, [id]) } : null;
+  });
+  if (deleted?.row.audioPath) await deleteAudio(deleted.row.audioPath);
+  return deleted && { purged: deleted.purged };
 }
 
-/** A failed note goes back to `pending` with fresh attempts; the caller queues it. */
+/** A failed note goes back to `pending` with fresh attempts; the caller queues it (a recording on its own queue). */
 export async function retryTranscription(id: string) {
-  const rows = await db
+  const [row] = await db
     .update(note)
     .set({ transcriptStatus: "pending", transcriptError: null, attempts: 0 })
     .where(and(eq(note.id, id), eq(note.kind, "voice"), eq(note.transcriptStatus, "failed"), isNull(note.audioDeletedAt)))
-    .returning({ id: note.id });
-  return rows.length > 0;
+    .returning({ id: note.id, noticeVersion: note.noticeVersion });
+  return row ? { id: row.id, conversation: row.noticeVersion !== null } : null;
 }
 
 /**
@@ -191,10 +224,10 @@ export async function retryTranscription(id: string) {
 export async function resumeTranscriptions() {
   await db.update(note).set({ transcriptStatus: "pending" }).where(and(eq(note.kind, "voice"), eq(note.transcriptStatus, "waiting_provider")));
   const rows = await db
-    .select({ id: note.id })
+    .select({ id: note.id, noticeVersion: note.noticeVersion })
     .from(note)
     .where(and(eq(note.kind, "voice"), eq(note.transcriptStatus, "pending")));
-  return rows.map((r) => r.id);
+  return rows.map((r) => ({ id: r.id, conversation: r.noticeVersion !== null }));
 }
 
 /** Notes whose extraction was queued but never finished (a worker stopped meanwhile), for queueing again. */
@@ -226,7 +259,15 @@ const fail = (id: string, code: string) =>
  */
 export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting_provider" | "failed" | "skipped"> {
   const [row] = await db
-    .select({ status: note.transcriptStatus, attempts: note.attempts, audioPath: note.audioPath, audioMime: note.audioMime, audioDeletedAt: note.audioDeletedAt, locale: user.locale })
+    .select({
+      status: note.transcriptStatus,
+      attempts: note.attempts,
+      audioPath: note.audioPath,
+      audioMime: note.audioMime,
+      audioDeletedAt: note.audioDeletedAt,
+      noticeVersion: note.noticeVersion,
+      locale: user.locale,
+    })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
     .where(and(eq(note.id, id), eq(note.kind, "voice")));
@@ -236,9 +277,25 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
     return "failed";
   }
   const { stt } = await aiConfig();
-  if (!stt.key) {
-    await db.update(note).set({ transcriptStatus: "waiting_provider" }).where(and(eq(note.id, id), eq(note.transcriptStatus, row.status)));
-    return "waiting_provider";
+  const wait = async (error: string | null) => {
+    await db.update(note).set({ transcriptStatus: "waiting_provider", transcriptError: error }).where(and(eq(note.id, id), eq(note.transcriptStatus, row.status!)));
+    return "waiting_provider" as const;
+  };
+  if (!stt.key) return wait(null);
+  const target = { provider: stt.provider, key: stt.key, eu: stt.eu };
+  // 012: a recording of a whole conversation goes only to the transcription function the team chose, and only if it
+  // separates speakers: ElevenLabs, or an OpenRouter model that lists `diarize`, within OpenRouter's 25 MB (FR-010).
+  const conversation = row.noticeVersion !== null;
+  if (conversation && stt.provider === "openrouter") {
+    let fits: boolean;
+    try {
+      fits = (await audioSize(row.audioPath)) <= OPENROUTER_MAX_AUDIO && (await openRouterDiarizes(target, stt.model));
+    } catch (error) {
+      if (!(error instanceof AiError)) throw error;
+      if (RETRYABLE.test(error.code)) throw error;
+      fits = false;
+    }
+    if (!fits) return wait("needs_elevenlabs");
   }
   const [claimed] = await db
     .update(note)
@@ -251,16 +308,10 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
     return "failed";
   }
 
-  const target = { provider: stt.provider, key: stt.key, eu: stt.eu };
   let transcript;
   try {
-    const [audio, names] = await Promise.all([readAudio(row.audioPath), recentNames()]);
-    transcript = await transcribe(target, stt.model, {
-      audio,
-      mime: row.audioMime as AudioMime,
-      language: row.locale === "en" ? "en" : "pl",
-      keyterms: keyterms(names),
-    });
+    const [audio, names] = await Promise.all([conversation ? audioBlob(row.audioPath, row.audioMime) : readAudio(row.audioPath), recentNames()]);
+    transcript = await transcribe(target, stt.model, { audio, mime: row.audioMime as AudioMime, language: row.locale === "en" ? "en" : "pl", keyterms: keyterms(names) }, { diarize: conversation });
   } catch (error) {
     const code = error instanceof AiError ? error.code : (error as NodeJS.ErrnoException).code === "ENOENT" ? "audio_missing" : null;
     if (!code) throw error;
@@ -275,8 +326,9 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
       body: transcript.text,
       transcriptStatus: "done",
       transcriptError: null,
-      // The worker then queues the extraction of proposed CRM changes (006).
-      extractionStatus: transcript.text ? "pending" : "none",
+      // The worker then queues the extraction of proposed CRM changes (006); never by itself for a recording (FR-012).
+      extractionStatus: transcript.text && !conversation ? "pending" : "none",
+      ...(conversation && { diarization: { turns: transcript.turns ?? [], labels: {} } }),
       ...(transcript.durationMs !== null && { durationMs: transcript.durationMs }),
     })
     .where(and(eq(note.id, id), eq(note.transcriptStatus, "pending")));

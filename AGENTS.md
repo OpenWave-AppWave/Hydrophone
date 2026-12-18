@@ -59,6 +59,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`sessions.ts`, `keys.ts`, `prompt.ts`, `schema.ts`), intents (`intent.ts`) and the named read-only questions
   (`queries.ts`). Routes under `src/app/api/voice/live`. Browser side: `components/recorder/live.ts` (worklet
   `public/audio-worklet.js`, the two transports) and `live-panel.tsx`.
+- `src/lib/insights`: sales conversation insights (012): the analysis of a deal or person (a note of kind `analysis`
+  with its output in `insight` and next steps as `create_task` proposals confirmed through `extraction/apply.ts`):
+  sources and the one-minute sweep (`sources.ts`), prompt, citation grounding (`ground.ts`), the `insight` job
+  (`run.ts`), the page view (`read.ts`) and speaker labels of recorded conversations (`labels.ts`). Recordings upload
+  to `src/app/api/recordings` (streamed, notice version required) and are diarized in the `transcribe-conversation`
+  queue; the browser side is `components/recorder/conversation-*.tsx`, `notice-dialog.tsx`, `upload-recording.tsx`.
 - `src/relay`: the live voice relay (path b), its own process and compose service `relay`: browser WebSockets on
   `/live` (ticket in the first frame, exact Origin check, frame and rate limits) to OpenRouter Realtime with the stored
   key. `protocol.ts` (live protocol v1) is shared with the browser.

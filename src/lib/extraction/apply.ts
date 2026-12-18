@@ -68,7 +68,7 @@ export async function confirmProposals(noteId: string, version: number, items: C
       const [current] = await tx
         .select({ status: note.extractionStatus, version: note.extractionVersion, personId: note.personId, companyId: note.companyId, dealId: note.dealId })
         .from(note)
-        .where(and(eq(note.id, noteId), eq(note.kind, "voice")))
+        .where(and(eq(note.id, noteId), inArray(note.kind, ["voice", "analysis"])))
         .for("update");
       if (!current || current.status !== "proposed" || current.version !== version) return { ok: false, error: "changed" } as const;
       const rows = await tx.select().from(voiceProposal).where(eq(voiceProposal.noteId, noteId)).orderBy(asc(voiceProposal.position));
@@ -413,7 +413,7 @@ export async function dismissProposals(noteId: string) {
   const rows = await db
     .update(note)
     .set({ extractionStatus: "dismissed" })
-    .where(and(eq(note.id, noteId), eq(note.kind, "voice"), inArray(note.extractionStatus, ["proposed", "failed"])))
+    .where(and(eq(note.id, noteId), inArray(note.kind, ["voice", "analysis"]), inArray(note.extractionStatus, ["proposed", "failed"])))
     .returning({ id: note.id });
   return rows.length > 0;
 }

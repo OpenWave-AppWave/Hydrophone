@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sniffAudio } from "@/lib/audio";
+import { DAILY_RECORDING_BYTES, MAX_RECORDING_BYTES, MAX_RECORDING_MS, MIN_FREE_BYTES, sniffAudio } from "@/lib/audio";
 
 const bytes = (...parts: (string | number[])[]) => new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...Buffer.from(p, "latin1")] : p)));
 
@@ -35,5 +35,14 @@ describe("sniffAudio", () => {
     expect(sniffAudio(WAV, "audio/x-wav")).toBeNull();
     expect(sniffAudio(WEBM, "")).toBeNull();
     expect(sniffAudio(WEBM, "constructor")).toBeNull();
+  });
+});
+
+describe("recording limits (012)", () => {
+  it("fit a 2-hour in-app recording under the cap, and keep the free-space floor at twice the cap", () => {
+    // The recorder asks for 64 kbit/s (recorder.tsx); browsers overshoot a little.
+    expect(((MAX_RECORDING_MS / 1000) * 64_000 * 1.2) / 8).toBeLessThan(MAX_RECORDING_BYTES);
+    expect(MIN_FREE_BYTES).toBe(2 * MAX_RECORDING_BYTES);
+    expect(DAILY_RECORDING_BYTES).toBeGreaterThanOrEqual(5 * MAX_RECORDING_BYTES);
   });
 });

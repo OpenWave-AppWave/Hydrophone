@@ -4,17 +4,17 @@ import { cn } from "cn";
 import { CloudOff, Mic, RotateCw, Square, Trash2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { type LiveHandle, type LiveRefusal, mintLive, openLive } from "./live";
 import { type FinishAnswer, LivePanel, type Panel, type ReviewData } from "./live-panel";
-import { addPending, listPending, type Pending, QUEUE_EVENT, removePending, startUploads, uploadNow, uploadPending, type VoiceParent } from "./queue";
+import { addPending, listPending, type Pending, QUEUE_EVENT, recoverPieces, removePending, startUploads, uploadNow, uploadPending, type VoiceParent } from "./queue";
 
 // The first type this browser records: WebM/Opus in Chrome, Android, Firefox and Safari 18.4+; MP4/AAC on older Safari
 // and iOS; Ogg/Opus as a last resort.
-const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
+export const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 const MAX_MS = 10 * 60 * 1000;
 const WARN_MS = 9 * 60 * 1000;
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,8 +28,9 @@ function parentOf(pathname: string): VoiceParent | null {
 }
 
 /** Why the server refused a recording (it stays on the device). */
-const refusal = (t: (key: `refused.${"audio_too_large" | "audio_unsupported" | "invalid"}`) => string, error: string) =>
-  t(`refused.${error === "audio_too_large" || error === "audio_unsupported" ? error : "invalid"}`);
+const REFUSALS = ["audio_too_large", "audio_unsupported", "recording_too_large", "not_found"] as const;
+export const refusal = (t: (key: `refused.${(typeof REFUSALS)[number] | "invalid"}`) => string, error: string) =>
+  t(`refused.${REFUSALS.find((r) => r === error) ?? "invalid"}`);
 
 const clock = (ms: number) => {
   const seconds = Math.floor(ms / 1000);
@@ -93,6 +94,10 @@ export function VoiceControls({ memberId }: { memberId: string }) {
   const micButton = useRef<HTMLButtonElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
 
+  const recovered = useEffectEvent((count: number) => {
+    if (count > 0) toast({ title: tRoot("recordings.recorder.recovered", { count }) });
+  });
+
   const refreshList = useCallback(() => {
     listPending().then(setPending, () => setPending([]));
   }, []);
@@ -102,6 +107,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     if (!("indexedDB" in window)) return;
     refreshList();
     window.addEventListener(QUEUE_EVENT, refreshList);
+    // 012: a conversation recording a crash or a dead battery cut short waits for upload like any other.
+    void recoverPieces(memberId).then(recovered, () => {});
     const stop = startUploads(memberId, () => router.refresh());
     return () => {
       window.removeEventListener(QUEUE_EVENT, refreshList);

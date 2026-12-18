@@ -5,6 +5,7 @@ import { z } from "zod";
 import { fullName, parseForm, personInput } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
+import { queueAnalyses, type Subject } from "@/lib/queue";
 import { createPerson, deletePerson, updatePerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
 
@@ -33,6 +34,8 @@ export async function deletePersonAction(personId: string) {
   await requireMember();
   const id = z.uuid().safeParse(personId);
   // No revalidatePath: it would re-render this (now missing) person's page before the client leaves it.
-  if (!id.success || !(await withoutQueryValues(deletePerson(id.data)))) return { ok: false, error: "not_found" };
+  const purged: Subject[] = [];
+  if (!id.success || !(await withoutQueryValues(deletePerson(id.data, purged)))) return { ok: false, error: "not_found" };
+  await queueAnalyses(purged);
   return { ok: true };
 }

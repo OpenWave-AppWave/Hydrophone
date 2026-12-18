@@ -260,6 +260,7 @@
         "spoken": "Próbka gotowa w {seconds} s",
         "sample": "Próbka głosu",
         "failed": "Test nie powiódł się: {reason} ({code}).",
+        "sttHelp": "Nagrania całych rozmów są przepisywane tylko tą funkcją i tylko wtedy, gdy rozróżnia ona mówiących: ElevenLabs albo model OpenRouter, który to potrafi (np. elevenlabs/scribe-v2, pliki do 25 MB). W przeciwnym razie czekają.",
         "llmHelp": "Usługi Google mogą przechowywać do 90 dni zapytania oznaczone przez ich filtry bezpieczeństwa, także przy zerowym przechowywaniu danych. Dla pełnej prywatności ustaw konto OpenRouter na „ZDR only” albo wybierz model, którego usługi ZDR nie przechowują takich zapytań (np. modele Anthropic)."
       },
       "errors": {
@@ -493,7 +494,13 @@
     "invalid_subscription": "Przeglądarka przekazała nieprawidłową subskrypcję powiadomień. Spróbuj ponownie.",
     "push_unavailable": "Powiadomienia są teraz niedostępne na tym serwerze.",
     "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później.",
-    "live_minutes_invalid": "Wpisz pełne minuty od 0 do 600."
+    "live_minutes_invalid": "Wpisz pełne minuty od 0 do 600.",
+    "llm_missing": "Najpierw skonfiguruj model językowy w Integracjach.",
+    "notice_required": "Najpierw potwierdź informację o nagrywaniu.",
+    "recording_too_large": "Nagranie ma ponad 100 MB.",
+    "storage_full": "Na serwerze kończy się miejsce na nagrania. Spróbuj później.",
+    "recording_quota": "Wykorzystano dzisiejszy limit 500 MB nagrań. Spróbuj jutro.",
+    "audio_unsupported": "Ten typ pliku nie jest obsługiwany. Użyj M4A, MP3, WAV, OGG albo WebM."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -761,6 +768,8 @@
     "refused": {
       "audio_too_large": "Odrzucone: większe niż 12 MB.",
       "audio_unsupported": "Odrzucone: serwer nie przyjmuje tego formatu dźwięku.",
+      "recording_too_large": "Odrzucone: większe niż 100 MB.",
+      "not_found": "Odrzucone: szansa albo osoba została usunięta.",
       "invalid": "Serwer odrzucił nagranie. Spróbuj ponownie albo je odrzuć."
     },
     "stale": "Czeka dłużej niż 7 dni.",
@@ -786,6 +795,9 @@
     "playFrom": "Notatka głosowa: {author}, {date}",
     "noSpeech": "Nie rozpoznano mowy.",
     "waitingHelp": "Skonfiguruj zamianę mowy na tekst w <link>Integracjach</link>; wtedy notatka zostanie przepisana.",
+    "errors": {
+      "needs_elevenlabs": "Nagrania rozmów wymagają zamiany mowy na tekst, która rozróżnia mówiących: ElevenLabs albo modelu OpenRouter, który to potrafi (pliki do 25 MB). Zmień to w <link>Integracjach</link>; czekające nagrania zostaną wtedy przepisane."
+    },
     "failures": {
       "invalid_key": "Dostawca odrzucił klucz ({code}).",
       "quota_exceeded": "Klucz wyczerpał limit u dostawcy ({code}).",
@@ -1319,5 +1331,139 @@
     "summary": "{today, plural, =0 {{overdue, plural, one {# zaległe zadanie} few {# zaległe zadania} other {# zaległych zadań}}} one {# zadanie na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}} few {# zadania na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}} other {# zadań na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}}}",
     "testTitle": "Hydrophone",
     "testBody": "Powiadomienia działają"
+  },
+  "insights": {
+    "title": "Wnioski",
+    "intro": "Podsumowanie z notatek tego rekordu. Każdy punkt wskazuje źródło; otwórz je, by sprawdzić.",
+    "analyse": "Analizuj",
+    "update": "Aktualizuj",
+    "retry": "Ponów",
+    "started": "Analizujemy notatki…",
+    "noLlm": "Analiza wymaga modelu językowego. Skonfiguruj go w <link>Integracjach</link>.",
+    "empty": "Nie ma jeszcze analizy",
+    "emptyBody": "Analiza czyta notatki, notatki głosowe i nagrania rozmów i proponuje kolejne kroki, które potwierdzasz.",
+    "analysing": "Trwa analiza…",
+    "updating": "Aktualizowanie…",
+    "failed": "Ostatnia aktualizacja nie powiodła się: {reason}",
+    "newNotes": "Od tej analizy doszły nowe notatki.",
+    "basedOn": "{count, plural, =0 {Nie ma jeszcze notatek do przeczytania.} one {Na podstawie # notatki} few {Na podstawie # notatek} many {Na podstawie # notatek} other {Na podstawie # notatki}}{omitted, plural, =0 {} one { (# starsza notatka pominięta)} few { (# starsze notatki pominięte)} many { (# starszych notatek pominiętych)} other { (# starszej notatki pominiętej)}}{count, plural, =0 {} other {.}}",
+    "dropped": "{count, plural, one {Pominięto # stwierdzenie bez źródła.} few {Pominięto # stwierdzenia bez źródła.} many {Pominięto # stwierdzeń bez źródła.} other {Pominięto # stwierdzenia bez źródła.}}",
+    "at": "Analiza z {when}",
+    "summary": "Podsumowanie",
+    "qualification": "Kwalifikacja",
+    "risks": "Ryzyka",
+    "noRisks": "W notatkach nie ma ryzyk.",
+    "nextSteps": "Kolejne kroki",
+    "proposals": "Proponowane zadania",
+    "noSteps": "Brak proponowanych kroków.",
+    "stepsDismissed": "Odrzucono kolejne kroki.",
+    "stepsUpdating": "Kolejne kroki pojawią się po aktualizacji.",
+    "added": "Dodano jako zadanie",
+    "why": "Dlaczego: {text}",
+    "changed": "Ta analiza się zmieniła, przejrzyj ją ponownie.",
+    "signals": {
+      "budget": "Budżet",
+      "authority": "Decydent",
+      "need": "Potrzeba",
+      "timeline": "Termin",
+      "decisionProcess": "Proces decyzji",
+      "champion": "Orędownik",
+      "competition": "Konkurencja"
+    },
+    "status": {
+      "known": "Wiadomo",
+      "unknown": "Nie wiadomo",
+      "risk": "Ryzyko"
+    },
+    "failures": {
+      "invalid_key": "dostawca AI odrzucił klucz ({code})",
+      "quota_exceeded": "klucz dostawcy AI wyczerpał limit ({code})",
+      "no_zdr_endpoint": "żadna usługa bez przechowywania danych nie obsługuje tego modelu z odpowiedziami strukturalnymi ({code})",
+      "unreachable": "nie udało się połączyć z dostawcą AI ({code})",
+      "timeout": "dostawca AI nie odpowiedział na czas ({code})",
+      "model_not_found": "dostawca AI nie zna modelu ({code})",
+      "rate_limited": "za dużo zapytań do dostawcy AI ({code})",
+      "bad_response": "nie udało się odczytać odpowiedzi dostawcy AI ({code})",
+      "invalid_output": "odpowiedź modelu nie miała oczekiwanej postaci ({code})",
+      "not_configured": "nie skonfigurowano modelu językowego ({code})",
+      "http": "dostawca AI odpowiedział błędem ({code})",
+      "unknown": "coś poszło nie tak ({code})"
+    },
+    "cite": {
+      "sources": "Źródła",
+      "open": "Źródło {alias}",
+      "missing": "Tej notatki już nie ma.",
+      "show": "Pokaż na osi czasu",
+      "play": "Odtwórz od tego miejsca",
+      "turn": "{who}, {time}"
+    },
+    "speakers": {
+      "member": "Nasz zespół",
+      "client": "Klient",
+      "clientNamed": "{name} (klient)",
+      "other": "Inna osoba",
+      "speaker": "Rozmówca {n}"
+    }
+  },
+  "recordings": {
+    "record": "Nagraj rozmowę",
+    "upload": "Wyślij nagranie",
+    "badge": "Nagranie",
+    "notice": {
+      "title": "Zanim nagrasz rozmowę",
+      "intro": "Na początku powiedz wszystkim uczestnikom:",
+      "recorded": "że nagrywasz rozmowę i dla kogo (dla swojej firmy);",
+      "purpose": "po co: na notatki o sprzedaży i podsumowanie przez AI z propozycjami kolejnych kroków;",
+      "keep": "{days, select, forever {że nagranie jest przechowywane do czasu usunięcia, a transkrypcja dłużej;} other {że nagranie jest przechowywane przez {days} dni, a transkrypcja dłużej;}}",
+      "object": "że w każdej chwili mogą się sprzeciwić; wtedy przerywasz i usuwasz nagranie.",
+      "script": "Możesz powiedzieć",
+      "scriptText": "{days, select, forever {Zanim zaczniemy: chcę nagrać naszą rozmowę do moich notatek. Nasz CRM ją przepisze, a AI pomoże mi ją podsumować. Nagranie przechowujemy do czasu usunięcia. Jeśli wolisz, żeby rozmowa nie była nagrywana, po prostu powiedz, a przerwę i usunę nagranie. Czy to w porządku?} other {Zanim zaczniemy: chcę nagrać naszą rozmowę do moich notatek. Nasz CRM ją przepisze, a AI pomoże mi ją podsumować. Nagranie przechowujemy przez {days} dni. Jeśli wolisz, żeby rozmowa nie była nagrywana, po prostu powiedz, a przerwę i usunę nagranie. Czy to w porządku?}}",
+      "told": "Wszyscy uczestnicy wiedzą ode mnie, że ta rozmowa jest nagrywana, i nikt się nie sprzeciwił.",
+      "start": "Zacznij nagrywać",
+      "online": "Spotkania online: zamiast tego wyślij eksport audio z narzędzia do spotkań."
+    },
+    "recorder": {
+      "recording": "Nagrywanie rozmowy",
+      "elapsed": "Czas nagrania",
+      "stop": "Zatrzymaj i zapisz",
+      "discard": "Odrzuć",
+      "discardTitle": "Odrzucić to nagranie?",
+      "discardBody": "Nagrany dotąd fragment zostanie usunięty z tego urządzenia.",
+      "screenOn": "Podczas nagrywania ekran się nie wygasza. Nie zamykaj tej strony.",
+      "warn": "Zostało 10 minut: nagrywanie zatrzyma się po 2 godzinach.",
+      "warnShort": "Zostało 10 min",
+      "limit": "Minęły 2 godziny: nagrywanie zatrzymano i zapisano.",
+      "started": "Rozpoczęto nagrywanie.",
+      "saved": "Zapisano nagranie. Trwa transkrypcja…",
+      "savedOffline": "Nagranie zapisano na tym urządzeniu; zostanie wysłane po powrocie połączenia.",
+      "discarded": "Odrzucono nagranie.",
+      "deviceFull": "Na tym urządzeniu brakuje miejsca: nagranie jest tylko w tej karcie. Nie zamykaj strony.",
+      "recovered": "{count, plural, one {Odzyskano niedokończone nagranie} few {Odzyskano # niedokończone nagrania} many {Odzyskano # niedokończonych nagrań} other {Odzyskano # niedokończonego nagrania}}; czeka na wysłanie."
+    },
+    "uploadDialog": {
+      "file": "Plik audio",
+      "help": "M4A, MP3, WAV, OGG albo WebM, do 100 MB i 2 godzin. WAV dłuższy niż około 18 minut jest za duży: wyeksportuj M4A albo MP3.",
+      "send": "Wyślij",
+      "uploading": "Wysyłanie… {percent}%",
+      "uploaded": "Wysłano nagranie. Trwa transkrypcja…",
+      "tooLarge": "Plik ma ponad 100 MB.",
+      "tooLargeWav": "Ten plik WAV ma ponad 100 MB. Wyeksportuj nagranie jako M4A albo MP3 i wyślij je.",
+      "tooLong": "Nagranie jest dłuższe niż 2 godziny.",
+      "failed": "Wysyłanie nie powiodło się. Spróbuj ponownie."
+    },
+    "transcript": {
+      "showAll": "Pokaż całą transkrypcję ({count, plural, one {# wypowiedź} few {# wypowiedzi} many {# wypowiedzi} other {# wypowiedzi}})",
+      "playAt": "Odtwórz od {time}"
+    },
+    "labels": {
+      "title": "Kto jest kim",
+      "intro": "Oznacz każdego rozmówcę. Transkrypcja i analiza korzystają z tych oznaczeń.",
+      "role": "{speaker}",
+      "person": "Który klient ({speaker})",
+      "unnamed": "Bez nazwiska",
+      "play": "Odtwórz: {speaker}",
+      "saved": "Zapisano oznaczenia",
+      "samples": "Wypowiedzi"
+    }
   }
 }

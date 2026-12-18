@@ -5,6 +5,7 @@ import type { DealInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
@@ -263,14 +264,14 @@ export async function moveDeal(id: string, stageId: string, actorId: string, { l
   });
 }
 
-/** Final; its notes, stage history and done tasks go with it, open tasks stay unlinked. */
-export function deleteDeal(id: string) {
+/** Final; its notes, stage history and done tasks go with it, open tasks stay unlinked. `purged` collects the analyses that cited the deal's notes (012), for the caller to queue. */
+export function deleteDeal(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ dealId: id }, async (tx) => {
     await deleteDoneTasks(tx, { dealId: id });
     const rows = await tx.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
-  });
+  }, purged);
 }
 
 /** For the Deals page's first-run empty state. */

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
-import { queueTranscription } from "@/lib/queue";
+import { queueAnalyses, queueTranscription } from "@/lib/queue";
 import { requireMember } from "@/lib/session";
 import { assignVoiceNote, deleteVoiceNote, retryTranscription } from "@/lib/voice-notes";
 
@@ -13,7 +13,10 @@ const refresh = () => revalidatePath("/(app)", "layout");
 export async function deleteVoiceNoteAction(noteId: string) {
   await requireMember();
   const id = z.uuid().safeParse(noteId);
-  if (!id.success || !(await withoutQueryValues(deleteVoiceNote(id.data)))) return { ok: false, error: "not_found" } as const;
+  const deleted = id.success ? await withoutQueryValues(deleteVoiceNote(id.data)) : null;
+  if (!deleted) return { ok: false, error: "not_found" } as const;
+  // 012 (FR-008): analyses that cited the recording were cleared with it and are analysed again without it.
+  await queueAnalyses(deleted.purged);
   refresh();
   return { ok: true } as const;
 }
@@ -21,8 +24,9 @@ export async function deleteVoiceNoteAction(noteId: string) {
 export async function retryTranscriptionAction(noteId: string) {
   await requireMember();
   const id = z.uuid().safeParse(noteId);
-  if (!id.success || !(await withoutQueryValues(retryTranscription(id.data)))) return { ok: false, error: "not_found" } as const;
-  await queueTranscription([id.data]);
+  const retried = id.success ? await withoutQueryValues(retryTranscription(id.data)) : null;
+  if (!retried) return { ok: false, error: "not_found" } as const;
+  await queueTranscription([retried]);
   refresh();
   return { ok: true } as const;
 }
