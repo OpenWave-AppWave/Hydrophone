@@ -3,26 +3,35 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { CustomFieldDef } from "@/lib/crm-constants";
-import { MAX } from "@/lib/crm-input";
-import { type CompanyFormState, saveCompanyAction } from "./actions";
+import { MAX, nip as nipInput } from "@/lib/crm-input";
+import { runLong } from "@/lib/run-long";
+import { type CompanyFormState, type NipLookup, saveCompanyAction } from "./actions";
+import { RegistryFacts, useSourceNames } from "./registry-facts";
 
-type Values = { name: string; website: string | null; phone: string | null; city: string | null };
-const LIMITS = { name: MAX.name, website: MAX.website, phone: MAX.phone, city: MAX.city };
+type Values = { name: string; website: string | null; phone: string | null; city: string | null; nip?: string | null; description?: string | null; descriptionSources?: unknown };
+const LIMITS = { name: MAX.name, website: MAX.website, phone: MAX.phone, city: MAX.city, nip: MAX.nip };
+type NipProblem = { error: string; owner?: { id: string; name: string } };
 
 export function CompanyForm({ companyId, initial, fields, custom }: { companyId: string | null; initial?: Values; fields: CustomFieldDef[]; custom: Record<string, string> }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
+  const sourceNames = useSourceNames();
+  const formRef = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<CompanyFormState>({});
+  const [lookup, setLookup] = useState<{ result: NipLookup; filled: boolean }>();
+  const [problem, setProblem] = useState<NipProblem>();
   const [pending, startTransition] = useTransition();
-  const field = (name: keyof Values, type = "text", extra: { required?: boolean; help?: string; inputMode?: "url" } = {}) => (
+  const [fetching, startFetch] = useTransition();
+  const field = (name: keyof typeof LIMITS, type = "text", extra: { required?: boolean; help?: string; inputMode?: "url" | "numeric" } = {}) => (
     <Field
       id={`company-${name}`}
       name={name}
@@ -36,9 +45,42 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
       {...extra}
     />
   );
+  // A NIP problem from the save (field error) or from the fetch.
+  const nipProblem: NipProblem | undefined = state.errors?.nip ? { error: state.errors.nip, owner: state.owner } : problem;
+
+  /** "Fetch from registries" (FR-006): checked here first, so an invalid NIP never reaches a registry (SC-002). */
+  function fetchRegistries() {
+    const form = formRef.current!;
+    const input = form.elements.namedItem("nip") as HTMLInputElement;
+    const local = nipInput.safeParse(input.value);
+    setState(({ errors, ...rest }) => ({ ...rest, errors: errors && Object.fromEntries(Object.entries(errors).filter(([key]) => key !== "nip")) }));
+    setLookup(undefined);
+    if (!local.success || !local.data) {
+      setProblem({ error: "nip_invalid" });
+      return input.focus();
+    }
+    const nip = local.data;
+    startFetch(async () => {
+      const result = await runLong("lookupNip", { nip, companyId });
+      if (!result.ok) return setProblem({ error: result.error, owner: "owner" in result ? result.owner : undefined });
+      setProblem(undefined);
+      input.value = nip;
+      let filled = false;
+      // Only empty fields: what the member typed stays (FR-005).
+      for (const [name, value] of [["name", result.facts.legalName], ["city", result.facts.city], ["website", result.facts.website]] as const) {
+        const target = form.elements.namedItem(name) as HTMLInputElement;
+        if (value && !target.value.trim()) {
+          target.value = value;
+          filled = true;
+        }
+      }
+      setLookup({ result, filled });
+    });
+  }
 
   return (
     <form
+      ref={formRef}
       noValidate
       className="grid gap-4"
       onSubmit={(event) => {
@@ -54,6 +96,46 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
         });
       }}
     >
+      <div className="grid gap-2">
+        <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <Field
+            id="company-nip"
+            name="nip"
+            label={t("companies.fields.nip")}
+            help={t("companies.fields.nipHelp")}
+            defaultValue={initial?.nip ?? ""}
+            maxLength={MAX.nip}
+            inputMode="numeric"
+            autoComplete="off"
+            error={nipProblem && (nipProblem.error === "nip_invalid" || nipProblem.error === "nip_taken") ? t(`errors.${nipProblem.error}`) : undefined}
+            onChange={() => setLookup(undefined)}
+            className="max-md:h-11"
+          />
+          <Button type="button" variant="secondary" pending={fetching} onClick={fetchRegistries} className="max-md:h-11 sm:mt-[1.375rem]">
+            {t("companies.registry.fetch")}
+          </Button>
+        </div>
+        {nipProblem?.owner && (
+          <Link href={`/companies/${nipProblem.owner.id}`} className="inline-flex items-center justify-self-start text-sm font-medium text-brand-ink underline-offset-4 hover:underline max-md:min-h-11">
+            {t("companies.registry.open", { name: nipProblem.owner.name })}
+          </Link>
+        )}
+        {nipProblem && !["nip_invalid", "nip_taken"].includes(nipProblem.error) && <FormMessage error={t(`errors.${nipProblem.error as "registry_limit"}`)} />}
+        {lookup && (
+          <section aria-labelledby="registry-preview-title" className="grid gap-3 rounded-md border border-border p-4">
+            <h3 id="registry-preview-title" className="text-sm font-semibold">
+              {t("companies.registry.preview")}
+            </h3>
+            <RegistryFacts facts={lookup.result.facts} />
+            <p role="status" className="grid gap-0.5 text-xs text-text-secondary">
+              <span>{t("companies.registry.found", { sources: sourceNames(lookup.result.answered) })}</span>
+              {lookup.result.failed.length > 0 && <span>{t("companies.registry.failed", { sources: sourceNames(lookup.result.failed) })}</span>}
+              {lookup.filled && <span>{t("companies.registry.prefilled")}</span>}
+            </p>
+          </section>
+        )}
+        <input type="hidden" name="registry" value={lookup?.result.token ?? ""} />
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("name", "text", { required: true })}
         {/* type=text: the browser's url check would refuse "acme.pl", which is saved as https://acme.pl. */}
@@ -63,6 +145,16 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
         {field("phone", "tel")}
         {field("city")}
       </div>
+      <Textarea
+        id="company-description"
+        name="description"
+        label={t("companies.fields.description")}
+        help={initial?.descriptionSources ? t("companies.fields.descriptionHelp") : undefined}
+        defaultValue={initial?.description ?? ""}
+        maxLength={MAX.description}
+        rows={4}
+        error={state.errors?.description && t(`errors.${state.errors.description}`, { max: MAX.description })}
+      />
       <CustomFields prefix="company" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">

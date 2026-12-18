@@ -39,3 +39,6 @@ e2e/results/
 # Security notes and review findings stay local (public repo)
 /specs/*/notes.md
 /specs/*/checklists/security.md
+
+# Per-worktree compose overrides (ports of a parallel stack)
+compose.local.yaml

@@ -185,10 +185,15 @@ export async function currentValues(conn: Conn, type: RecordType, id: string, lo
     return { raw, form };
   }
   if (type === "company") {
-    const query = conn.select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, custom: company.custom }).from(company).where(eq(company.id, id));
+    // 013: NIP and description are not voice fields; carried along so an update keeps them (FR-015).
+    const query = conn
+      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, nip: company.nip, description: company.description, custom: company.custom })
+      .from(company)
+      .where(eq(company.id, id));
     const [raw] = await (lock ? query.for("update") : query);
     if (!raw) return null;
-    return { raw, form: { name: raw.name, website: raw.website ?? "", phone: raw.phone ?? "", city: raw.city ?? "", ...customFormValues(await activeFields("company"), raw.custom) } };
+    const form = { name: raw.name, website: raw.website ?? "", phone: raw.phone ?? "", city: raw.city ?? "", nip: raw.nip ?? "", description: raw.description ?? "" };
+    return { raw, form: { ...form, ...customFormValues(await activeFields("company"), raw.custom) } };
   }
   const query = conn
     .select({ ...dealColumns, ownerId: deal.ownerId, expectedClose: deal.expectedClose, closedAt: deal.closedAt, lostReason: deal.lostReason, custom: deal.custom })

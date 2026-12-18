@@ -23,7 +23,7 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   sql(`insert into person (first_name, last_name) values ('Obcy', 'Spoza${t}');`);
   await page.goto(`/companies/${companyId}`);
   await page.getByRole("region", { name: /Deals/ }).getByRole("link", { name: "Add deal" }).click();
-  await expect(page.getByLabel("Company")).toHaveValue(companyId);
+  await expect(page.getByLabel("Company", { exact: true })).toHaveValue(companyId);
   await expect(page.getByLabel("Owner").locator("option:checked")).toHaveText(member.name);
 
   const title = `Wdrożenie CRM ${t}`;
@@ -134,6 +134,9 @@ test("the board moves a deal by select and by drag, with Undo, history and total
 
   // Deleted meanwhile: the move is refused and the card returns.
   await page.goto("/deals?owner=me");
+  // The old `owner=me` link becomes the view's URL in the browser (009), which re-renders the board: wait for it, so
+  // the deal deleted next is still on the card that is moved.
+  await expect(page).toHaveURL(/[?&]f=/);
   const otherId = sql(`select id from deal where title = '${other}';`).trim();
   sql(`delete from deal where id = '${otherId}';`);
   await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Lead");

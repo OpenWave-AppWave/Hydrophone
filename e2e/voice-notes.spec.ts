@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, sql, signIn, tag, test, toast } from "./fixtures";
+import { createMember, expect, FAKE_AI, sql, signIn, tag, test, toast } from "./fixtures";
 
 // Runs in the "voice" project (playwright.config.ts): Chromium's fake microphone, after the providers spec, because both
 // change the instance-wide speech settings. Transcription goes to e2e/fake-ai, which answers "Dzień dobry. Test.".
 test.describe.configure({ mode: "serial" });
 
-const FAKE_LOG = "http://localhost:3006/__log";
+const FAKE_LOG = `${FAKE_AI}/__log`;
 const TRANSCRIPT = "Dzień dobry. Test.";
 type Logged = { method: string; path: string; body: { model_id?: string; language_code?: string; file?: string; keyterms?: string[] } };
 

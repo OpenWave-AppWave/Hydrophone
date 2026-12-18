@@ -60,6 +60,9 @@ for (const variant of VARIANTS) {
 
       const t = tag();
       const companyId = sql(`insert into company (name, website, city) values ('A11y ${t}', 'https://a11y.example', 'Gdańsk') returning id;`).trim();
+      // 013: registry facts, a confirmed web summary and an open proposal in the company's research panel.
+      sql(`update company set legal_name = 'A11Y SPÓŁKA Z O.O.', vat_status = 'active', krs = '0000999001', legal_form = 'SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', pkd = '62.01.Z DZIAŁALNOŚĆ ZWIĄZANA Z OPROGRAMOWANIEM', registered_address = 'DŁUGA 5, 80-001 GDAŃSK', registry_sources = '{vat,krs}', registry_checked_at = now(), description = 'Robi oprogramowanie.', description_sources = '[{"url":"https://a11y.example/o-nas","title":"O nas"}]' where id = '${companyId}';`);
+      sql(`insert into company_research (company_id, status, domain, locale, proposal, resolved_at, resolved_by_id, created_at) values ('${companyId}', 'applied', 'a11y.example', 'pl', null, now(), (select id from "user" where email = '${member.email}'), now() - interval '1 hour'), ('${companyId}', 'proposed', 'a11y.example', 'pl', '{"description":"Robi oprogramowanie dla sklepów.","sources":[{"id":"S1","url":"https://a11y.example/o-nas","title":"O nas"}],"nip":"7251234561","nipSource":"S1"}', null, null, now());`);
       const personId = sql(`insert into person (first_name, last_name, title, company_id) values ('Łucja', 'A11y ${t}', 'CTO', '${companyId}') returning id;`).trim();
       sql(`insert into note (body, person_id) values ('Called about the offer', '${personId}');`);
       const voice = (parent: string, status: string, body: string | null, error: string | null = null) =>

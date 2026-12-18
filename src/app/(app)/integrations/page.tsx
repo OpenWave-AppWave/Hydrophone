@@ -1,13 +1,15 @@
-import { AudioLines, Mail, Mic } from "lucide-react";
+import { AudioLines, Building2, Mail, Mic } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { AI_PROVIDERS } from "@/lib/ai/models";
 import { providerStatus } from "@/lib/ai/settings";
+import { researchStatus } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
 import { recordingRetention } from "@/lib/voice-notes";
 import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
 import { SmtpForm } from "./smtp-form";
 
@@ -17,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, t, format] = await Promise.all([smtpStatus(), providerStatus(), recordingRetention(), getTranslations("integrations"), getFormatter()]);
+  const [smtp, ai, retention, research, t, format] = await Promise.all([smtpStatus(), providerStatus(), recordingRetention(), researchStatus(), getTranslations("integrations"), getFormatter()]);
   const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
   const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
@@ -91,6 +93,41 @@ export default async function IntegrationsPage() {
             <p className="text-xs text-text-secondary">{t("ai.functions.intro")}</p>
           </div>
           <FunctionsForm saved={ai.functions} keys={{ openrouter: ai.openrouter.state, elevenlabs: ai.elevenlabs.state }} />
+        </div>
+      </section>
+      <section aria-labelledby="research-title" className="glass-dense grid gap-5 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <Building2 aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="research-title" className="text-base font-semibold">
+              {t("research.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">{t("research.intro")}</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div aria-labelledby="research-gus-title" role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
+            <div className="grid gap-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 id="research-gus-title" className="text-sm font-semibold">
+                  {t("research.gus.name")}
+                </h3>
+                <KeyBadge state={research.gus.state} />
+              </div>
+              <p className="text-xs text-text-secondary">{t("research.gus.intro")}</p>
+            </div>
+            {research.gus.last4 && (
+              <div className="grid gap-0.5 text-sm">
+                <p className="font-mono tabular-nums">{t("ai.keyEnding", { last4: research.gus.last4 })}</p>
+                {research.gus.updatedAt && <p className="text-xs text-muted-foreground">{changed(research.gus.updatedBy, research.gus.updatedAt)}</p>}
+              </div>
+            )}
+            <ProviderKeyForm provider="gus" state={research.gus.state} />
+          </div>
+          <div className="grid content-start gap-3">
+            <WebResearchForm webSearch={research.webSearch} />
+            {research.updatedAt && <p className="text-xs text-muted-foreground">{changed(research.updatedBy, research.updatedAt)}</p>}
+          </div>
         </div>
       </section>
       <section aria-labelledby="recordings-title" className="glass-dense grid gap-4 rounded-lg p-5">

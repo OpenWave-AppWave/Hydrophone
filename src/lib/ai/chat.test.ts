@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { chatJson } from "@/lib/ai/chat";
+import { chatJson, chatSearch } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
 
 afterEach(() => vi.restoreAllMocks());
@@ -65,5 +65,55 @@ describe("chatJson", () => {
     await expect(chatJson(target, "m", schema, messages)).rejects.toEqual(new AiError("rate_limited", 0.0001));
     fetch.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
     await expect(chatJson(target, "m", schema, messages)).rejects.toEqual(new AiError("timeout"));
+  });
+});
+
+describe("chatSearch (013)", () => {
+  const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+  const annotated = {
+    choices: [
+      {
+        message: {
+          role: "assistant",
+          content: "Acme makes software.",
+          annotations: [
+            { type: "url_citation", url_citation: { url: "https://acme.pl/o-nas", title: "O nas", content: "Acme robi oprogramowanie.", start_index: 0, end_index: 0, uncited: true } },
+            { type: "file", file: {} },
+            { type: "url_citation", url_citation: { url: "https://sklep.acme.pl/", title: null } },
+          ],
+        },
+      },
+    ],
+    usage: { cost: 0.0118, server_tool_use_details: { web_search_requests: 1 } },
+  };
+
+  it("sends the web search tool limited to the domain, ZDR routing and no schema; returns the citations and cost", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(annotated));
+    expect(await chatSearch(target, "google/gemini-3.8-flash", messages, "acme.pl")).toEqual({
+      citations: [
+        { url: "https://acme.pl/o-nas", title: "O nas", content: "Acme robi oprogramowanie." },
+        { url: "https://sklep.acme.pl/", title: null },
+      ],
+      cost: 0.0118,
+    });
+    const sent = body(fetch.mock.calls[0][1]);
+    expect(sent).toEqual({
+      model: "google/gemini-3.8-flash",
+      messages,
+      tools: [{ type: "openrouter:web_search", parameters: { engine: "exa", allowed_domains: ["acme.pl"], max_results: 5, max_total_results: 10 } }],
+      max_tool_calls: 3,
+      max_tokens: 2000,
+      provider: { zdr: true, require_parameters: true },
+    });
+  });
+
+  it("maps a 200 carrying only an error, refusals and timeouts to codes", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ error: { code: 404, message: "No endpoints found that support tool use" }, usage: { cost: 0.001 } }))
+      .mockResolvedValueOnce(new Response("{}", { status: 402 }))
+      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
+    await expect(chatSearch(target, "m", messages, "acme.pl")).rejects.toMatchObject({ code: "no_zdr_endpoint", cost: 0.001 });
+    await expect(chatSearch(target, "m", messages, "acme.pl")).rejects.toMatchObject({ code: "http_402" });
+    await expect(chatSearch(target, "m", messages, "acme.pl")).rejects.toBeInstanceOf(AiError);
   });
 });

@@ -286,6 +286,26 @@
       "save": "Zapisz",
       "saved": "Nagrania są przechowywane przez {days, plural, one {# dzień} other {# dni}}.",
       "savedForever": "Nagrania są przechowywane bezterminowo."
+    },
+    "research": {
+      "title": "Wywiad o firmach",
+      "intro": "Dane o firmach z rejestrów publicznych (biała lista VAT, KRS) po NIP-ie oraz krótkie podsumowanie, czym firma się zajmuje, według jej strony.",
+      "gus": {
+        "name": "GUS REGON",
+        "intro": "Opcjonalnie. Z kluczem GUS (bezpłatnym, z regon_bir@stat.gov.pl) wywiad znajdzie też jednoosobowe działalności i podmioty spoza białej listy.",
+        "removeBody": "Wywiad będzie wtedy pytał tylko białą listę i KRS. Sam klucz nadal istnieje w GUS.",
+        "errors": {
+          "invalid_key": "GUS odrzucił klucz",
+          "registry_unavailable": "nie udało się połączyć z GUS"
+        }
+      },
+      "web": {
+        "label": "Czytaj strony firm przez wyszukiwanie OpenRouter",
+        "notice": "Domena strony firmy (a dla firm z KRS także jej nazwa) trafia do dostawcy wyszukiwania OpenRouter (Exa). To wyszukiwanie nie jest objęte zerową retencją danych: Exa przechowuje je według własnych zasad. Około 0,007 USD za wyszukiwanie plus tokeny modelu; najwyżej 3 wyszukiwania na wywiad. Używa modelu językowego ustawionego wyżej.",
+        "save": "Zapisz",
+        "on": "Wyszukiwanie w sieci jest włączone.",
+        "off": "Wyszukiwanie w sieci jest wyłączone."
+      }
     }
   },
   "connection": {
@@ -473,7 +493,14 @@
     "view_name_required": "Wpisz nazwę (do 100 znaków).",
     "invalid_subscription": "Przeglądarka przekazała nieprawidłową subskrypcję powiadomień. Spróbuj ponownie.",
     "push_unavailable": "Powiadomienia są teraz niedostępne na tym serwerze.",
-    "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później."
+    "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później.",
+    "nip_invalid": "Wpisz poprawny NIP: 10 cyfr z prawidłową cyfrą kontrolną.",
+    "nip_taken": "Inna firma ma już ten NIP.",
+    "registry_limit": "Dzienny limit zapytań do białej listy jest wyczerpany. Spróbuj jutro albo uzupełnij pola ręcznie.",
+    "registry_unavailable": "Rejestry nie odpowiedziały. Spróbuj później albo uzupełnij pola ręcznie.",
+    "registry_not_found": "Żaden rejestr nie zna tego NIP-u. Możesz zapisać firmę ręcznie.",
+    "research_pending": "Wywiad o tej firmie już trwa.",
+    "gus_key_invalid": "Wpisz klucz GUS (od 10 do 300 znaków, bez spacji)."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -549,7 +576,11 @@
       "website": "Strona internetowa",
       "websiteHelp": "Na przykład acme.pl",
       "phone": "Telefon",
-      "city": "Miasto"
+      "city": "Miasto",
+      "nip": "NIP",
+      "nipHelp": "10 cyfr; spacje, myślniki i prefiks PL są w porządku",
+      "description": "Czym zajmuje się firma",
+      "descriptionHelp": "Zmiana tutaj usuwa źródła ze strony firmy przy zatwierdzonym podsumowaniu."
     },
     "details": "Szczegóły",
     "people": "Osoby",
@@ -562,7 +593,89 @@
     "delete": "Usuń firmę",
     "deleteTitle": "Usunąć firmę {name}?",
     "deleteBody": "Firma zostanie usunięta razem z notatkami. Jej osoby zostaną, bez firmy. Tego nie można cofnąć.",
-    "deleted": "Usunięto: {name}"
+    "deleted": "Usunięto: {name}",
+    "registry": {
+      "fetch": "Pobierz z rejestrów",
+      "found": "Znaleziono w: {sources}",
+      "failed": "Nie odpowiedziały: {sources}",
+      "prefilled": "Puste pola zostały uzupełnione. Sprawdź je przed zapisaniem.",
+      "preview": "Z rejestrów",
+      "open": "Otwórz {name}",
+      "sources": {
+        "vat": "Biała lista VAT",
+        "gus": "GUS REGON",
+        "krs": "KRS"
+      }
+    },
+    "facts": {
+      "nip": "NIP",
+      "legalName": "Nazwa w rejestrze",
+      "vatStatus": "Status VAT",
+      "regon": "REGON",
+      "krs": "KRS",
+      "legalForm": "Forma prawna",
+      "pkd": "Przeważająca działalność (PKD)",
+      "registeredAddress": "Adres siedziby"
+    },
+    "vatStatus": {
+      "active": "Czynny",
+      "exempt": "Zwolniony",
+      "not_registered": "Niezarejestrowany",
+      "not_found": "Brak na białej liście"
+    },
+    "research": {
+      "title": "Wywiad o firmie",
+      "intro": "Dane z rejestrów publicznych po NIP-ie oraz czym zajmuje się firma według jej strony internetowej.",
+      "run": "Sprawdź firmę",
+      "retry": "Spróbuj ponownie",
+      "checked": "Sprawdzono {date} · {sources}",
+      "never": "Rejestrów jeszcze nie sprawdzano.",
+      "noNip": "Dodaj NIP, żeby pobrać dane z rejestrów.",
+      "saveNip": "Zapisz NIP i sprawdź",
+      "registryDone": "Dane z rejestrów zaktualizowane.",
+      "registryFailed": "Nie odpowiedziały: {sources}. Ich dane zostają bez zmian.",
+      "limit": "Dzienny limit zapytań do białej listy jest wyczerpany: można ją zapytać ponownie jutro.",
+      "notFound": "Żaden rejestr nie zna tego NIP-u.",
+      "reading": "Czytam {domain}…",
+      "stillReading": "Wciąż czytam {domain}. Odśwież stronę za chwilę.",
+      "pending": "Wywiad o tej firmie już trwa.",
+      "off": "Wyszukiwanie w sieci jest wyłączone, więc zapytano tylko rejestry.",
+      "offLink": "Włącz je w Integracjach",
+      "noLlm": "Podsumowanie strony wymaga klucza OpenRouter i modelu językowego.",
+      "noLlmLink": "Ustaw je w Integracjach",
+      "noWebsite": "Dodaj stronę internetową firmy, żeby podsumować, czym się zajmuje.",
+      "about": "Czym zajmuje się firma",
+      "confirmedBy": "Zatwierdził(a) {name}, {date}",
+      "sources": "Źródła",
+      "zdr": "Z wyszukiwania w sieci, poza zerową retencją danych.",
+      "zdrLong": "Z wyszukiwania w sieci, poza zerową retencją danych: domena strony firmy (a dla firm z KRS także nazwa) trafiła do dostawcy wyszukiwania OpenRouter, Exa, który przechowuje ją według własnych zasad.",
+      "proposal": "Proponowany opis",
+      "proposalFrom": "Z {domain}. Sprawdź i popraw go przed zatwierdzeniem.",
+      "description": "Opis",
+      "nipFound": "NIP na stronie: {nip}",
+      "includeNip": "Zapisz też NIP {nip} i pobierz jego dane z rejestrów",
+      "nipPage": "strona z NIP-em",
+      "confirm": "Zatwierdź",
+      "dismiss": "Odrzuć",
+      "confirmed": "Opis zapisany.",
+      "dismissed": "Propozycja odrzucona.",
+      "changed": "Tę propozycję już zatwierdzono lub odrzucono. Odśwież stronę.",
+      "failed": "Wywiad o {domain} nie powiódł się: {reason}",
+      "reasons": {
+        "no_sources": "na tej stronie nie znaleziono nic przydatnego.",
+        "web_off": "wyszukiwanie w sieci zostało wyłączone.",
+        "no_llm": "nie ustawiono modelu językowego.",
+        "timeout": "trwało to zbyt długo.",
+        "no_zdr_endpoint": "model nie ma punktu z zerową retencją danych obsługującego wyszukiwanie; wybierz inny model w Integracjach.",
+        "invalid_key": "OpenRouter odrzucił klucz.",
+        "quota_exceeded": "środki w OpenRouter się wyczerpały.",
+        "invalid_output": "odpowiedzi modelu nie dało się użyć.",
+        "other": "dostawca nie odpowiedział ({code}).",
+        "worker": "zadanie w tle się nie wykonało; spróbuj ponownie."
+      },
+      "newTab": "(otwiera się w nowej karcie)",
+      "nipChanged": "Firma dostała w międzyczasie NIP. Odśwież stronę."
+    }
   },
   "notes": {
     "title": "Oś czasu",
@@ -1050,6 +1163,17 @@
       "status": {
         "open": "Otwarte",
         "done": "Zrobione"
+      },
+      "vatStatus": {
+        "active": "Czynny",
+        "exempt": "Zwolniony",
+        "not_registered": "Niezarejestrowany",
+        "not_found": "Brak na białej liście"
+      },
+      "registrySources": {
+        "vat": "Biała lista VAT",
+        "gus": "GUS REGON",
+        "krs": "KRS"
       }
     },
     "fields": {
@@ -1069,7 +1193,18 @@
         "phone": "Telefon",
         "people": "Osoby",
         "createdAt": "Dodano",
-        "updatedAt": "Zmieniono"
+        "updatedAt": "Zmieniono",
+        "nip": "NIP",
+        "regon": "REGON",
+        "krs": "KRS",
+        "legalName": "Nazwa w rejestrze",
+        "legalForm": "Forma prawna",
+        "pkd": "PKD",
+        "registeredAddress": "Adres siedziby",
+        "vatStatus": "Status VAT",
+        "registrySources": "Rejestry",
+        "registryCheckedAt": "Sprawdzono w rejestrach",
+        "description": "Opis"
       },
       "deal": {
         "title": "Szansa",

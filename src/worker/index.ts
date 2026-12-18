@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
-import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
+import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, RESEARCH_OPTIONS, RESEARCH_QUEUE, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
+import { failResearch, runResearch } from "@/lib/research/run";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
@@ -49,6 +50,19 @@ await boss.work<{ noteId: string }>(TRANSCRIBE_QUEUE, { localConcurrency: 2 }, a
 await boss.work<{ noteId: string }>(EXTRACT_QUEUE, { localConcurrency: 2 }, async ([job]) => {
   const { outcome, cost } = await withoutQueryValues(extractVoiceNote(job.data.noteId, job.retryCount < EXTRACT_OPTIONS.retryLimit));
   if (outcome !== "skipped") console.log(`extract: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
+});
+// Company research, the web part (013): logs the outcome code and cost only, never names, URLs or excerpts (SR-014).
+await boss.createQueue(RESEARCH_QUEUE, RESEARCH_OPTIONS);
+await boss.work<{ researchId: string }>(RESEARCH_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+  const canRetry = job.retryCount < RESEARCH_OPTIONS.retryLimit;
+  try {
+    const { outcome, error, cost } = await withoutQueryValues(runResearch(job.data.researchId, canRetry));
+    if (outcome !== "skipped") console.log(`research: ${error ?? outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
+  } catch (error) {
+    // The last attempt: the run must not stay pending for the panel.
+    if (!canRetry) await withoutQueryValues(failResearch(job.data.researchId, "worker"));
+    throw error;
+  }
 });
 const queueUntranscribed = async () => {
   for (const id of await withoutQueryValues(resumeTranscriptions())) await boss.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });

@@ -15,6 +15,7 @@ import type { Answer } from "@/lib/extraction/schema";
 import { createPerson } from "@/lib/people";
 import { activePipelines, addStage, archivePipeline, createPipeline, deleteStage } from "@/lib/pipelines";
 import { createMember } from "@/lib/team";
+import { randomNip } from "@/test/nip";
 import { type Sales, sales } from "@/test/sales";
 
 const NAMES = ["openrouter", "elevenlabs", "ai_functions"] as const;
@@ -375,5 +376,26 @@ describe("custom fields (007)", () => {
       await db.delete(customField).where(inArray(customField.id, [branza, budget, hidden]));
       await db.update(company).set({ custom: {} }).where(eq(company.id, acmeId));
     }
+  });
+});
+
+describe("registry facts (013, FR-015)", () => {
+  it("a voice update_company keeps the NIP, the registry facts and the confirmed description with its sources", async () => {
+    const nip = randomNip();
+    const sources = [{ url: "https://zfacts.example/o-nas", title: "O nas" }];
+    const [row] = await db
+      .insert(company)
+      .values({ name: `Zfacts${t}`, nip, regon: "000000001", vatStatus: "active", registrySources: ["vat"], description: "Robi oprogramowanie.", descriptionSources: sources, createdById: actor })
+      .returning({ id: company.id });
+    const id = await extract(`Zfacts${t} przenosi się do Gdyni`, [
+      { kind: "update_company", company: ["C1"], name: null, website: null, phone: null, city: "Gdynia" },
+      { kind: "add_note", body: "Przeprowadzka.", about: ["C1"] },
+    ], { companyId: row.id });
+    const result = await confirmProposals(id, 1, include(await proposals(id)), actor);
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const [after] = await db.select().from(company).where(eq(company.id, row.id));
+    expect(after).toMatchObject({ city: "Gdynia", nip, regon: "000000001", vatStatus: "active", registrySources: ["vat"], description: "Robi oprogramowanie.", descriptionSources: sources });
+    const changes = await db.select({ field: voiceChange.field }).from(voiceChange).where(and(eq(voiceChange.noteId, id), eq(voiceChange.recordId, row.id)));
+    expect(changes.map((c) => c.field)).toEqual(["city"]);
   });
 });

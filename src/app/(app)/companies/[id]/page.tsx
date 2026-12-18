@@ -18,6 +18,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { DealsSection } from "../../deals/deals-section";
 import { deleteCompanyAction } from "../actions";
+import { ResearchPanel } from "./research-panel";
 
 // One lookup per request for the title and the page; a malformed id is simply not found.
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? withoutQueryValues(getCompany(id)) : null));
@@ -38,6 +39,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
     [t("companies.fields.website"), found.website && <a href={found.website} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{found.website.replace(/^https?:\/\//, "")}</a>],
     [t("companies.fields.phone"), found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{found.phone}</a>],
     [t("companies.fields.city"), found.city],
+    [t("companies.fields.nip"), found.nip && <span className="tabular-nums">{found.nip}</span>],
     ...(await customDetails(await activeFields("company"), found.custom)),
   ];
 
@@ -75,6 +77,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               ))}
             </dl>
           </section>
+          <ResearchPanel company={found} />
           <section aria-labelledby="company-people-title" className="glass-dense grid gap-3 rounded-lg p-5">
             <h2 id="company-people-title" className="flex items-baseline justify-between gap-2 text-base font-semibold">
               {t("companies.people")}

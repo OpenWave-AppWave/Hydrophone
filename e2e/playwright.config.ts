@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // Speech and AI settings are instance-wide: the specs that change them run one after the other (providers, voice,
 // voice-crm, custom-fields: AI-fillable fields change every extraction's schema), next to everything else.
-const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "custom-fields.spec.ts"];
+const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "custom-fields.spec.ts", "company-research.spec.ts"];
 // Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
 // them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
 const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
@@ -35,5 +35,7 @@ export default defineConfig({
     },
     { name: "voice-crm", testMatch: "voice-to-crm.spec.ts", dependencies: ["voice"], use: FAKE_MICROPHONE },
     { name: "custom-fields", testMatch: "custom-fields.spec.ts", dependencies: ["voice-crm"], use: FAKE_MICROPHONE },
+    // Company research (013) saves the instance-wide LLM, GUS key and web research switch. Spec chain: after insights (012); re-link when 011/012 merge.
+    { name: "research", testMatch: "company-research.spec.ts", dependencies: ["voice-crm"] },
   ],
 });

@@ -44,6 +44,9 @@ export const ACCOUNT_EVENT_TYPES = [
   "ai_key_removed",
   "ai_settings_saved",
   "recording_retention_saved",
+  "registry_key_saved",
+  "registry_key_removed",
+  "research_settings_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -86,6 +89,11 @@ export const accountEvent = pgTable(
 const custom = () => jsonb("custom").$type<Record<string, unknown>>().notNull().default({});
 const customCheck = (name: string, column: unknown) => check(name, sql`jsonb_typeof(${column}) = 'object' and octet_length(${column}::text) <= 65536`);
 
+export const VAT_STATUSES = ["active", "exempt", "not_registered", "not_found"] as const;
+export const REGISTRY_SOURCES = ["vat", "gus", "krs"] as const;
+export type RegistrySource = (typeof REGISTRY_SOURCES)[number];
+export type DescriptionSource = { url: string; title: string };
+
 export const company = pgTable(
   "company",
   {
@@ -95,11 +103,36 @@ export const company = pgTable(
     phone: text("phone"),
     city: text("city"),
     custom: custom(),
+    // 013: facts from public registers (registry/lookup.ts), written as given; `registry_sources`: who answered at the
+    // last check, `registry_request_id` the VAT list's proof of that check.
+    nip: text("nip"),
+    regon: text("regon"),
+    krs: text("krs"),
+    legalName: text("legal_name"),
+    legalForm: text("legal_form"),
+    pkd: text("pkd"),
+    registeredAddress: text("registered_address"),
+    vatStatus: text("vat_status", { enum: VAT_STATUSES }),
+    registrySources: text("registry_sources", { enum: REGISTRY_SOURCES }).array(),
+    registryRequestId: text("registry_request_id"),
+    registryCheckedAt: timestamp("registry_checked_at"),
+    // 013: what the company does; `description_sources` only while it is a confirmed web research summary.
+    description: text("description"),
+    descriptionSources: jsonb("description_sources").$type<DescriptionSource[]>(),
     createdById: text("created_by_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [index("company_updated_at_idx").on(table.updatedAt.desc()), customCheck("company_custom_check", table.custom)],
+  (table) => [
+    index("company_updated_at_idx").on(table.updatedAt.desc()),
+    customCheck("company_custom_check", table.custom),
+    uniqueIndex("company_nip_idx").on(table.nip).where(sql`nip is not null`),
+    check("company_nip_check", sql`${table.nip} ~ '^[0-9]{10}$'`),
+    check("company_regon_check", sql`${table.regon} ~ '^([0-9]{9}|[0-9]{14})$'`),
+    check("company_krs_check", sql`${table.krs} ~ '^[0-9]{10}$'`),
+    check("company_vat_status_check", sql`${table.vatStatus} in (${sql.raw(VAT_STATUSES.map((v) => `'${v}'`).join(", "))})`),
+    check("company_registry_sources_check", sql`${table.registrySources} <@ array[${sql.raw(REGISTRY_SOURCES.map((v) => `'${v}'`).join(", "))}]::text[]`),
+  ],
 );
 
 export const person = pgTable(
@@ -528,13 +561,14 @@ export const savedViewDefault = pgTable(
   ],
 );
 
-export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push", "gus_bir", "company_research"] as const;
 
 /**
  * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`
  * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per
  * function, `recording_retention` how long audio is kept (`{ days: number | null }`, null = forever), `web_push` the
- * VAPID key pair (private key encrypted; read only by `vapidKeys()` in push/send.ts).
+ * VAPID key pair (private key encrypted; read only by `vapidKeys()` in push/send.ts), `gus_bir` the GUS REGON key
+ * (encrypted, with its last four characters), `company_research` `{ webSearch: boolean }` (013).
  */
 export const appSetting = pgTable(
   "app_setting",
@@ -545,4 +579,51 @@ export const appSetting = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [check("app_setting_name_check", sql`${table.name} in (${sql.raw(SETTING_NAMES.map((n) => `'${n}'`).join(", "))})`)],
+);
+
+export const RESEARCH_STATUSES = ["pending", "proposed", "applied", "dismissed", "failed"] as const;
+export type ResearchProposal = { description: string; sources: { id: string; url: string; title: string }[]; nip: string | null; nipSource: string | null };
+export type ResearchValues = { description: string | null; descriptionSources: DescriptionSource[] | null; nip: string | null };
+
+/**
+ * 013: one run of the web part of company research (research/run.ts): the proposal waits here until a member confirms
+ * or dismisses it (research/apply.ts), with the company's values before and after a confirm. One pending run per company.
+ */
+export const companyResearch = pgTable(
+  "company_research",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    status: text("status", { enum: RESEARCH_STATUSES }).notNull().default("pending"),
+    // A code: web_off, no_llm, no_sources or an AiErrorCode.
+    error: text("error"),
+    domain: text("domain").notNull(),
+    locale: text("locale", { enum: ["pl", "en"] }).notNull(),
+    proposal: jsonb("proposal").$type<ResearchProposal>(),
+    before: jsonb("before").$type<ResearchValues>(),
+    after: jsonb("after").$type<ResearchValues>(),
+    requestedById: text("requested_by_id").references(() => user.id, { onDelete: "set null" }),
+    resolvedById: text("resolved_by_id").references(() => user.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("company_research_status_check", inList(table.status, RESEARCH_STATUSES)),
+    check("company_research_locale_check", inList(table.locale, ["pl", "en"])),
+    uniqueIndex("company_research_pending_idx").on(table.companyId).where(sql`status = 'pending'`),
+    index("company_research_company_idx").on(table.companyId, table.createdAt.desc()),
+  ],
+);
+
+/** 013: VAT list `search` calls per Europe/Warsaw day, claimed before each call (SR-012: MF allows 100 a day per IP). */
+export const registryQuota = pgTable(
+  "registry_quota",
+  {
+    day: date("day").primaryKey(),
+    vatCalls: integer("vat_calls").notNull().default(0),
+  },
+  (table) => [check("registry_quota_vat_calls_check", sql`${table.vatCalls} >= 0`)],
 );

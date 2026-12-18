@@ -23,6 +23,12 @@ const completion = z.object({
   usage: z.object({ cost: z.number().nullish() }).nullish(),
 });
 
+/** The code of a 200 that carries only an error (or nothing usable). */
+function replyError(error: { code?: number | string | null; message?: string | null } | null | undefined) {
+  const status = Number(error?.code);
+  return error ? errorCode(Number.isInteger(status) && status >= 400 ? status : 502, error.message ?? "") : "bad_response";
+}
+
 /** The model's text as JSON checked against `schema`; models sometimes wrap it in a Markdown fence. */
 function parseAnswer<T>(content: string, schema: z.ZodType<T>) {
   let value: unknown;
@@ -68,10 +74,7 @@ export async function chatJson<T>(target: AiTarget, model: string, schema: z.Zod
     }
     cost += reply.usage?.cost ?? 0;
     const choice = reply.choices?.[0];
-    if (!choice) {
-      const status = Number(reply.error?.code);
-      throw fail(reply.error ? errorCode(Number.isInteger(status) && status >= 400 ? status : 502, reply.error.message ?? "") : "bad_response");
-    }
+    if (!choice) throw fail(replyError(reply.error));
     // Cut off at max_tokens: a correction round would be cut off too.
     if (choice.finish_reason === "length") throw fail("invalid_output");
     const content = choice.message.content ?? "";
@@ -84,4 +87,36 @@ export async function chatJson<T>(target: AiTarget, model: string, schema: z.Zod
       { role: "user", content: `Your answer does not match the JSON schema:\n${parsed.issues}\nAnswer again with only the corrected JSON.` },
     ];
   }
+}
+
+const citation = z.object({ url: z.string(), title: z.string().nullish(), content: z.string().nullish() });
+const searchCompletion = z.object({
+  choices: z.array(z.object({ message: z.object({ annotations: z.array(z.object({ type: z.string(), url_citation: citation.nullish() })).nullish() }) })).nullish(),
+  error: completion.shape.error,
+  usage: completion.shape.usage,
+});
+export type Citation = z.infer<typeof citation>;
+
+/**
+ * 013: one chat completion with OpenRouter's `openrouter:web_search` server tool limited to `domain` (Exa, at most 5
+ * results per search, 10 in all, 3 tool calls): the pages it found as `url_citation` annotations (research.md §4, T001).
+ * The model's prose is discarded. The inference request is ZDR-routed, but the search itself goes to Exa, which is
+ * outside zero data retention: only callers behind the web research switch (off by default) may use this. No schema:
+ * the summary is a separate, tool-less `chatJson`.
+ */
+export async function chatSearch(target: AiTarget, model: string, messages: ChatMessage[], domain: string): Promise<{ citations: Citation[]; cost: number }> {
+  const request = {
+    model,
+    messages,
+    tools: [{ type: "openrouter:web_search", parameters: { engine: "exa", allowed_domains: [domain], max_results: 5, max_total_results: 10 } }],
+    max_tool_calls: 3,
+    max_tokens: 2_000,
+    provider: { ...ZDR.provider, require_parameters: true },
+  };
+  const reply = await readJson(await aiRequest(target, "/chat/completions", { json: request, timeoutMs: TIMEOUT_MS }), searchCompletion);
+  const cost = reply.usage?.cost ?? 0;
+  const choice = reply.choices?.[0];
+  if (!choice) throw new AiError(replyError(reply.error), cost);
+  const citations = (choice.message.annotations ?? []).flatMap((a) => (a.type === "url_citation" && a.url_citation ? [a.url_citation] : []));
+  return { citations, cost };
 }

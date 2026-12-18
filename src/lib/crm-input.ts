@@ -3,7 +3,7 @@ import { CURRENCIES } from "@/lib/crm-constants";
 import { parseAmount } from "@/lib/money";
 
 /** Field limits, shared by the schemas and the forms' `maxLength`. */
-export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300, stageName: 60 } as const;
+export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300, stageName: 60, nip: 20, description: 2000 } as const;
 
 const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
 /** 008: a pipeline or stage name (SR-005); uniqueness among active siblings is the database's partial index. */
@@ -33,6 +33,26 @@ export const website = optional(MAX.website).transform((value, ctx) => {
   return z.NEVER;
 });
 
+/** 013: weights 6 5 7 2 3 4 5 6 7, sum mod 11 is the tenth digit; a remainder of 10 is never valid. */
+export function isValidNip(nip: string) {
+  if (!/^\d{10}$/.test(nip)) return false;
+  const sum = [6, 5, 7, 2, 3, 4, 5, 6, 7].reduce((total, weight, i) => total + weight * Number(nip[i]), 0) % 11;
+  return sum !== 10 && sum === Number(nip[9]);
+}
+
+/** "PL 725-123-45-61" is "7251234561"; anything else that is not a checksum-valid NIP is `nip_invalid`. */
+export const nip = z
+  .string()
+  .trim()
+  .max(MAX.nip, "nip_invalid")
+  .transform((value, ctx) => {
+  if (!value) return null;
+  const digits = value.replace(/[\s-]/g, "").replace(/^pl/i, "");
+  if (isValidNip(digits)) return digits;
+  ctx.addIssue({ code: "custom", message: "nip_invalid" });
+  return z.NEVER;
+});
+
 // A malformed id cannot name an existing company.
 const companyId = z
   .union([z.literal(""), z.uuid("company_missing")])
@@ -56,6 +76,9 @@ export const companyInput = z.object({
   website,
   phone: optional(MAX.phone),
   city: optional(MAX.city),
+  // Optional: callers that do not know them (voice create, tests) leave the stored values untouched.
+  nip: nip.optional(),
+  description: optional(MAX.description).optional(),
 });
 export type CompanyInput = z.output<typeof companyInput>;
 
