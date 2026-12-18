@@ -4,6 +4,7 @@ import type { CompanyInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { PAGE_SIZE } from "@/lib/people";
+import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 
 // Names the outer table explicitly: Drizzle renders `${company.id}` unqualified, which `person.company_id`'s table would capture.
@@ -59,7 +60,7 @@ export async function updateCompany(id: string, input: CompanyInput) {
 
 /** Final; its people and open tasks stay without a company, its notes and done tasks are deleted. */
 export function deleteCompany(id: string) {
-  return db.transaction(async (tx) => {
+  return deleteWithVoiceFiles({ companyId: id }, async (tx) => {
     await deleteDoneTasks(tx, { companyId: id });
     const rows = await tx.delete(company).where(eq(company.id, id)).returning({ id: company.id });
     return rows.length > 0;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AiChoice, AiFunction } from "@/lib/ai/models";
-import { AiError, type AiErrorCode, type AiTarget, aiRequest, readBytes, readJson } from "@/lib/ai/providers";
+import { AiError, type AiErrorCode, type AiTarget, aiRequest, readBytes, readJson, ZDR } from "@/lib/ai/providers";
 import { SAMPLE_PL_OGG } from "@/lib/ai/sample-pl";
 import { providerKey } from "@/lib/ai/settings";
 
@@ -10,7 +10,6 @@ import { providerKey } from "@/lib/ai/settings";
  */
 export type TestResult = { ok: true; ms: number; text?: string; audio?: string } | { ok: false; error: AiErrorCode | "not_configured" | "unreadable" | "voice_required" };
 
-const ZDR = { provider: { zdr: true } };
 const textAnswer = z.object({ text: z.string() });
 const chatAnswer = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1) });
 
@@ -20,14 +19,18 @@ async function testLlm(target: AiTarget, { model }: AiChoice) {
   return { text: answer.choices[0].message.content?.trim().slice(0, 200) ?? "" };
 }
 
+// Real transcriptions send the team's names as keyterms: the Test does too, so a model that refuses them shows here.
+const SAMPLE_TERMS = ["Hydrophone"];
+
 async function testStt(target: AiTarget, { model }: AiChoice) {
   if (target.provider === "openrouter") {
-    const json = { model, input_audio: { data: SAMPLE_PL_OGG, format: "ogg" }, language: "pl", ...ZDR };
+    const json = { model, input_audio: { data: SAMPLE_PL_OGG, format: "ogg" }, language: "pl", keyterms: SAMPLE_TERMS, ...ZDR };
     return { text: (await readJson(await aiRequest(target, "/audio/transcriptions", { json }), textAnswer)).text.slice(0, 500) };
   }
   const form = new FormData();
   form.set("model_id", model);
   form.set("language_code", "pol");
+  for (const term of SAMPLE_TERMS) form.append("keyterms", term);
   form.set("file", new Blob([Buffer.from(SAMPLE_PL_OGG, "base64")], { type: "audio/ogg" }), "sample-pl.ogg");
   return { text: (await readJson(await aiRequest(target, "/v1/speech-to-text", { form }), textAnswer)).text.slice(0, 500) };
 }

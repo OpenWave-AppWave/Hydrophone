@@ -8,9 +8,11 @@ import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
+import { queueTranscription } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { clearSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
+import { retentionSchema, saveRecordingRetention, resumeTranscriptions } from "@/lib/voice-notes";
 
 // Header-safe one-line text: no control characters (CR/LF would split mail headers).
 const line = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\p{Cc}]+$/u);
@@ -61,8 +63,17 @@ export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>) {
   const parsed = aiKeyInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_key_invalid" } as const;
   const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, user.id, parsed.data.eu));
+  if (result.ok) await requeueVoiceNotes();
   revalidatePath("/", "layout");
   return result;
+}
+
+/**
+ * Voice notes that waited for a transcription provider get their turn once a key or the functions change. The setting is
+ * saved either way; the worker also queues them at start and daily.
+ */
+async function requeueVoiceNotes() {
+  await queueTranscription(await withoutQueryValues(resumeTranscriptions())).catch((error) => console.error(`voice notes queued later (${error instanceof Error ? error.name : "unknown"})`));
 }
 
 export async function removeAiKeyAction(provider: AiProvider) {
@@ -79,8 +90,19 @@ export async function saveAiFunctionsAction(input: AiFunctions) {
   const parsed = functionsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_model_invalid" } as const;
   const result = await withoutQueryValues(saveFunctions(parsed.data, user.id));
+  await requeueVoiceNotes();
   revalidatePath("/", "layout");
   return result;
+}
+
+/** How long voice note audio is kept: whole days, or null for forever. */
+export async function saveRetentionAction(days: number | null) {
+  const { user } = await requireMember();
+  const parsed = retentionSchema.safeParse({ days });
+  if (!parsed.success) return { ok: false, error: "retention_invalid" } as const;
+  await withoutQueryValues(saveRecordingRetention(parsed.data.days, user.id));
+  revalidatePath("/", "layout");
+  return { ok: true } as const;
 }
 
 const testInput = z.discriminatedUnion("fn", [

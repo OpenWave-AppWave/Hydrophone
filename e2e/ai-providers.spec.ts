@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, signIn, sql, test } from "./fixtures";
+import { createMember, expect, signIn, sql, test, toast } from "./fixtures";
 
 // Runs against e2e/fake-ai (compose.dev.yaml): keys starting with "bad" are refused, "down" drops the connection,
 // models containing "unknown" and the voice "missing" are not found. The keys are instance-wide, so one serial test.
@@ -7,7 +7,6 @@ const FAKE_LOG = "http://localhost:3006/__log";
 const OPENROUTER_KEY = "sk-or-v1-e2e-fake-key-0000abcd";
 const ELEVENLABS_KEY = "xi-e2e-fake-key-00000efgh";
 
-const toast = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 const provider = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 const fn = (page: Page, name: RegExp) => page.getByRole("group", { name });
 const LLM = /^Understanding/;

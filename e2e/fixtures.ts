@@ -63,11 +63,22 @@ export function sql(query: string) {
 export const tag = () => randomBytes(3).toString("hex");
 
 /**
+ * A toast by its text: the visible item in the notifications region. Radix's `role="status"` copy is only an
+ * announcement that lives about a second, so a slow page can miss it.
+ */
+export const toast = (page: Page, text: string | RegExp) =>
+  page.getByRole("region", { name: /^(Notifications|Powiadomienia)/ }).getByRole("listitem").filter({ hasText: text });
+
+/**
  * WCAG 2.1 AA violations of the page once its entrance animations have finished: axe measures contrast on what is
  * painted, and content fading in (`animate-enter` starts at 40% opacity) reads as low contrast. Endless decorative
  * loops (`animate-float`, `animate-live`) never finish and are not waited for.
  */
 export async function wcagViolations(page: Page) {
+  // Late or staggered entrances (deal cards) then finish at once instead of being measured mid-fade.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // A live filter still loading dims its results to 60% (LiveFilterForm's data-pending): measure the settled view.
+  await page.waitForFunction(() => !document.querySelector("[data-pending]"));
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
   );

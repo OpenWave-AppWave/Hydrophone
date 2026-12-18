@@ -3,13 +3,15 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
+import { VoiceNote } from "@/components/voice-note";
+import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { withoutQueryValues } from "@/lib/db";
 import { dealTimeline } from "@/lib/deals";
 import { listNotes, type NoteParent } from "@/lib/notes";
 
 /**
- * A person's, company's or deal's notes, newest first, with the form to add one; a deal's stage changes are on the
- * same list. Voice notes (005) join it.
+ * A person's, company's or deal's notes and voice notes, newest first, with the form to add one; a deal's stage changes
+ * are on the same list.
  */
 export async function Timeline({ parent }: { parent: NoteParent }) {
   const [entries, t, format] = await Promise.all([
@@ -35,6 +37,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
         {t("notes.title")}
       </h2>
       <NoteForm parent={parent} />
+      {entries.some((e) => e.kind === "voice" && e.transcriptStatus === "pending") && <RefreshWhileTranscribing />}
       {entries.length === 0 ? (
         <EmptyState compact headingLevel={3} title={t("notes.empty")} description={t("notes.emptyBody")} />
       ) : (
@@ -65,7 +68,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                     <Check className="size-3.5" />
                   </span>
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body })}</span>
+                    <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body ?? "" })}</span>
                     <span className="text-text-secondary">{entry.authorName ?? t("notes.unknownAuthor")}</span>
                     {when(entry.createdAt).node}
                   </p>
@@ -74,6 +77,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             }
             const author = entry.authorName ?? t("notes.unknownAuthor");
             const { full, node } = when(entry.createdAt);
+            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} />;
             return (
               <NoteEntry key={entry.id} id={entry.id} label={t("notes.deleteFrom", { author, date: full })}>
                 <BlobAvatar seed={entry.authorId ?? "unknown"} label={author} />

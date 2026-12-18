@@ -1,10 +1,18 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, proxy } from "./proxy";
+import { config, contentSecurityPolicy, proxy } from "./proxy";
 
 const SESSION = { cookie: "better-auth.session_token=abc.def" };
 const request = (path: string, headers: Record<string, string> = SESSION) => new NextRequest(`http://localhost:3003${path}`, { headers });
 const directive = (policy: string, name: string) => policy.split("; ").find((d) => d.startsWith(`${name} `));
+
+describe("proxy matcher", () => {
+  const matches = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
+  it("skips only static files and the voice note upload (which checks the member before reading its body)", () => {
+    for (const path of ["/api/voice-notes", "/sw.js", "/_next/static/x.js"]) expect(matches(path), path).toBe(false);
+    for (const path of ["/", "/team", "/api/health", "/api/voice-notes/0b0b/audio", "/api/voice-notes-x", "/api/run/testAi"]) expect(matches(path), path).toBe(true);
+  });
+});
 
 describe("proxy Content-Security-Policy", () => {
   it("gives every page a policy with a fresh nonce that Next.js and the layout receive", () => {

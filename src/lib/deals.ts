@@ -4,7 +4,7 @@ import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
 import type { DealInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
-import { listNotes } from "@/lib/notes";
+import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
 import { PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { deleteDoneTasks } from "@/lib/tasks";
@@ -211,7 +211,7 @@ export async function moveDeal(id: string, stage: Stage, actorId: string, { lost
 
 /** Final; its notes, stage history and done tasks go with it, open tasks stay unlinked. */
 export function deleteDeal(id: string) {
-  return db.transaction(async (tx) => {
+  return deleteWithVoiceFiles({ dealId: id }, async (tx) => {
     await deleteDoneTasks(tx, { dealId: id });
     const rows = await tx.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
     return rows.length > 0;
@@ -220,3 +220,8 @@ export function deleteDeal(id: string) {
 
 /** For the Deals page's first-run empty state. */
 export const dealCount = () => db.$count(deal);
+
+/** For the Voice inbox's assign select. shortcut: every deal in one native select; a search field once there are thousands. */
+export function dealOptions() {
+  return db.select({ id: deal.id, title: deal.title }).from(deal).orderBy(sql`lower(${deal.title})`);
+}

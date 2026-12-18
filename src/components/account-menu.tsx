@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { useSignOut } from "@/components/sign-out-dialog";
 
 // Several menus mount at once (top bar, sidebar, drawer): the session is renewed once per page load.
 let renewed = false;
@@ -25,6 +26,10 @@ let renewed = false;
 export function AccountMenu({ name, email, variant = "bar", collapsed = false }: { name: string; email: string; variant?: "bar" | "block"; collapsed?: boolean }) {
   const t = useTranslations();
   const router = useRouter();
+  const [signOut, signOutDialog] = useSignOut(() => {
+    router.replace("/sign-in");
+    router.refresh();
+  });
   // Server Components cannot rewrite cookies; this request lets better-auth renew the 7-day session cookie.
   useEffect(() => {
     if (renewed) return;
@@ -32,6 +37,8 @@ export function AccountMenu({ name, email, variant = "bar", collapsed = false }:
     void authClient.getSession();
   }, []);
   return (
+    <>
+    {signOutDialog}
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {variant === "bar" ? (
@@ -63,15 +70,12 @@ export function AccountMenu({ name, email, variant = "bar", collapsed = false }:
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={async () => {
-            await authClient.signOut();
-            router.replace("/sign-in");
-            router.refresh();
-          }}
+          onSelect={() => void signOut()}
         >
           <LogOut /> {t("common.signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }

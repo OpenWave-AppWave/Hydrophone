@@ -42,6 +42,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "ai_key_saved",
   "ai_key_removed",
   "ai_settings_saved",
+  "recording_retention_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -165,14 +166,18 @@ export const dealStageChange = pgTable(
   (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc())],
 );
 
-export const NOTE_KINDS = ["note", "task_done"] as const;
+export const NOTE_KINDS = ["note", "task_done", "voice"] as const;
+export const TRANSCRIPT_STATUSES = ["pending", "waiting_provider", "done", "failed"] as const;
 
-/** A typed note on exactly one person, company or deal; later features add voice notes to the same timeline. */
+/**
+ * A typed note on exactly one person, company or deal. A voice note (`voice`) may have no parent yet (the Voice inbox);
+ * its body is the transcript, null until transcribed, and its audio file lives on the recordings volume (recordings.ts).
+ */
 export const note = pgTable(
   "note",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    body: text("body").notNull(),
+    body: text("body"),
     personId: uuid("person_id").references(() => person.id, { onDelete: "cascade" }),
     companyId: uuid("company_id").references(() => company.id, { onDelete: "cascade" }),
     dealId: uuid("deal_id").references(() => deal.id, { onDelete: "cascade" }),
@@ -180,12 +185,28 @@ export const note = pgTable(
     // `task_done`: written when a linked task is completed (body = the task's title), removed when it is reopened.
     kind: text("kind", { enum: NOTE_KINDS }).notNull().default("note"),
     taskId: uuid("task_id").references((): AnyPgColumn => task.id, { onDelete: "set null" }),
+    // Voice notes: the browser's id makes uploads idempotent; the file is `<note id>.<ext>`.
+    clientId: uuid("client_id").unique(),
+    audioPath: text("audio_path"),
+    audioMime: text("audio_mime"),
+    durationMs: integer("duration_ms"),
+    audioDeletedAt: timestamp("audio_deleted_at"),
+    transcriptStatus: text("transcript_status", { enum: TRANSCRIPT_STATUSES }),
+    transcriptError: text("transcript_error"),
+    attempts: integer("attempts").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     check("note_kind_check", inList(table.kind, NOTE_KINDS)),
     index("note_task_idx").on(table.taskId),
-    check("note_parent_check", sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1`),
+    check("note_body_check", sql`${table.kind} = 'voice' or ${table.body} is not null`),
+    check("note_transcript_status_check", inList(table.transcriptStatus, TRANSCRIPT_STATUSES)),
+    check(
+      "note_parent_check",
+      sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1 or (${table.kind} = 'voice' and num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 0)`,
+    ),
+    // The Voice inbox: voice notes without a parent, or whose transcription failed.
+    index("note_voice_idx").on(table.createdAt.desc()).where(sql`${table.kind} = 'voice'`),
     index("note_person_idx").on(table.personId, table.createdAt.desc()),
     index("note_company_idx").on(table.companyId, table.createdAt.desc()),
     index("note_deal_idx").on(table.dealId, table.createdAt.desc()),
@@ -239,11 +260,12 @@ export const taskReminder = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.day] }), check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES))],
 );
 
-export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention"] as const;
 
 /**
  * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`
- * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per function.
+ * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per
+ * function, `recording_retention` how long audio is kept (`{ days: number | null }`, null = forever).
  */
 export const appSetting = pgTable(
   "app_setting",

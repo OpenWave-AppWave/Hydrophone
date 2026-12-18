@@ -133,7 +133,8 @@
     "deals": "Deals",
     "tasks": "Tasks",
     "tasksDue": "{count, plural, one {# task due} other {# tasks due}}",
-    "tasksOverdue": "{count, plural, one {# task due, overdue} other {# tasks due, {overdue} overdue}}"
+    "tasksOverdue": "{count, plural, one {# task due, overdue} other {# tasks due, {overdue} overdue}}",
+    "voice": "Voice inbox"
   },
   "dashboard": {
     "greeting": "Hi, {name}",
@@ -190,8 +191,8 @@
         "elevenlabs": "ElevenLabs"
       },
       "providerIntro": {
-        "openrouter": "Language models, and transcription and speech from several vendors. Requests go only to zero-data-retention endpoints.",
-        "elevenlabs": "Transcription (Scribe) and voices with the best Polish quality."
+        "openrouter": "Language models, and transcription and speech from several vendors. Requests go only to zero-data-retention endpoints, which keep neither audio nor text.",
+        "elevenlabs": "Transcription (Scribe) and voices with the best Polish quality. ElevenLabs keeps requests in its logs (zero retention is for Enterprise plans only); Hydrophone deletes each transcript from its history once saved."
       },
       "status": {
         "connected": "Connected",
@@ -250,6 +251,15 @@
         "no_zdr_endpoint": "no zero-data-retention endpoint serves this model",
         "quota_exceeded": "the key has used up its quota"
       }
+    },
+    "recordings": {
+      "title": "Recordings",
+      "intro": "How long voice note recordings are kept. Older recordings are deleted every night; their transcripts stay. Deleting a voice note deletes its recording at once.",
+      "days": "Keep recordings for (days)",
+      "forever": "Keep recordings forever",
+      "save": "Save",
+      "saved": "Recordings are kept for {days, plural, one {# day} other {# days}}.",
+      "savedForever": "Recordings are kept forever."
     }
   },
   "connection": {
@@ -344,7 +354,11 @@
         "password_reset": "Password reset by email",
         "smtp_saved": "System mail server saved",
         "smtp_removed": "System mail server removed",
-        "password_changed": "Password changed"
+        "password_changed": "Password changed",
+        "ai_key_saved": "Speech/AI provider key saved",
+        "ai_key_removed": "Speech/AI provider key removed",
+        "ai_settings_saved": "Speech/AI functions saved",
+        "recording_retention_saved": "Recording retention changed"
       },
       "system": "System"
     }
@@ -399,7 +413,8 @@
     "time_without_date": "A time needs a due date.",
     "task_changed": "Someone changed this task meanwhile.",
     "ai_key_invalid": "Paste the whole key: 10–300 characters, no spaces.",
-    "ai_model_invalid": "Model and voice IDs may contain only letters, digits and . _ : / -, up to 120 characters."
+    "ai_model_invalid": "Model and voice IDs may contain only letters, digits and . _ : / -, up to 120 characters.",
+    "retention_invalid": "Enter a whole number of days from 1 to 3650."
   },
   "offline": {
     "title": "You are offline",
@@ -652,6 +667,97 @@
       "button": "Open Hydrophone",
       "fallback": "If the button does not work, open this address:",
       "footer": "You get this email because you have tasks due. Turn it off on your Account page: {url}"
+    }
+  },
+  "voice": {
+    "record": "Record a voice note",
+    "recordShort": "Record",
+    "stop": "Stop and save",
+    "discard": "Discard recording",
+    "elapsed": "Recording time",
+    "recording": "Recording. Press Stop and save when you are done.",
+    "saving": "Saving…",
+    "uploaded": "Voice note saved. Transcribing…",
+    "savedOffline": "Saved on this device. It uploads when you are back online.",
+    "discarded": "Recording discarded.",
+    "denied": "Microphone blocked. Allow it in the site settings (the icon next to the address bar), then press Record again.",
+    "noMicrophone": "No microphone found. Connect one and try again.",
+    "unsupported": "This browser cannot record audio. Use a current Chrome, Safari or Firefox.",
+    "oneMinuteLeft": "One minute left. Recording stops at 10 minutes.",
+    "oneMinuteLeftShort": "1 min left",
+    "limitReached": "10 minutes reached. Recording stopped and saved.",
+    "deviceFull": "This device is full and the upload failed: the recording could not be kept.",
+    "waiting": "{count} waiting",
+    "waitingTitle": "Waiting on this device",
+    "waitingBody": "Recordings not uploaded yet. They upload by themselves when the connection is back.",
+    "parent": {
+      "person": "Person",
+      "company": "Company",
+      "deal": "Deal",
+      "inbox": "Voice inbox"
+    },
+    "refused": {
+      "audio_too_large": "Refused: larger than 12 MB.",
+      "audio_unsupported": "Refused: the server does not accept this audio format.",
+      "invalid": "Refused by the server. Try again or discard it."
+    },
+    "stale": "Waiting for more than 7 days.",
+    "play": "Play recording",
+    "discardWaiting": "Discard",
+    "discardedWaiting": "Recording discarded.",
+    "retryUpload": "Upload now",
+    "stillWaiting": "Still offline or the server is busy. It stays on this device.",
+    "retry": "Retry transcription",
+    "retrying": "Transcribing again…",
+    "delete": "Delete voice note",
+    "deleteTitle": "Delete this voice note?",
+    "deleteBody": "The recording and its transcript are deleted for good.",
+    "deleted": "Voice note deleted",
+    "deleteFrom": "Delete voice note by {author} from {date}",
+    "voiceNote": "voice note",
+    "status": {
+      "pending": "Transcribing…",
+      "waiting_provider": "Waiting for a transcription provider",
+      "failed": "Transcription failed"
+    },
+    "audioDeleted": "Recording deleted under the retention setting; the transcript stays.",
+    "playFrom": "Voice note by {author} from {date}",
+    "noSpeech": "No speech recognized.",
+    "waitingHelp": "Set up speech to text in <link>Integrations</link>; the note is transcribed then.",
+    "failures": {
+      "invalid_key": "The provider refused the key ({code}).",
+      "quota_exceeded": "The provider key has used up its quota ({code}).",
+      "no_zdr_endpoint": "No zero-data-retention endpoint serves this model ({code}).",
+      "unreachable": "The provider could not be reached ({code}).",
+      "timeout": "The provider did not answer in time ({code}).",
+      "model_not_found": "The provider does not know the transcription model ({code}).",
+      "rate_limited": "Too many requests to the provider ({code}).",
+      "bad_response": "The provider's answer could not be read ({code}).",
+      "audio_missing": "The recording is no longer there ({code}).",
+      "http": "The provider answered with an error ({code}).",
+      "unknown": "Something went wrong ({code})."
+    },
+    "inbox": {
+      "title": "Voice inbox",
+      "intro": "Voice notes recorded outside a person, company or deal, and those whose transcription failed.",
+      "empty": "Nothing to sort",
+      "emptyBody": "Notes recorded on the home page or a list land here. Record on a person's, company's or deal's page to file them there at once.",
+      "on": "On <link>{name}</link>"
+    },
+    "assignType": "Record type",
+    "assignRecord": "Record",
+    "assignPick": "Choose…",
+    "assign": "Assign",
+    "assigned": "Moved to {name}",
+    "empty": "Nothing was recorded. Check the microphone and try again.",
+    "assignOpen": "Assign to a person, company or deal",
+    "interrupted": "Recording stopped: the app went to the background or the microphone was taken. What was recorded is saved.",
+    "otherAccount": "Recorded by another account on this device. It is not uploaded from this account; discard it or let that account sign in.",
+    "signOut": {
+      "title": "Recordings not uploaded yet",
+      "body": "{count, plural, one {# recording not uploaded yet will be deleted from this device.} other {# recordings not uploaded yet will be deleted from this device.}}",
+      "upload": "Upload first",
+      "discard": "Delete and sign out"
     }
   }
 }

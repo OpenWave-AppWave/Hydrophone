@@ -133,7 +133,8 @@
     "deals": "Szanse",
     "tasks": "Zadania",
     "tasksDue": "{count, plural, one {# zadanie do zrobienia} few {# zadania do zrobienia} many {# zadań do zrobienia} other {# zadania do zrobienia}}",
-    "tasksOverdue": "{count, plural, one {# zadanie do zrobienia, zaległe} few {# zadania do zrobienia, zaległe: {overdue}} many {# zadań do zrobienia, zaległe: {overdue}} other {# zadania do zrobienia, zaległe: {overdue}}}"
+    "tasksOverdue": "{count, plural, one {# zadanie do zrobienia, zaległe} few {# zadania do zrobienia, zaległe: {overdue}} many {# zadań do zrobienia, zaległe: {overdue}} other {# zadania do zrobienia, zaległe: {overdue}}}",
+    "voice": "Notatki głosowe"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
@@ -190,8 +191,8 @@
         "elevenlabs": "ElevenLabs"
       },
       "providerIntro": {
-        "openrouter": "Modele językowe oraz transkrypcja i mowa od wielu dostawców. Zapytania trafiają tylko do usług, które nie przechowują danych.",
-        "elevenlabs": "Transkrypcja (Scribe) i głosy o najlepszej jakości po polsku."
+        "openrouter": "Modele językowe oraz transkrypcja i mowa od wielu dostawców. Zapytania trafiają tylko do usług, które nie przechowują ani nagrań, ani tekstu.",
+        "elevenlabs": "Transkrypcja (Scribe) i głosy o najlepszej jakości po polsku. ElevenLabs zapisuje zapytania w swoich logach (tryb bez przechowywania jest tylko w planach Enterprise); Hydrophone usuwa każdą transkrypcję z jego historii zaraz po zapisaniu."
       },
       "status": {
         "connected": "Połączono",
@@ -250,6 +251,15 @@
         "no_zdr_endpoint": "żaden endpoint bez przechowywania danych nie obsługuje tego modelu",
         "quota_exceeded": "klucz wykorzystał swój limit"
       }
+    },
+    "recordings": {
+      "title": "Nagrania",
+      "intro": "Jak długo przechowujemy nagrania notatek głosowych. Starsze nagrania są usuwane co noc, transkrypcje zostają. Usunięcie notatki głosowej od razu usuwa jej nagranie.",
+      "days": "Przechowuj nagrania (dni)",
+      "forever": "Przechowuj nagrania bezterminowo",
+      "save": "Zapisz",
+      "saved": "Nagrania są przechowywane przez {days, plural, one {# dzień} other {# dni}}.",
+      "savedForever": "Nagrania są przechowywane bezterminowo."
     }
   },
   "connection": {
@@ -344,7 +354,11 @@
         "password_reset": "Reset hasła przez e-mail",
         "smtp_saved": "Zapisano serwer poczty systemowej",
         "smtp_removed": "Usunięto serwer poczty systemowej",
-        "password_changed": "Zmiana hasła"
+        "password_changed": "Zmiana hasła",
+        "ai_key_saved": "Zapisano klucz dostawcy mowy/AI",
+        "ai_key_removed": "Usunięto klucz dostawcy mowy/AI",
+        "ai_settings_saved": "Zapisano funkcje mowy/AI",
+        "recording_retention_saved": "Zmieniono czas przechowywania nagrań"
       },
       "system": "System"
     }
@@ -399,7 +413,8 @@
     "time_without_date": "Godzina wymaga terminu.",
     "task_changed": "Ktoś w międzyczasie zmienił to zadanie.",
     "ai_key_invalid": "Wklej cały klucz: od 10 do 300 znaków, bez spacji.",
-    "ai_model_invalid": "ID modelu i głosu może zawierać tylko litery, cyfry i znaki . _ : / -, do 120 znaków."
+    "ai_model_invalid": "ID modelu i głosu może zawierać tylko litery, cyfry i znaki . _ : / -, do 120 znaków.",
+    "retention_invalid": "Wpisz liczbę dni od 1 do 3650."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -652,6 +667,97 @@
       "button": "Otwórz Hydrophone",
       "fallback": "Jeśli przycisk nie działa, otwórz ten adres:",
       "footer": "Dostajesz tę wiadomość, bo masz zadania z terminem. Wyłączysz ją na stronie Konto: {url}"
+    }
+  },
+  "voice": {
+    "record": "Nagraj notatkę głosową",
+    "recordShort": "Nagraj",
+    "stop": "Zatrzymaj i zapisz",
+    "discard": "Odrzuć nagranie",
+    "elapsed": "Czas nagrania",
+    "recording": "Trwa nagrywanie. Gdy skończysz, naciśnij Zatrzymaj i zapisz.",
+    "saving": "Zapisywanie…",
+    "uploaded": "Zapisano notatkę głosową. Trwa transkrypcja…",
+    "savedOffline": "Zapisano na tym urządzeniu. Wyślemy ją, gdy wróci internet.",
+    "discarded": "Odrzucono nagranie.",
+    "denied": "Mikrofon jest zablokowany. Zezwól na niego w ustawieniach strony (ikona obok paska adresu) i naciśnij Nagraj jeszcze raz.",
+    "noMicrophone": "Nie znaleziono mikrofonu. Podłącz go i spróbuj ponownie.",
+    "unsupported": "Ta przeglądarka nie nagrywa dźwięku. Użyj aktualnego Chrome’a, Safari lub Firefoksa.",
+    "oneMinuteLeft": "Została minuta. Nagrywanie kończy się po 10 minutach.",
+    "oneMinuteLeftShort": "Została 1 min",
+    "limitReached": "Minęło 10 minut. Nagrywanie zatrzymane i zapisane.",
+    "deviceFull": "Brak miejsca na urządzeniu, a wysyłka się nie udała: nie da się zachować nagrania.",
+    "waiting": "Czeka: {count}",
+    "waitingTitle": "Czekają na tym urządzeniu",
+    "waitingBody": "Nagrania jeszcze niewysłane. Wyślą się same, gdy wróci połączenie.",
+    "parent": {
+      "person": "Osoba",
+      "company": "Firma",
+      "deal": "Szansa",
+      "inbox": "Notatki głosowe"
+    },
+    "refused": {
+      "audio_too_large": "Odrzucone: większe niż 12 MB.",
+      "audio_unsupported": "Odrzucone: serwer nie przyjmuje tego formatu dźwięku.",
+      "invalid": "Serwer odrzucił nagranie. Spróbuj ponownie albo je odrzuć."
+    },
+    "stale": "Czeka dłużej niż 7 dni.",
+    "play": "Odtwórz nagranie",
+    "discardWaiting": "Odrzuć",
+    "discardedWaiting": "Odrzucono nagranie.",
+    "retryUpload": "Wyślij teraz",
+    "stillWaiting": "Nadal brak połączenia albo serwer jest zajęty. Nagranie zostaje na tym urządzeniu.",
+    "retry": "Ponów transkrypcję",
+    "retrying": "Ponawiamy transkrypcję…",
+    "delete": "Usuń notatkę głosową",
+    "deleteTitle": "Usunąć tę notatkę głosową?",
+    "deleteBody": "Nagranie i jego transkrypcja zostaną usunięte na zawsze.",
+    "deleted": "Usunięto notatkę głosową",
+    "deleteFrom": "Usuń notatkę głosową: {author}, {date}",
+    "voiceNote": "notatka głosowa",
+    "status": {
+      "pending": "Trwa transkrypcja…",
+      "waiting_provider": "Czeka na usługę transkrypcji",
+      "failed": "Transkrypcja nie powiodła się"
+    },
+    "audioDeleted": "Nagranie usunięte zgodnie z ustawieniem przechowywania; transkrypcja zostaje.",
+    "playFrom": "Notatka głosowa: {author}, {date}",
+    "noSpeech": "Nie rozpoznano mowy.",
+    "waitingHelp": "Skonfiguruj zamianę mowy na tekst w <link>Integracjach</link>; wtedy notatka zostanie przepisana.",
+    "failures": {
+      "invalid_key": "Dostawca odrzucił klucz ({code}).",
+      "quota_exceeded": "Klucz wyczerpał limit u dostawcy ({code}).",
+      "no_zdr_endpoint": "Żadna usługa bez przechowywania danych nie obsługuje tego modelu ({code}).",
+      "unreachable": "Nie udało się połączyć z dostawcą ({code}).",
+      "timeout": "Dostawca nie odpowiedział na czas ({code}).",
+      "model_not_found": "Dostawca nie zna modelu transkrypcji ({code}).",
+      "rate_limited": "Za dużo zapytań do dostawcy ({code}).",
+      "bad_response": "Nie udało się odczytać odpowiedzi dostawcy ({code}).",
+      "audio_missing": "Nagrania już nie ma ({code}).",
+      "http": "Dostawca odpowiedział błędem ({code}).",
+      "unknown": "Coś poszło nie tak ({code})."
+    },
+    "inbox": {
+      "title": "Notatki głosowe",
+      "intro": "Notatki nagrane poza stroną osoby, firmy lub szansy oraz te, których nie udało się przepisać.",
+      "empty": "Nie ma nic do przypisania",
+      "emptyBody": "Trafiają tu notatki nagrane na pulpicie lub na liście. Nagrywaj na stronie osoby, firmy lub szansy, a od razu tam trafią.",
+      "on": "Przypisana do: <link>{name}</link>"
+    },
+    "assignType": "Rodzaj",
+    "assignRecord": "Do czego",
+    "assignPick": "Wybierz…",
+    "assign": "Przypisz",
+    "assigned": "Przeniesiono do: {name}",
+    "empty": "Nic się nie nagrało. Sprawdź mikrofon i spróbuj ponownie.",
+    "assignOpen": "Przypisz do osoby, firmy lub szansy",
+    "interrupted": "Nagrywanie zatrzymane: aplikacja przeszła w tło albo mikrofon został przejęty. To, co się nagrało, jest zapisane.",
+    "otherAccount": "Nagrane przez inne konto na tym urządzeniu. Nie wyślemy go z tego konta; odrzuć je albo zaloguj się na tamto konto.",
+    "signOut": {
+      "title": "Nagrania jeszcze niewysłane",
+      "body": "{count, plural, one {# niewysłane nagranie zostanie usunięte z tego urządzenia.} few {# niewysłane nagrania zostaną usunięte z tego urządzenia.} many {# niewysłanych nagrań zostanie usuniętych z tego urządzenia.} other {# niewysłanego nagrania zostanie usunięte z tego urządzenia.}}",
+      "upload": "Najpierw wyślij",
+      "discard": "Usuń i wyloguj"
     }
   }
 }

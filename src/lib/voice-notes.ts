@@ -1,0 +1,272 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { accountEvent, appSetting, company, deal, note, person, user } from "@/db/schema";
+import { aiConfig } from "@/lib/ai/settings";
+import { AiError } from "@/lib/ai/providers";
+import { forgetTranscript, keyterms, MAX_TERMS, transcribe } from "@/lib/ai/transcribe";
+import type { AudioMime } from "@/lib/audio";
+import { db } from "@/lib/db";
+import { type NoteParent, voiceColumns } from "@/lib/notes";
+import { deleteAudio, readAudio, saveAudio, strayRecordings } from "@/lib/recordings";
+import { isForeignKeyViolation } from "@/lib/team";
+
+/**
+ * Voice notes (005): the audio on the recordings volume, the row at once (status `pending`), the transcript later from
+ * the worker. A voice note without a parent waits in the Voice inbox until a member assigns it.
+ */
+export const MAX_ATTEMPTS = 3;
+// Worth another automatic try; anything else (a refused key, an unknown model, a 4xx) needs a person first.
+const RETRYABLE = /^(?:unreachable|timeout|rate_limited|http_408|http_5\d\d)$/;
+
+export type VoiceUpload = { clientId: string; parent: NoteParent | null; authorId: string; audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string }; durationMs: number };
+
+const byClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
+
+/**
+ * Stores the file and the note. Idempotent by the browser's `clientId`: a repeated upload (a lost answer, a second tab)
+ * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox.
+ */
+export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs }: VoiceUpload): Promise<{ id: string; created: boolean }> {
+  const existing = await byClientId(clientId);
+  if (existing) return { id: existing.id, created: false };
+  const id = randomUUID();
+  const audioPath = `${id}.${audio.ext}`;
+  await saveAudio(audioPath, audio.bytes);
+  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, transcriptStatus: "pending" as const };
+  try {
+    let inserted;
+    try {
+      inserted = await db.insert(note).values({ ...row, ...parent }).onConflictDoNothing({ target: note.clientId }).returning({ id: note.id });
+    } catch (error) {
+      if (!parent || !isForeignKeyViolation(error)) throw error;
+      inserted = await db.insert(note).values(row).onConflictDoNothing({ target: note.clientId }).returning({ id: note.id });
+    }
+    if (inserted.length) return { id, created: true };
+  } catch (error) {
+    await deleteAudio(audioPath);
+    throw error;
+  }
+  // The same note arrived twice at once: the other request stored it.
+  await deleteAudio(audioPath);
+  return { id: (await byClientId(clientId)).id, created: false };
+}
+
+/** The playable file of a voice note: its stored name and type, or null (no such note, or the audio is gone). */
+export async function voiceAudio(id: string) {
+  const [row] = await db
+    .select({ audioPath: note.audioPath, audioMime: note.audioMime })
+    .from(note)
+    .where(and(eq(note.id, id), eq(note.kind, "voice"), isNull(note.audioDeletedAt)));
+  return row?.audioPath && row.audioMime ? { path: row.audioPath, mime: row.audioMime as AudioMime } : null;
+}
+
+const noParent = and(isNull(note.personId), isNull(note.companyId), isNull(note.dealId));
+
+/** Voice notes without a record and those whose transcription failed, newest first, with their record's name. */
+export function voiceInbox() {
+  return db
+    .select({
+      id: note.id,
+      body: note.body,
+      createdAt: note.createdAt,
+      authorId: note.authorId,
+      authorName: user.name,
+      ...voiceColumns,
+      personId: note.personId,
+      personName: sql<string | null>`concat_ws(' ', ${person.firstName}, ${person.lastName})`,
+      companyId: note.companyId,
+      companyName: company.name,
+      dealId: note.dealId,
+      dealTitle: deal.title,
+    })
+    .from(note)
+    .leftJoin(user, eq(user.id, note.authorId))
+    .leftJoin(person, eq(person.id, note.personId))
+    .leftJoin(company, eq(company.id, note.companyId))
+    .leftJoin(deal, eq(deal.id, note.dealId))
+    .where(and(eq(note.kind, "voice"), or(noParent, eq(note.transcriptStatus, "failed"))))
+    .orderBy(desc(note.createdAt), desc(note.id))
+    // shortcut: the newest 100 only; page the inbox if a team ever leaves more unsorted.
+    .limit(100);
+}
+
+/** Gives an unassigned voice note its person, company or deal; false when the note or the record is gone. */
+export async function assignVoiceNote(id: string, parent: NoteParent) {
+  try {
+    const rows = await db
+      .update(note)
+      .set(parent)
+      .where(and(eq(note.id, id), eq(note.kind, "voice"), noParent))
+      .returning({ id: note.id });
+    return rows.length > 0;
+  } catch (error) {
+    if (isForeignKeyViolation(error)) return false;
+    throw error;
+  }
+}
+
+/** Deletes the note and its file at once (no Undo: the audio cannot come back). */
+export async function deleteVoiceNote(id: string) {
+  const [row] = await db
+    .delete(note)
+    .where(and(eq(note.id, id), eq(note.kind, "voice")))
+    .returning({ audioPath: note.audioPath });
+  if (row?.audioPath) await deleteAudio(row.audioPath);
+  return Boolean(row);
+}
+
+/** A failed note goes back to `pending` with fresh attempts; the caller queues it. */
+export async function retryTranscription(id: string) {
+  const rows = await db
+    .update(note)
+    .set({ transcriptStatus: "pending", transcriptError: null, attempts: 0 })
+    .where(and(eq(note.id, id), eq(note.kind, "voice"), eq(note.transcriptStatus, "failed"), isNull(note.audioDeletedAt)))
+    .returning({ id: note.id });
+  return rows.length > 0;
+}
+
+/**
+ * Notes still to transcribe, for queueing again when a provider is configured, at worker start and daily. Waiting
+ * notes show "Transcribing…" again at once; the job puts them back to waiting if there is still no provider.
+ */
+export async function resumeTranscriptions() {
+  await db.update(note).set({ transcriptStatus: "pending" }).where(and(eq(note.kind, "voice"), eq(note.transcriptStatus, "waiting_provider")));
+  const rows = await db
+    .select({ id: note.id })
+    .from(note)
+    .where(and(eq(note.kind, "voice"), eq(note.transcriptStatus, "pending")));
+  return rows.map((r) => r.id);
+}
+
+/** Names of the most recently changed people and companies, to bias recognition towards them (`keyterms` caps them). */
+async function recentNames() {
+  const [people, companies] = await Promise.all([
+    db.select({ first: person.firstName, last: person.lastName, at: person.updatedAt }).from(person).orderBy(desc(person.updatedAt)).limit(MAX_TERMS),
+    db.select({ name: company.name, at: company.updatedAt }).from(company).orderBy(desc(company.updatedAt)).limit(MAX_TERMS),
+  ]);
+  return [...people.map((p) => ({ name: [p.first, p.last].filter(Boolean).join(" "), at: p.at })), ...companies]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map((n) => n.name);
+}
+
+const fail = (id: string, code: string) =>
+  db.update(note).set({ transcriptStatus: "failed", transcriptError: code }).where(eq(note.id, id));
+
+/**
+ * The worker's `transcribe` job. Safe to run twice: only `pending` or `waiting_provider` notes are worked on, each run
+ * claims one of at most 3 attempts. Throws (so pg-boss retries) only for a failure worth retrying with attempts left.
+ */
+export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting_provider" | "failed" | "skipped"> {
+  const [row] = await db
+    .select({ status: note.transcriptStatus, attempts: note.attempts, audioPath: note.audioPath, audioMime: note.audioMime, audioDeletedAt: note.audioDeletedAt, locale: user.locale })
+    .from(note)
+    .leftJoin(user, eq(user.id, note.authorId))
+    .where(and(eq(note.id, id), eq(note.kind, "voice")));
+  if (!row || (row.status !== "pending" && row.status !== "waiting_provider")) return "skipped";
+  if (!row.audioPath || !row.audioMime || row.audioDeletedAt) {
+    await fail(id, "audio_missing");
+    return "failed";
+  }
+  const { stt } = await aiConfig();
+  if (!stt.key) {
+    await db.update(note).set({ transcriptStatus: "waiting_provider" }).where(and(eq(note.id, id), eq(note.transcriptStatus, row.status)));
+    return "waiting_provider";
+  }
+  const [claimed] = await db
+    .update(note)
+    .set({ transcriptStatus: "pending", attempts: sql`${note.attempts} + 1` })
+    .where(and(eq(note.id, id), inArray(note.transcriptStatus, ["pending", "waiting_provider"]), lt(note.attempts, MAX_ATTEMPTS)))
+    .returning({ attempts: note.attempts });
+  if (!claimed) {
+    // Attempts used up by runs that died without recording a result (a crash, a database error).
+    await db.update(note).set({ transcriptStatus: "failed", transcriptError: sql`coalesce(${note.transcriptError}, 'unknown')` }).where(and(eq(note.id, id), eq(note.transcriptStatus, "pending")));
+    return "failed";
+  }
+
+  const target = { provider: stt.provider, key: stt.key, eu: stt.eu };
+  let transcript;
+  try {
+    const [audio, names] = await Promise.all([readAudio(row.audioPath), recentNames()]);
+    transcript = await transcribe(target, stt.model, {
+      audio,
+      mime: row.audioMime as AudioMime,
+      language: row.locale === "en" ? "en" : "pl",
+      keyterms: keyterms(names),
+    });
+  } catch (error) {
+    const code = error instanceof AiError ? error.code : (error as NodeJS.ErrnoException).code === "ENOENT" ? "audio_missing" : null;
+    if (!code) throw error;
+    const final = claimed.attempts >= MAX_ATTEMPTS || !RETRYABLE.test(code);
+    await db.update(note).set({ transcriptStatus: final ? "failed" : "pending", transcriptError: code }).where(eq(note.id, id));
+    if (!final) throw error;
+    return "failed";
+  }
+  await db
+    .update(note)
+    .set({ body: transcript.text, transcriptStatus: "done", transcriptError: null, ...(transcript.durationMs !== null && { durationMs: transcript.durationMs }) })
+    .where(and(eq(note.id, id), eq(note.transcriptStatus, "pending")));
+  // Only once the transcript is safe here.
+  if (transcript.transcriptionId) await forgetTranscript(target, transcript.transcriptionId);
+  return "done";
+}
+
+export const DEFAULT_RETENTION_DAYS = 30;
+export const retentionSchema = z.object({ days: z.number().int().min(1).max(3650).nullable() });
+
+/** How long recordings are kept: days, or null for forever; 30 days until a member changes it. */
+export async function recordingRetention() {
+  const [row] = await db
+    .select({ value: appSetting.value, updatedAt: appSetting.updatedAt, updatedBy: user.name })
+    .from(appSetting)
+    .leftJoin(user, eq(user.id, appSetting.updatedById))
+    .where(eq(appSetting.name, "recording_retention"));
+  const parsed = row ? retentionSchema.safeParse(JSON.parse(row.value)) : undefined;
+  return { days: parsed?.success ? parsed.data.days : DEFAULT_RETENTION_DAYS, updatedAt: row?.updatedAt, updatedBy: row?.updatedBy };
+}
+
+export async function saveRecordingRetention(days: number | null, memberId: string) {
+  await db.transaction(async (tx) => {
+    const row = { value: JSON.stringify({ days }), updatedById: memberId, updatedAt: new Date() };
+    await tx.insert(appSetting).values({ name: "recording_retention", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
+    await tx.insert(accountEvent).values({ type: "recording_retention_saved", actorId: memberId, detail: days === null ? "forever" : `${days} days` });
+  });
+}
+
+/**
+ * The daily cleanup: deletes audio older than the retention (transcripts stay) and files without a note (their note or
+ * its record was deleted). The retention holds for every note: one not transcribed by then fails as `audio_missing`.
+ */
+export async function cleanupRecordings(now = new Date()) {
+  const { days } = await recordingRetention();
+  let expired = 0;
+  if (days !== null) {
+    const rows = await db
+      .select({ id: note.id, audioPath: note.audioPath })
+      .from(note)
+      .where(
+        and(
+          eq(note.kind, "voice"),
+          isNull(note.audioDeletedAt),
+          lt(note.createdAt, new Date(now.getTime() - days * 86_400_000)),
+        ),
+      );
+    for (const row of rows) {
+      if (row.audioPath) await deleteAudio(row.audioPath);
+      await db
+        .update(note)
+        .set({
+          audioDeletedAt: now,
+          transcriptStatus: sql`case when ${note.transcriptStatus} = 'done' then 'done' else 'failed' end`,
+          transcriptError: sql`case when ${note.transcriptStatus} = 'done' then ${note.transcriptError} else 'audio_missing' end`,
+        })
+        .where(eq(note.id, row.id));
+      expired += 1;
+    }
+  }
+  const stray = await strayRecordings(async (ids) => {
+    const kept = ids.length ? await db.select({ id: note.id }).from(note).where(and(inArray(note.id, ids), isNull(note.audioDeletedAt))) : [];
+    return new Set(kept.map((r) => r.id));
+  }, new Date(now.getTime() - 3_600_000));
+  return { expired, stray };
+}

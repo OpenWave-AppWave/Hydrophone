@@ -60,19 +60,26 @@ export function errorCode(status: number, body: string): AiErrorCode {
 
 export type AiTarget = { provider: AiProvider; key: string; eu?: boolean };
 
-/** One request to a provider; resolves only to a 2xx answer, otherwise throws an AiError. */
-export async function aiRequest(target: AiTarget, path: string, { json, form }: { json?: unknown; form?: FormData } = {}): Promise<Response> {
+/** Sent with every OpenRouter request: route only to zero-data-retention endpoints (constitution V). */
+export const ZDR = { provider: { zdr: true } };
+
+/** One request to a provider (20 s unless `timeoutMs`); resolves only to a 2xx answer, otherwise throws an AiError. */
+export async function aiRequest(
+  target: AiTarget,
+  path: string,
+  { json, form, method, timeoutMs = TIMEOUT_MS }: { json?: unknown; form?: FormData; method?: "DELETE"; timeoutMs?: number } = {},
+): Promise<Response> {
   const url = base(target.provider === "elevenlabs" ? (target.eu ? "elevenlabsEu" : "elevenlabs") : "openrouter") + path;
   const headers: Record<string, string> = target.provider === "openrouter" ? { Authorization: `Bearer ${target.key}` } : { "xi-api-key": target.key };
   if (json !== undefined) headers["Content-Type"] = "application/json";
   let response: Response;
   try {
     response = await fetch(url, {
-      method: json === undefined && !form ? "GET" : "POST",
+      method: method ?? (json === undefined && !form ? "GET" : "POST"),
       headers,
       body: json === undefined ? form : JSON.stringify(json),
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new AiError(failure(error));

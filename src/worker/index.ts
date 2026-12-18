@@ -2,7 +2,9 @@ import { writeFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
+import { TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
 import { sendDueReminders } from "@/lib/task-reminders";
+import { cleanupRecordings, transcribeVoiceNote, resumeTranscriptions } from "@/lib/voice-notes";
 
 // Background work (transcription, AI extraction, reminders) runs here, in the same image as the web app.
 // Fail at start, not at the first job: stored provider keys need the key material, links need the public URL.
@@ -23,6 +25,27 @@ await boss.work("task-reminders", async () => {
   if (s.sent || s.failed) console.log(`task-reminders: ${s.sent} sent, ${s.failed} failed`);
 });
 await boss.send("task-reminders");
+
+// Voice notes: two transcriptions at a time per worker (SR-003). Job data is only the note id; the job logs codes only.
+await boss.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);
+await boss.work<{ noteId: string }>(TRANSCRIBE_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+  const outcome = await withoutQueryValues(transcribeVoiceNote(job.data.noteId));
+  if (outcome !== "done" && outcome !== "skipped") console.log(`transcribe: ${outcome}`);
+});
+const queueUntranscribed = async () => {
+  for (const id of await withoutQueryValues(resumeTranscriptions())) await boss.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+};
+// Notes whose job was lost (the web app stopped between saving and queueing) are picked up at start and daily.
+await queueUntranscribed();
+
+// Daily at 03:30 Warsaw: audio past the retention setting and files without a note are deleted.
+await boss.createQueue("recordings-cleanup", { policy: "stately", expireInSeconds: 3600 });
+await boss.schedule("recordings-cleanup", "30 3 * * *", null, { tz: "Europe/Warsaw" });
+await boss.work("recordings-cleanup", async () => {
+  const { expired, stray } = await withoutQueryValues(cleanupRecordings());
+  console.log(`recordings-cleanup: ${expired} expired, ${stray} without a note`);
+  await queueUntranscribed();
+});
 console.log("worker ready");
 
 // Heartbeat for the container healthcheck (compose.yaml): rewritten every 30 s while the database answers.

@@ -1,4 +1,4 @@
-import { createMember, expect, signIn, sql, tag, test } from "./fixtures";
+import { createMember, expect, signIn, sql, tag, test, toast } from "./fixtures";
 
 async function addCompany(page: import("@playwright/test").Page, fields: { name: string; website?: string; city?: string }) {
   await page.goto("/companies/new");
@@ -60,7 +60,7 @@ test("deleting a company keeps its people, unlinked", async ({ page }) => {
   await page.goto(companyUrl);
   await page.getByRole("button", { name: "Delete company" }).click();
   await page.getByRole("alertdialog", { name: `Delete ${name}?` }).getByRole("button", { name: "Delete company" }).click();
-  await expect(page.getByRole("status").filter({ hasText: `${name} deleted` })).toBeVisible();
+  await expect(toast(page, `${name} deleted`)).toBeVisible();
   await expect(page).toHaveURL(/\/companies$/);
   for (const url of people) {
     await page.goto(url);

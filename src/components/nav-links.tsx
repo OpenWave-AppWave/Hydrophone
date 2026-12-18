@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Handshake, House, ListChecks, Plug, UserRound, Users } from "lucide-react";
+import { AudioLines, Building2, Handshake, House, ListChecks, Plug, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,6 +18,7 @@ export const NAV_GROUPS = [
       { href: "/deals", key: "deals", icon: Handshake },
       { href: "/people", key: "people", icon: UserRound },
       { href: "/companies", key: "companies", icon: Building2 },
+      { href: "/voice", key: "voice", icon: AudioLines },
     ],
   },
   {

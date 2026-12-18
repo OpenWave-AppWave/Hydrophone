@@ -2,21 +2,19 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import { useSignOut } from "@/components/sign-out-dialog";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/lib/auth-client";
 
 export function SignOutButton() {
   const t = useTranslations("common");
   const router = useRouter();
+  const [signOut, dialog] = useSignOut(() => router.refresh());
   return (
-    <Button
-      variant="secondary"
-      onClick={async () => {
-        await authClient.signOut();
-        router.refresh();
-      }}
-    >
-      {t("signOut")}
-    </Button>
+    <>
+      {dialog}
+      <Button variant="secondary" onClick={() => void signOut()}>
+        {t("signOut")}
+      </Button>
+    </>
   );
 }

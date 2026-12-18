@@ -1,4 +1,4 @@
-import { createMember, expect, newUserPage, signIn, sql, tag, test } from "./fixtures";
+import { createMember, expect, newUserPage, signIn, sql, tag, test, toast } from "./fixtures";
 
 test("add a person, find them by part of the name, open and edit them", async ({ page }) => {
   await signIn(page, createMember("people"));
@@ -9,7 +9,7 @@ test("add a person, find them by part of the name, open and edit them", async ({
   await page.getByLabel("Last name").fill(`Nowak${t}`);
   await page.getByLabel("Email").fill(`lukasz.${t}@firma.pl`);
   await page.getByRole("button", { name: "Add person" }).click();
-  await expect(page.getByRole("status").filter({ hasText: `Łukasz Nowak${t} added` })).toBeVisible();
+  await expect(toast(page, `Łukasz Nowak${t} added`)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: `Łukasz Nowak${t}` })).toBeVisible();
 
   await page.getByRole("link", { name: "People", exact: true }).click();
@@ -21,7 +21,7 @@ test("add a person, find them by part of the name, open and edit them", async ({
   await page.getByRole("link", { name: "Edit person" }).click();
   await page.getByLabel("Phone").fill("+48 600 100 200");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
+  await expect(toast(page, "Changes saved")).toBeVisible();
   await expect(page.getByRole("link", { name: "+48 600 100 200" })).toBeVisible();
   await page.goto(`/people?q=nowak${t}`);
   await expect(page.getByRole("row", { name: new RegExp(`Nowak${t}`) })).toContainText("+48 600 100 200");
@@ -89,7 +89,7 @@ test("notes: empty is refused, newest first with author, delete with Undo, any m
 
   await page.getByLabel("New note").fill("Called, wants an offer by Friday");
   await timeline.getByRole("button", { name: "Add note" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note added" })).toBeVisible();
+  await expect(toast(page, "Note added")).toBeVisible();
   await page.getByLabel("New note").fill("Sent the offer");
   await timeline.getByRole("button", { name: "Add note" }).click();
   const notes = timeline.getByRole("listitem");
@@ -100,7 +100,7 @@ test("notes: empty is refused, newest first with author, delete with Undo, any m
   await notes.first().getByRole("button", { name: /^Delete note by/ }).click();
   await expect(notes).toHaveCount(1);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Note restored" })).toBeVisible();
+  await expect(toast(page, "Note restored")).toBeVisible();
   await expect(notes).toHaveCount(2);
   await expect(notes.first()).toContainText("Sent the offer");
 
@@ -130,7 +130,7 @@ test("deleting a person asks first, names them, and removes their notes", async 
   await page.getByRole("button", { name: "Delete person" }).click();
   const dialog = page.getByRole("alertdialog", { name: `Delete Usuwany${t}?` });
   await dialog.getByRole("button", { name: "Delete person" }).click();
-  await expect(page.getByRole("status").filter({ hasText: `Usuwany${t} deleted` })).toBeVisible();
+  await expect(toast(page, `Usuwany${t} deleted`)).toBeVisible();
   await expect(page).toHaveURL(/\/people$/);
   expect(sql(`select count(*) from note where body = 'To be deleted' and person_id = '${personUrl.split("/").pop()}';`).trim()).toBe("0");
   // The page streams behind a skeleton, so the status is already 200: the not-found page is what shows.

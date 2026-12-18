@@ -11,6 +11,9 @@ services:
     environment:
       <<: *app-env
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+    # Voice note audio (005): written by web, read by the worker for transcription and its daily cleanup.
+    volumes:
+      - recordings:/app/data/recordings
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
@@ -24,6 +27,8 @@ services:
     build: .
     command: ["node", "worker.mjs"]
     environment: *app-env
+    volumes:
+      - recordings:/app/data/recordings
     # Healthy while the worker rewrites its heartbeat (every 30 s, after a database round trip).
     healthcheck:
       test: ["CMD", "node", "-e", "const s = require('fs').statSync('/tmp/worker-heartbeat', { throwIfNoEntry: false }); process.exit(s && Date.now() - s.mtimeMs < 90000 ? 0 : 1)"]
@@ -35,3 +40,6 @@ services:
       web:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  recordings:

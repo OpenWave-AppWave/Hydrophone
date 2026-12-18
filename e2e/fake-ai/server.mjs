@@ -1,10 +1,12 @@
 // Fake OpenRouter and ElevenLabs APIs for e2e (compose.dev.yaml, service fake-ai). Answers the calls Hydrophone makes
 // (key checks, chat, transcription, speech) with recorded-style answers and logs every request (GET /__log, without
 // keys). Keys starting with "bad" are refused (401), keys starting with "down" drop the connection (unreachable).
-// Model ids containing "unknown" and the voice "missing" are not found.
+// Model ids containing "unknown" and the voice "missing" are not found; speech-to-text models containing "broken" answer
+// 422 (a failure that is not retried); models containing "slow" answer after SLOW_MS (default 25 s, past a 20 s timeout).
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 3006);
+const SLOW_MS = Number(process.env.SLOW_MS ?? 25_000);
 const log = [];
 // A few bytes with an MP3 frame header: enough for the page's <audio> element to get a source.
 const MP3 = Buffer.from("fffb9064000000000000000000000000000000000000000000000000000000000000000000000000", "hex");
@@ -30,7 +32,8 @@ createServer(async (req, res) => {
   if (req.headers["content-type"]?.startsWith("application/json")) sent = JSON.parse(raw || "{}");
   else if (req.headers["content-type"]?.startsWith("multipart/form-data")) {
     for (const name of ["model_id", "language_code"]) sent[name] = raw.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`))?.[1];
-    sent.file = /name="file"; filename="[^"]+"\r\nContent-Type: audio\/ogg/.test(raw);
+    sent.file = raw.match(/name="file"; filename="[^"]+"\r\nContent-Type: (audio\/[\w-]+)/)?.[1] ?? false;
+    sent.keyterms = [...raw.matchAll(/name="keyterms"\r\n\r\n([^\r]*)/g)].map((m) => m[1]);
   }
   const logged = { ...sent };
   delete logged.input_audio;
@@ -44,14 +47,18 @@ createServer(async (req, res) => {
   }
 
   const route = `${req.method} ${url.pathname.replace(/^\/(openrouter\/api\/v1|elevenlabs)/, "")}`;
+  if (model.includes("slow")) await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+  if (model.includes("broken")) return json(res, 422, { detail: [{ loc: ["body", "file"], msg: "Could not decode the audio", type: "value_error" }] });
+  if (req.method === "DELETE" && url.pathname.startsWith("/elevenlabs/v1/speech-to-text/transcripts/")) return json(res, 200, {});
   switch (route) {
     case "GET /key":
       return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
     case "POST /chat/completions":
       return json(res, 200, { id: "gen-1", choices: [{ message: { role: "assistant", content: "Warszawa" } }] });
     case "POST /audio/transcriptions":
+      return json(res, 200, { text: "Dzień dobry. Test.", usage: { seconds: 2, cost: 0.0001 } });
     case "POST /v1/speech-to-text":
-      return json(res, 200, { text: "Dzień dobry. Test.", language_code: "pol" });
+      return json(res, 200, { text: "Dzień dobry. Test.", language_code: "pol", transcription_id: `tr_${log.length}` });
     case "POST /audio/speech":
       res.writeHead(200, { "Content-Type": "audio/mpeg" });
       return res.end(MP3);

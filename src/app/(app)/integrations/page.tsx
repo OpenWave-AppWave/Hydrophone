@@ -1,4 +1,4 @@
-import { AudioLines, Mail } from "lucide-react";
+import { AudioLines, Mail, Mic } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
@@ -6,7 +6,9 @@ import { AI_PROVIDERS } from "@/lib/ai/models";
 import { providerStatus } from "@/lib/ai/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
+import { recordingRetention } from "@/lib/voice-notes";
 import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { RetentionForm } from "./retention-form";
 import { SmtpForm } from "./smtp-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, t, format] = await Promise.all([smtpStatus(), providerStatus(), getTranslations("integrations"), getFormatter()]);
+  const [smtp, ai, retention, t, format] = await Promise.all([smtpStatus(), providerStatus(), recordingRetention(), getTranslations("integrations"), getFormatter()]);
   const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
   const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
@@ -90,6 +92,19 @@ export default async function IntegrationsPage() {
           </div>
           <FunctionsForm saved={ai.functions} keys={{ openrouter: ai.openrouter.state, elevenlabs: ai.elevenlabs.state }} />
         </div>
+      </section>
+      <section aria-labelledby="recordings-title" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <Mic aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="recordings-title" className="text-base font-semibold">
+              {t("recordings.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">{t("recordings.intro")}</p>
+        </div>
+        {retention.updatedAt && <p className="text-xs text-muted-foreground">{changed(retention.updatedBy, retention.updatedAt)}</p>}
+        <RetentionForm days={retention.days} />
       </section>
     </div>
   );

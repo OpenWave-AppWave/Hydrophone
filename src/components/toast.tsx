@@ -72,7 +72,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </T.Root>
           );
         })}
-        <T.Viewport className="fixed right-0 bottom-0 z-[100] flex w-full max-w-sm flex-col gap-2 p-4 outline-none" />
+        {/* Below md the floating microphone (56 px) sits bottom-right: toasts stack above it. */}
+        <T.Viewport className="fixed right-0 bottom-0 z-[100] flex w-full max-w-sm flex-col gap-2 p-4 outline-none max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" />
       </T.Provider>
     </ToastContext>
   );

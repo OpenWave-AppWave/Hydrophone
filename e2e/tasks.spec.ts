@@ -1,8 +1,6 @@
-import type { Page } from "@playwright/test";
-import { createMember, expect, type Member, newUserPage, signIn, sql, tag, test } from "./fixtures";
+import { createMember, expect, type Member, newUserPage, signIn, sql, tag, test, toast } from "./fixtures";
 import { compose, decodedBody, inbox } from "./mail";
 
-const toast = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 // "Today" is a calendar day in Europe/Warsaw, as in the app.
 const warsawDay = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offset * 86_400_000));
 const memberId = (member: Member) => `(select id from "user" where email = '${member.email}')`;

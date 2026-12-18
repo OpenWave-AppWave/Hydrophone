@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { memberForRequest, unauthorized } from "@/lib/api-auth";
+import { MAX_AUDIO_BYTES, MAX_AUDIO_MS, sniffAudio } from "@/lib/audio";
+import { withoutQueryValues } from "@/lib/db";
+import { queueTranscription } from "@/lib/queue";
+import { allow, secondsLeft } from "@/lib/rate-limit";
+import { createVoiceNote } from "@/lib/voice-notes";
+
+// The file plus the form fields and multipart framing.
+const MAX_BODY = MAX_AUDIO_BYTES + 64 * 1024;
+const PER_HOUR = 60;
+
+const fields = z.object({
+  clientId: z.uuid(),
+  // A note recorded on a record's page; none for the Voice inbox.
+  parentType: z.enum(["person", "company", "deal"]).optional(),
+  parentId: z.uuid().optional(),
+  // The recorder stops at 10 minutes; a little slack for the last chunk.
+  durationMs: z.coerce.number().int().min(0).max(MAX_AUDIO_MS + 5_000),
+});
+
+const refuse = (status: number, error: string, headers?: HeadersInit) => Response.json({ ok: false, error }, { status, headers });
+
+/**
+ * Upload of one recorded voice note (multipart: `file`, `clientId`, `durationMs`, optional `parentType` + `parentId`).
+ * Idempotent by `clientId`: the offline queue may send the same note again after a lost answer. The proxy skips this
+ * path (src/proxy.ts), so nothing buffers the body before the member and size checks here.
+ */
+export async function POST(request: Request) {
+  const member = await memberForRequest(request);
+  if (!member) return unauthorized();
+  const key = `voice-upload:${member.id}`;
+  if (!allow(key, PER_HOUR, 3_600_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(key)) });
+  // Browsers always send the length of a FormData body; Node's server reads no more than it announces.
+  const length = request.headers.get("content-length");
+  if (!length) return refuse(411, "invalid");
+  if (Number(length) > MAX_BODY) return refuse(413, "audio_too_large");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return refuse(400, "invalid");
+  }
+  const parsed = fields.safeParse(Object.fromEntries([...form].filter(([, value]) => typeof value === "string")));
+  const file = form.get("file");
+  if (!parsed.success || !(file instanceof Blob) || file.size === 0) return refuse(400, "invalid");
+  if (file.size > MAX_AUDIO_BYTES) return refuse(413, "audio_too_large");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const audio = sniffAudio(bytes, file.type);
+  if (!audio) return refuse(415, "audio_unsupported");
+
+  const { clientId, parentType, parentId, durationMs } = parsed.data;
+  const parent = parentType && parentId ? (parentType === "person" ? { personId: parentId } : parentType === "company" ? { companyId: parentId } : { dealId: parentId }) : null;
+  const note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs }));
+  if (note.created) {
+    // The note is saved either way; the worker queues notes left untranscribed at start and daily.
+    await queueTranscription([note.id]).catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));
+  }
+  return Response.json({ ok: true, id: note.id }, { status: note.created ? 201 : 200 });
+}

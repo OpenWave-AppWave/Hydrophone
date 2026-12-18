@@ -1,9 +1,8 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, signIn, sql, tag, test } from "./fixtures";
+import { createMember, expect, newUserPage, signIn, sql, tag, test, toast } from "./fixtures";
 
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
 const column = (page: Page, stage: string) => page.getByRole("region", { name: new RegExp(`^${stage}`) });
-const toast = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
 async function addDeal(page: Page, title: string, fields: { amount?: string; currency?: string } = {}) {
   await page.goto("/deals/new");
@@ -138,7 +137,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   const otherId = sql(`select id from deal where title = '${other}';`).trim();
   sql(`delete from deal where id = '${otherId}';`);
   await card(page, other).getByLabel(`Stage of ${other}`).selectOption("lead");
-  await expect(page.getByRole("status").filter({ hasText: "Not found. Reload the page." })).toBeVisible();
+  await expect(toast(page, "Not found. Reload the page.")).toBeVisible();
   await expect(card(page, other)).toHaveCount(0);
 
   // Back to an open stage reopens the deal.

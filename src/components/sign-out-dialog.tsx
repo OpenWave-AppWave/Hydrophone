@@ -1,0 +1,82 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type ReactNode, useState } from "react";
+import { clearQueue, listPending, uploadPending } from "@/components/recorder/queue";
+import { useToast } from "@/components/toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+
+const waiting = async () => ("indexedDB" in window ? (await listPending().catch(() => [])).length : 0);
+
+/**
+ * Sign-out that clears the recordings waiting on this device (SR-005); when some are not uploaded yet, a dialog says
+ * how many and offers to upload them first. Returns the sign-out handler and the dialog to render.
+ */
+export function useSignOut(after: () => void): [() => Promise<void>, ReactNode] {
+  const t = useTranslations();
+  const toast = useToast();
+  const [count, setCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const finish = async () => {
+    await clearQueue().catch(() => {});
+    await authClient.signOut();
+    setCount(0);
+    after();
+  };
+  const signOut = async () => {
+    const n = await waiting();
+    if (n) setCount(n);
+    else await finish();
+  };
+  const dialog = (
+    <AlertDialog open={count > 0} onOpenChange={(open) => !open && setCount(0)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("voice.signOut.title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("voice.signOut.body", { count })}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{t("common.cancel")}</AlertDialogCancel>
+          <Button
+            type="button"
+            variant="secondary"
+            pending={busy}
+            onClick={async () => {
+              setBusy(true);
+              await uploadPending();
+              const left = await waiting();
+              setBusy(false);
+              if (!left) return finish();
+              setCount(left);
+              toast({ variant: "error", title: t("voice.stillWaiting") });
+            }}
+          >
+            {t("voice.signOut.upload")}
+          </Button>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={busy}
+            onClick={(event) => {
+              event.preventDefault();
+              void finish();
+            }}
+          >
+            {t("voice.signOut.discard")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+  return [signOut, dialog];
+}

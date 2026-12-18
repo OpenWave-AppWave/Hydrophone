@@ -32,12 +32,17 @@ for (const variant of VARIANTS) {
     const companyId = sql(`insert into company (name, website, city) values ('A11y ${t}', 'https://a11y.example', 'Gdańsk') returning id;`).trim();
     const personId = sql(`insert into person (first_name, last_name, title, company_id) values ('Łucja', 'A11y ${t}', 'CTO', '${companyId}') returning id;`).trim();
     sql(`insert into note (body, person_id) values ('Called about the offer', '${personId}');`);
+    const voice = (parent: string, status: string, body: string | null, error: string | null = null) =>
+      sql(`insert into note (kind, body, person_id, author_id, audio_path, audio_mime, duration_ms, transcript_status, transcript_error) values ('voice', ${body ? `'${body}'` : "null"}, ${parent}, (select id from "user" where email = '${member.email}'), gen_random_uuid() || '.webm', 'audio/webm', 42000, '${status}', ${error ? `'${error}'` : "null"});`);
+    voice(`'${personId}'`, "done", "Rozmowa o ofercie, oddzwonić w piątek");
+    voice(`'${personId}'`, "waiting_provider", null);
+    voice("null", "failed", null, "http_500");
     const dealId = sql(`insert into deal (title, amount_minor, company_id, person_id, owner_id) values ('A11y deal ${t}', 2400050, '${companyId}', '${personId}', (select id from "user" where email = '${member.email}')) returning id;`).trim();
     sql(`insert into deal_stage_change (deal_id, to_stage) values ('${dealId}', 'lead');`);
     const day = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offset * 86_400_000));
     const me = `(select id from "user" where email = '${member.email}')`;
     const taskId = sql(`insert into task (title, due_date, assignee_id, deal_id) values ('Send the offer ${t}', '${day(-1)}', ${me}, '${dealId}'), ('Call back ${t}', '${day(0)}', ${me}, null), ('Plan ${t}', '${day(3)}', ${me}, null) returning id;`).trim().split("\n")[0];
-    for (const path of ["/", "/team", "/account", "/integrations", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`, "/tasks", "/tasks?status=done&assignee=anyone", `/tasks/${taskId}`]) {
+    for (const path of ["/", "/team", "/account", "/integrations", "/voice", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`, "/tasks", "/tasks?status=done&assignee=anyone", `/tasks/${taskId}`]) {
       await audit(page, path);
     }
   });
