@@ -73,14 +73,14 @@ export function ProposalsPanel({
     });
 
   return (
-    <section aria-labelledby={`proposals-${noteId}`} className="grid gap-3 rounded-md border border-border bg-background/40 p-3">
+    <section aria-labelledby={`proposals-${noteId}`} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
         <h3 id={`proposals-${noteId}`} className="text-sm font-semibold">
           {t("voice.proposals.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>
       </div>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {proposals.map((p) => (
           <ProposalRow
             key={p.id}
@@ -96,10 +96,10 @@ export function ProposalsPanel({
           />
         ))}
       </ul>
-      <div className="glass-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap md:bottom-3">
-        <Button type="button" pending={pending} disabled={!count} onClick={confirm} className="max-sm:flex-1 max-md:h-11">
+      <div className="glass-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap lg:bottom-3">
+        <Button type="button" pending={pending} disabled={!count} onClick={confirm} className="max-sm:min-w-0 max-sm:flex-1 max-md:h-11">
           {!pending && <Check aria-hidden="true" />}
-          {t("voice.proposals.confirm", { count })}
+          <span className="truncate">{t("voice.proposals.confirm", { count })}</span>
         </Button>
         {/* On a phone the two secondary actions are icons, so Confirm keeps one line under the thumb. */}
         <Button type="button" variant="ghost" disabled={pending} onClick={() => other(dismissProposalsAction, "voice.proposals.dismissed")} className="max-md:h-11 max-sm:w-11">

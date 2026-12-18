@@ -13,6 +13,9 @@ import { createPerson, deletePerson } from "@/lib/people";
 import { defaultStage } from "@/lib/pipelines";
 import { completeTask, createTask, deleteTask, dueCount, getTask, listTasks, myAgenda, reopenTask, tasksFor, updateTask } from "@/lib/tasks";
 import { createMember, deactivateMember } from "@/lib/team";
+import { compileView } from "@/lib/views/compile";
+import { BUILT_IN, type Filter } from "@/lib/views/config";
+import { fieldCatalog } from "@/lib/views/fields";
 import { addDays } from "@/lib/warsaw";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -78,14 +81,18 @@ describe("tasks", () => {
     const past = await mk({ dueDate: addDays(today, -3) });
     const now = await mk({ dueDate: today });
     const far = await mk({ dueDate: addDays(today, 30) });
-    const ids = async (opts: Partial<Parameters<typeof listTasks>[0]>) => (await listTasks({ assigneeId: who, today, ...opts })).rows.map((r) => r.id);
-    expect(await ids({})).toEqual([past, now, later, far, undated]);
-    expect(await ids({ due: "overdue" })).toEqual([past]);
-    expect(await ids({ due: "today" })).toEqual([now]);
-    expect(await ids({ due: "week" })).toEqual([now, later]);
+    // The built-in view (mine, open, by due date) with the filters the old `?due=` / `?status=` links map to.
+    const ids = async (extra: Filter[] = [], status = "open") => {
+      const config = { ...BUILT_IN.task, filters: [{ field: "assigneeId", op: "any_of", value: ["me"] }, { field: "status", op: "any_of", value: [status] }, ...extra] as Filter[] };
+      return (await listTasks(compileView("task", fieldCatalog("task", []), config, { userId: who, today }))).rows.map((r) => r.id);
+    };
+    expect(await ids()).toEqual([past, now, later, far, undated]);
+    expect(await ids([{ field: "dueDate", op: "before", value: "today" }])).toEqual([past]);
+    expect(await ids([{ field: "dueDate", op: "on", value: "today" }])).toEqual([now]);
+    expect(await ids([{ field: "dueDate", op: "between", value: ["today", "today+6"] }])).toEqual([now, later]);
     await completeTask(now, who);
-    expect(await ids({ done: true })).toEqual([now]);
-    expect(await ids({})).toEqual([past, later, far, undated]);
+    expect(await ids([], "done")).toEqual([now]);
+    expect(await ids()).toEqual([past, later, far, undated]);
   });
 
   it("completing adds 'Task done' to the linked record's timeline; reopening removes it", async () => {

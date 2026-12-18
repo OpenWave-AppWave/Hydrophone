@@ -41,7 +41,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         <TableRow>
           <TableHead>{t("team.members.name")}</TableHead>
           <TableHead>{t("team.members.status")}</TableHead>
-          <TableHead>{t("team.members.lastSignIn")}</TableHead>
+          <TableHead className="hidden @xl:table-cell">{t("team.members.lastSignIn")}</TableHead>
           <TableHead className="w-12">
             <span className="sr-only">{t("team.members.actions")}</span>
           </TableHead>
@@ -50,8 +50,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <TableBody>
         {members.map((member) => (
           <TableRow key={member.id}>
-            <TableCell className="max-w-64">
-              <div className="flex min-w-0 items-center gap-3">
+            <TableCell>
+              <div className="flex max-w-[min(16rem,calc(100cqw-8rem))] min-w-0 items-center gap-3">
                 <BlobAvatar seed={member.email} label={member.name} />
                 <div className="min-w-0">
                   <div className="truncate font-medium">
@@ -65,7 +65,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableCell>
               {member.deactivatedAt ? <Badge variant="neutral">{t("team.members.deactivated")}</Badge> : <Badge variant="success">{t("team.members.active")}</Badge>}
             </TableCell>
-            <TableCell className="text-sm text-text-secondary tabular-nums">{member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}</TableCell>
+            <TableCell className="hidden text-sm text-text-secondary tabular-nums @xl:table-cell">{member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}</TableCell>
             <TableCell>{member.id !== user.id && <MemberActions id={member.id} name={member.name} deactivated={Boolean(member.deactivatedAt)} />}</TableCell>
           </TableRow>
         ))}
@@ -74,7 +74,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   );
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <PageHeader title={t("team.title")} description={t("pageHeader.team")} />
 
       <section aria-labelledby="invite-title" className="glass-dense grid gap-3 rounded-lg p-5">

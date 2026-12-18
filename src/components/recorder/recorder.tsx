@@ -222,14 +222,14 @@ export function VoiceControls({ memberId }: { memberId: string }) {
 
   const recording = state === "recording";
   return (
-    <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 md:top-2.5 md:right-6 md:bottom-auto [&>*]:pointer-events-auto">
+    <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 lg:top-2.5 lg:right-6 lg:bottom-auto [&>*]:pointer-events-auto">
       {/* A live region without role=status: toasts already carry that role and repeat the outcome visibly. */}
       <p aria-live="polite" className="sr-only">
         {status}
       </p>
       {pending.length > 0 && !recording && <WaitingNotes pending={pending} memberId={memberId} />}
       {recording ? (
-        <div className="glass-float flex animate-enter items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 md:py-0.5 md:pr-0.5">
+        <div className="glass-float flex animate-enter items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 lg:py-0.5 lg:pr-0.5">
           <span aria-hidden="true" className="relative size-2.5 shrink-0">
             <span className="absolute inset-0 animate-live rounded-full bg-destructive" />
             <span className="absolute inset-0 rounded-full bg-destructive" />
@@ -245,7 +245,7 @@ export function VoiceControls({ memberId }: { memberId: string }) {
           <Button type="button" variant="ghost" size="icon" aria-label={t("discard")} title={t("discard")} onClick={() => stop(true)} className="rounded-full max-md:size-11">
             <X aria-hidden="true" />
           </Button>
-          <Button ref={stopButton} type="button" variant="destructive" size="icon" onClick={() => stop()} className="size-11 rounded-full md:size-9">
+          <Button ref={stopButton} type="button" variant="destructive" size="icon" onClick={() => stop()} className="size-11 rounded-full lg:size-9">
             <Square aria-hidden="true" className="fill-current" />
             <span className="sr-only">{t("stop")}</span>
           </Button>
@@ -257,10 +257,10 @@ export function VoiceControls({ memberId }: { memberId: string }) {
           onClick={start}
           pending={state !== "idle"}
           aria-label={t("record")}
-          className="size-14 rounded-full shadow-lg md:h-9 md:w-auto md:px-3 md:shadow-none [&_svg:not([class*='size-'])]:size-6 md:[&_svg:not([class*='size-'])]:size-4"
+          className="size-14 rounded-full shadow-lg lg:h-9 lg:w-auto lg:px-3 lg:shadow-none [&_svg:not([class*='size-'])]:size-6 lg:[&_svg:not([class*='size-'])]:size-4"
         >
           {state === "idle" && <Mic aria-hidden="true" />}
-          <span className="max-md:sr-only">{state === "idle" ? t("recordShort") : t("saving")}</span>
+          <span className="max-lg:sr-only">{state === "idle" ? t("recordShort") : t("saving")}</span>
         </Button>
       )}
     </div>
@@ -286,7 +286,7 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
         type="button"
         variant="secondary"
         onClick={() => setOpenedAt(Date.now())}
-        className={cn("glass-float h-11 rounded-full px-3 md:h-9", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
+        className={cn("glass-float h-11 rounded-full px-3 lg:h-9", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
       >
         <CloudOff aria-hidden="true" />
         {t("waiting", { count: pending.length })}

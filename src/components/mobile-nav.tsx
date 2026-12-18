@@ -15,7 +15,7 @@ export function MobileNav({ user, tasks }: { user: SidebarUser; tasks: TaskCount
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={t("openMenu")}>
+        <Button variant="ghost" size="icon" className="rounded-full lg:hidden" aria-label={t("openMenu")}>
           <Menu />
         </Button>
       </SheetTrigger>

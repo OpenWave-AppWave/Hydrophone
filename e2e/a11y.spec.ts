@@ -23,13 +23,13 @@ const SIGNED_IN = [
   "/companies/:company",
   "/companies/:company/edit",
   // The board shows every open deal: runs on a shared database pile up a thousand, so the member's own (same markup).
-  "/deals?owner=me",
-  "/deals?view=list",
+  "/deals?view=all&f=:mine",
+  "/deals?layout=list",
   "/deals/new",
   "/deals/:deal",
   "/deals/:deal/edit",
   "/tasks",
-  "/tasks?status=done&assignee=anyone",
+  "/tasks?view=all&f=:done",
   "/tasks/:task",
   "/settings/pipelines",
   "/settings/pipelines/:pipeline",
@@ -85,8 +85,38 @@ for (const variant of VARIANTS) {
         ('${proposed}', 1, 'create_task', null, '{"values":{"title":"Wyślij ofertę","dueDate":"${day(2)}","dueTime":"","link":""},"labels":{}}', '{"link":{"options":[{"id":"person:${personId}","label":"Łucja A11y ${t}"},{"id":"company:${companyId}","label":"A11y ${t}"}]}}'),
         ('${proposed}', 2, 'create_person', '${personId}', '{"values":{"firstName":"Łucja","lastName":"A11y ${t}","email":"","phone":"+48 600 100 200","title":"","companyId":"${companyId}"},"labels":{"${companyId}":"A11y ${t}"},"dropped":["email"]}', '{"target":{"options":[{"id":"${personId}","label":"Łucja A11y ${t}"}],"allowNew":true}}');`);
       sql(`insert into voice_change (note_id, record_type, record_id, field, before, after, actor_id) values ('${proposed}', 'deal', '${dealId}', 'amountMinor', '2000000', '2400050', ${me}), ('${proposed}', 'deal', '${dealId}', 'stageId', '"${qualified}"', '"${lead}"', ${me});`);
-      ids = { person: personId, company: companyId, deal: dealId, task: taskId, pipeline: sales };
+      const f = (filters: unknown) => Buffer.from(JSON.stringify(filters)).toString("base64url");
+      ids = {
+        person: personId,
+        company: companyId,
+        deal: dealId,
+        task: taskId,
+        pipeline: sales,
+        mine: f([{ field: "ownerId", op: "any_of", value: ["me"] }]),
+        done: f([{ field: "status", op: "any_of", value: ["done"] }]),
+      };
     });
+
+    // 009: the view picker and the Filters and Columns sheets, open over a filtered list.
+    for (const [button, dialog] of [
+      [/^View: /, "Views"],
+      [/^Filters/, "Filters"],
+      [/^Columns/, "Columns and sort"],
+    ] as const) {
+      test(`/companies with ${dialog} open`, async ({ browser }) => {
+        const page = await newUserPage(browser, { ...variant, storageState: session });
+        try {
+          await page.goto(`/companies?f=${Buffer.from(JSON.stringify([{ field: "city", op: "contains", value: "Gda" }])).toString("base64url")}`);
+          await page.getByRole("button", { name: variant.locale === "pl-PL" ? { "Views": /^Widok: /, "Filters": /^Filtry/, "Columns and sort": /^Kolumny/ }[dialog] : button }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          if (dialog === "Filters") await page.getByRole("dialog").getByRole("button").filter({ hasText: /Add condition|Dodaj warunek/ }).click();
+          const violations = await wcagViolations(page);
+          expect(violations, violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")).toEqual([]);
+        } finally {
+          await page.context().close();
+        }
+      });
+    }
 
     for (const path of [...PUBLIC, ...SIGNED_IN]) {
       test(path, async ({ browser }) => {

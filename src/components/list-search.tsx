@@ -5,10 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX } from "@/lib/crm-input";
 
+// The view and its overrides (009) stay while the search changes.
+const KEEP = ["view", "f", "sort", "cols", "layout", "pipeline"];
+
 /** The one live search field of a list page (`?q=`, debounced, in the URL). */
 export function ListSearch({ label, help, q }: { label: string; help: string; q?: string }) {
   return (
-    <LiveFilterForm aria-label={label}>
+    <LiveFilterForm aria-label={label} keep={KEEP}>
       <div className="grid gap-1.5">
         <Label htmlFor="list-q">{label}</Label>
         <Input id="list-q" name="q" type="search" defaultValue={q} maxLength={MAX.name} aria-describedby="list-q-help" aria-keyshortcuts="/" className="w-full max-md:h-11 sm:w-80" />

@@ -21,7 +21,7 @@ export default async function IntegrationsPage() {
   const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
   const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className="grid max-w-3xl grid-cols-1 gap-6">
       <PageHeader title={t("title")} description={t("intro")} />
       <section aria-labelledby="mail-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">

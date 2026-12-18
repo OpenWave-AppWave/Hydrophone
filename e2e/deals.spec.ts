@@ -149,7 +149,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await expect(page.getByRole("region", { name: "Details" })).not.toContainText("Closed");
 });
 
-test("Mine filters board and list; the list searches title or company, live and in the URL", async ({ page }) => {
+test("Owner is me filters board and list through the Filters sheet; the list searches title or company, live and in the URL", async ({ page }) => {
   const member = createMember("dealfilter");
   const colleague = createMember("colleague");
   await signIn(page, member);
@@ -163,17 +163,23 @@ test("Mine filters board and list; the list searches title or company, live and 
   // The board opens on the first pipeline, "Sprzedaż", and new deals from it start there.
   await expect(page.getByRole("link", { name: "Add deal" })).toHaveAttribute("href", `/deals/new?pipeline=${pipelineId()}`);
   await expect(page.getByRole("link", { name: `Cudzy ${t}` })).toBeVisible();
-  await page.getByLabel("Owner").selectOption("me");
-  await expect(page).toHaveURL(/owner=me/);
+  await page.getByRole("button", { name: "Filters" }).click();
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await dialog.getByRole("button", { name: "Add condition" }).click();
+  await dialog.getByLabel("Field of condition 1").selectOption({ label: "Owner" });
+  await dialog.getByRole("group", { name: "Values of condition 1" }).getByLabel("Me", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/f=/);
   await expect(page.getByRole("link", { name: `Cudzy ${t}` })).toHaveCount(0);
   await expect(page.getByRole("link", { name: `Mój ${t}` })).toBeVisible();
 
   await page.getByRole("link", { name: "List" }).click();
-  await expect(page).toHaveURL(/view=list.*owner=me|owner=me.*view=list/);
+  await expect(page).toHaveURL(/layout=list.*f=|f=.*layout=list/);
   await expect(page.getByRole("link", { name: `Mój ${t}` })).toBeVisible();
-  await page.getByLabel("Owner").selectOption("");
+  await page.getByRole("link", { name: /^Remove filter: Owner/ }).click();
+  await expect(page).not.toHaveURL(/f=/);
   await page.getByRole("searchbox", { name: "Search deals" }).fill(`acme ${t}`);
-  await expect(page).toHaveURL(/q=acme/);
+  await expect(page).toHaveURL(/q=acme.*layout=list|layout=list.*q=acme/);
   await expect(page.getByText("1 deal", { exact: true })).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(`Cudzy ${t}`) });
   await expect(row).toContainText("Kwalifikacja");
@@ -182,6 +188,7 @@ test("Mine filters board and list; the list searches title or company, live and 
   await expect(page).toHaveURL(/q=nothing/);
   await expect(page.getByText("No deals match these filters")).toBeVisible();
 });
+
 
 test("deleting a deal names it and removes it with its notes", async ({ page }) => {
   await signIn(page, createMember("dealdel"));

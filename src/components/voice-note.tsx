@@ -71,7 +71,7 @@ export async function VoiceNote({
     extraction === "proposed" || extraction === "applied" ? ((await withoutQueryValues(noteProposals(note.id))) as (Omit<ProposalView, "payload"> & { payload: Payload; resultId: string | null })[]) : [];
   const extractReason = note.extractionError && (EXTRACT_FAILURES.has(note.extractionError) ? note.extractionError : note.extractionError.startsWith("http_") ? "http" : "unknown");
   return (
-    <li className="grid animate-enter gap-3 rounded-md bg-muted/50 p-3">
+    <li className="grid animate-enter grid-cols-1 gap-3 rounded-md bg-muted/50 p-3">
       <div className="flex items-start gap-3">
         <BlobAvatar seed={note.authorId ?? "unknown"} label={author} />
         <div className="grid min-w-0 flex-1 gap-2">

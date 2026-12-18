@@ -13,6 +13,8 @@ import { createPerson, deletePerson } from "@/lib/people";
 import { activePipelines, addStage, archivePipeline, createPipeline, deleteStage, renameStage } from "@/lib/pipelines";
 import { activeMembers, createMember } from "@/lib/team";
 import { type Sales, sales } from "@/test/sales";
+import { compileView } from "@/lib/views/compile";
+import { fieldCatalog } from "@/lib/views/fields";
 
 const tag = () => randomBytes(4).toString("hex");
 let actor = "";
@@ -211,9 +213,10 @@ describe("deals", () => {
     expect((await listDeals({ q: `100%_${t}` })).rows.map((d) => [d.id, d.pipelineName, d.stageName, d.stageKind])).toEqual([[mine, "Sprzedaż", "Oferta", "open"]]);
     expect((await listDeals({ q: "100%_x" })).total).toBe(0);
     expect((await listDeals({ q: `searchco ${t}` })).rows.map((d) => d.id)).toEqual([viaCompany]);
-    expect((await listDeals({ q: t, ownerId: other })).rows.map((d) => d.id)).toEqual([viaCompany]);
+    const owner = (id: string) => compileView("deal", fieldCatalog("deal", []), { columns: [], sort: [], filters: [{ field: "ownerId", op: "any_of", value: ["me"] }] }, { userId: id, today: "2026-12-18" }).where;
+    expect((await listDeals({ q: t, where: owner(other) })).rows.map((d) => d.id)).toEqual([viaCompany]);
 
-    const board = (await boardDeals({ pipelineId: st.id, ownerId: actor })).map((d) => d.id);
+    const board = (await boardDeals({ pipelineId: st.id, where: owner(actor) })).deals.map((d) => d.id);
     expect(board).toContain(mine);
     expect(board).not.toContain(viaCompany);
     expect(board).not.toContain(old);
@@ -225,9 +228,9 @@ describe("pipelines and deals", () => {
     const r = await renewals();
     const here = await newDeal({ pipelineId: r.id, stageId: r.open });
     const there = await newDeal();
-    expect((await boardDeals({ pipelineId: r.id })).map((d) => d.id)).toEqual([here]);
-    expect((await boardDeals({ pipelineId: st.id })).map((d) => d.id)).toContain(there);
-    expect((await boardDeals({ pipelineId: st.id })).map((d) => d.id)).not.toContain(here);
+    expect((await boardDeals({ pipelineId: r.id })).deals.map((d) => d.id)).toEqual([here]);
+    expect((await boardDeals({ pipelineId: st.id })).deals.map((d) => d.id)).toContain(there);
+    expect((await boardDeals({ pipelineId: st.id })).deals.map((d) => d.id)).not.toContain(here);
     expect((await getDeal(here))?.pipelineName).toMatch(/^Odnowienia /);
   });
 

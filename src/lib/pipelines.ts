@@ -27,7 +27,7 @@ type PipelineError =
 export type PipelineResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: PipelineError };
 
 // Open stages by position, then won, then lost (FR-002).
-const kindOrder = sql`case ${pipelineStage.kind} when 'open' then 0 when 'won' then 1 else 2 end`;
+export const kindOrder = sql`case ${pipelineStage.kind} when 'open' then 0 when 'won' then 1 else 2 end`;
 
 /** Active pipelines by position, each with its active stages in board order and how many deals each holds. */
 export const activePipelines = cache(async (): Promise<ActivePipeline[]> => {

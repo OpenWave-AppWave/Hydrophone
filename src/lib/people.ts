@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import { company, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
@@ -12,14 +12,18 @@ export const PAGE_SIZE = 50;
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: "email_taken"; personId: string; name: string } | { ok: false; error: "company_missing" | "not_found" };
 
-const nameSql = sql`concat_ws(' ', ${person.firstName}, ${person.lastName})`;
+export const nameSql = sql`concat_ws(' ', ${person.firstName}, ${person.lastName})`;
 
-/** Newest changes first; `q` matches any part of the name, email, phone, title or company name. */
-export async function listPeople({ q, page = 1 }: { q?: string; page?: number }) {
+/** A list page's query: the search, the page, and the view's compiled filter and order (009, `lib/views/compile.ts`). */
+export type ListOptions = { q?: string; page?: number; where?: SQL; orderBy?: SQL[] };
+
+/** By the view's `orderBy` (default: newest changes first); `q` matches any part of the name, email, phone, title or company name. */
+export async function listPeople({ q, page = 1, where: view, orderBy }: ListOptions) {
   const pattern = q && escapeLike(q);
-  const where = pattern
-    ? or(ilike(nameSql, pattern), ilike(person.email, pattern), ilike(person.phone, pattern), ilike(person.title, pattern), ilike(company.name, pattern))
-    : undefined;
+  const where = and(
+    pattern ? or(ilike(nameSql, pattern), ilike(person.email, pattern), ilike(person.phone, pattern), ilike(person.title, pattern), ilike(company.name, pattern)) : undefined,
+    view,
+  );
   const [rows, [{ total }]] = await Promise.all([
     db
       .select({
@@ -31,12 +35,14 @@ export async function listPeople({ q, page = 1 }: { q?: string; page?: number })
         title: person.title,
         companyId: person.companyId,
         companyName: company.name,
+        custom: person.custom,
+        createdAt: person.createdAt,
         updatedAt: person.updatedAt,
       })
       .from(person)
       .leftJoin(company, eq(company.id, person.companyId))
       .where(where)
-      .orderBy(desc(person.updatedAt), desc(person.id))
+      .orderBy(...(orderBy ?? [desc(person.updatedAt), desc(person.id)]))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db.select({ total: count() }).from(person).leftJoin(company, eq(company.id, person.companyId)).where(where),

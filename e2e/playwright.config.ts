@@ -3,6 +3,9 @@ import { defineConfig } from "@playwright/test";
 // Speech and AI settings are instance-wide: the specs that change them run one after the other (providers, voice,
 // voice-crm, custom-fields: AI-fillable fields change every extraction's schema), next to everything else.
 const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "custom-fields.spec.ts"];
+// Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
+// them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
+const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
 const FAKE_MICROPHONE = { permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } };
 
 // Lives with the specs to keep the project root for files tools require there.
@@ -15,7 +18,8 @@ export default defineConfig({
   workers: 4,
   use: { baseURL: process.env.BASE_URL ?? "http://localhost:3003" },
   projects: [
-    { name: "app", testIgnore: SETTINGS_SPECS },
+    { name: "app", testIgnore: [...SETTINGS_SPECS, ...AFTER_APP] },
+    { name: "views", testMatch: AFTER_APP, dependencies: ["app"] },
     { name: "providers", testMatch: "ai-providers.spec.ts" },
     {
       name: "voice",

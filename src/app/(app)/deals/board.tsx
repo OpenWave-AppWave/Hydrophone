@@ -7,7 +7,7 @@ import Link from "next/link";
 import { type DragEvent, type PointerEvent, useOptimistic, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StageOption } from "@/lib/crm-constants";
-import type { DealRow } from "@/lib/deals";
+import type { DealRow, StageStat } from "@/lib/deals";
 import { StageSelect, useDealMove } from "./deal-move";
 
 type BoardDeal = Pick<DealRow, "id" | "title" | "stageId" | "amountMinor" | "currency" | "companyName" | "ownerName">;
@@ -32,11 +32,22 @@ const initials = (name: string) =>
     .map((w) => w[0].toUpperCase())
     .join("");
 
-/** Integer minor units per currency, never mixed. */
-function totals(deals: BoardDeal[]) {
-  const sums = new Map<string, number>();
-  for (const d of deals) if (d.amountMinor !== null) sums.set(d.currency, (sums.get(d.currency) ?? 0) + d.amountMinor);
-  return [...sums].sort(([a], [b]) => a.localeCompare(b));
+/**
+ * A column's count and sums (integer minor units per currency, never mixed): the server's totals over every matching
+ * deal of the stage, shown cards or not (T026a), plus the cards moved in or out here since.
+ */
+function totals(stage: string, stats: StageStat[], items: BoardDeal[], loaded: Map<string, string>) {
+  const rows = stats.filter((s) => s.stageId === stage);
+  let count = rows.reduce((n, r) => n + r.count, 0);
+  const sums = new Map(rows.filter((r) => r.priced).map((r) => [r.currency, r.sum]));
+  for (const d of items) {
+    const from = loaded.get(d.id);
+    const sign = from === d.stageId ? 0 : d.stageId === stage ? 1 : from === stage ? -1 : 0;
+    if (!sign) continue;
+    count += sign;
+    if (d.amountMinor !== null) sums.set(d.currency, (sums.get(d.currency) ?? 0) + sign * d.amountMinor);
+  }
+  return { count, sums: [...sums].filter(([, sum]) => sum !== 0).sort(([a], [b]) => a.localeCompare(b)) };
 }
 
 /**
@@ -44,7 +55,7 @@ function totals(deals: BoardDeal[]) {
  * with a mouse, the grip with touch or pen) or with each card's stage select (the keyboard and screen-reader path).
  * Every move shows at once, rolls back when the server refuses it and offers Undo.
  */
-export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOption[] }) {
+export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal[]; stats: StageStat[]; stages: StageOption[]; cap: number; showAll: Record<string, string> }) {
   const t = useTranslations("deals");
   const format = useFormatter();
   const [items, moveOptimistic] = useOptimistic(deals, (state, moved: { id: string; stageId: string }) => state.map((d) => (d.id === moved.id ? { ...d, stageId: moved.stageId } : d)));
@@ -60,6 +71,7 @@ export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOpti
   const touchDrag = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const lastStep = useRef(0);
+  const loaded = new Map(deals.map((d) => [d.id, d.stageId]));
 
   const money = (minor: number, currency: string) => format.number(minor / 100, { style: "currency", currency });
   const dropOn = (stage: string, id: string) => {
@@ -121,6 +133,8 @@ export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOpti
       >
         {stages.map(({ id: stage, name, kind }) => {
           const inStage = items.filter((d) => d.stageId === stage);
+          const total = totals(stage, stats, items, loaded);
+          const capped = deals.filter((d) => d.stageId === stage).length >= cap && total.count > inStage.length;
           const target = over === stage && dragging !== null && items.find((d) => d.id === dragging)?.stageId !== stage;
           const closed = kind !== "open";
           return (
@@ -142,11 +156,11 @@ export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOpti
               <header className="grid gap-0.5 px-1">
                 <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-semibold">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-                  <span className="font-normal text-muted-foreground tabular-nums">{inStage.length}</span>
+                  <span className="font-normal text-muted-foreground tabular-nums">{total.count}</span>
                   {closed && <span className="ml-auto text-xs font-normal text-muted-foreground">{t("recentClosed")}</span>}
                 </h2>
                 <p className="flex min-h-4 flex-wrap gap-x-3 text-xs text-text-secondary tabular-nums">
-                  {totals(inStage).map(([currency, sum]) => (
+                  {total.sums.map(([currency, sum]) => (
                     <span key={currency}>{money(sum, currency)}</span>
                   ))}
                 </p>
@@ -206,6 +220,11 @@ export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOpti
                   </li>
                 ))}
               </ol>
+              {capped && (
+                <Link href={showAll[stage]} className="px-1 text-sm font-medium text-brand-ink underline-offset-4 hover:underline max-md:py-3">
+                  {t("showAll", { count: total.count })}
+                </Link>
+              )}
               {target && <div aria-hidden="true" className="h-14 rounded-md border-2 border-dashed border-brand-ink/50" />}
               {inStage.length === 0 && !target && <p className="px-1 text-xs text-muted-foreground">{t("emptyStage")}</p>}
             </section>

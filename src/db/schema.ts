@@ -3,6 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
+import type { ViewConfig } from "../lib/views/config";
 
 export * from "./auth-schema";
 
@@ -383,6 +384,8 @@ export const voiceProposal = pgTable(
 );
 
 export const VOICE_RECORD_TYPES = ["person", "company", "deal", "task", "note"] as const;
+/** 009: the lists that have saved views. */
+export const VIEW_ENTITIES = ["person", "company", "deal", "task"] as const;
 
 /**
  * What a confirmed voice note changed: one row per field (`field` null: the record was created), with the values
@@ -424,6 +427,53 @@ export const taskReminder = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] }), check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES))],
+);
+
+/**
+ * 009: a named list configuration (`lib/views`). Personal views are the owner's alone; shared ones any member may
+ * change. `updated_at` is also the token that refuses a stale save (FR-008). Names are unique per list among shared
+ * views and per member among their personal ones (FR-009).
+ */
+export const savedView = pgTable(
+  "saved_view",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entity: text("entity", { enum: VIEW_ENTITIES }).notNull(),
+    name: text("name").notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id),
+    shared: boolean("shared").notNull().default(false),
+    config: jsonb("config").$type<ViewConfig>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    check("saved_view_entity_check", inList(table.entity, VIEW_ENTITIES)),
+    check("saved_view_name_check", sql`char_length(${table.name}) between 1 and 100`),
+    check("saved_view_config_check", sql`jsonb_typeof(${table.config}) = 'object' and pg_column_size(${table.config}) <= 16384`),
+    unique("saved_view_id_entity_key").on(table.id, table.entity),
+    uniqueIndex("saved_view_shared_name_idx").on(table.entity, sql`lower(${table.name})`).where(sql`shared`),
+    uniqueIndex("saved_view_personal_name_idx").on(table.entity, table.ownerId, sql`lower(${table.name})`).where(sql`not shared`),
+    index("saved_view_owner_idx").on(table.ownerId, table.entity),
+  ],
+);
+
+/** 009: a member's default view of one list; gone with the view (the list then shows the built-in view). */
+export const savedViewDefault = pgTable(
+  "saved_view_default",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    entity: text("entity", { enum: VIEW_ENTITIES }).notNull(),
+    viewId: uuid("view_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.entity] }),
+    foreignKey({ name: "saved_view_default_view_fk", columns: [table.viewId, table.entity], foreignColumns: [savedView.id, savedView.entity] }).onDelete("cascade"),
+  ],
 );
 
 export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention"] as const;

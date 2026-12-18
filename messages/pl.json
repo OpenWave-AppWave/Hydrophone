@@ -440,7 +440,13 @@
     "target_required": "Wybierz, dokąd trafią jego szanse.",
     "name_taken": "Ta nazwa jest już zajęta.",
     "too_many": "Osiągnięto limit: najwyżej 20 lejków i 30 etapów w lejku.",
-    "invalid": "Lista zmieniła się w międzyczasie. Odśwież stronę."
+    "invalid": "Lista zmieniła się w międzyczasie. Odśwież stronę.",
+    "view_not_found": "Ten widok nie istnieje albo nie jest udostępniony.",
+    "view_changed": "Ktoś w międzyczasie zmienił ten widok; odśwież stronę, by go zobaczyć.",
+    "view_name_taken": "Widok o tej nazwie już istnieje.",
+    "view_limit": "Ta lista ma już maksymalną liczbę widoków (50 twoich, 100 wspólnych). Najpierw usuń któryś.",
+    "view_invalid": "Nie udało się zapisać widoku: jeden z warunków jest nieprawidłowy.",
+    "view_name_required": "Wpisz nazwę (do 100 znaków)."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -555,11 +561,6 @@
       "board": "Tablica",
       "list": "Lista"
     },
-    "filters": {
-      "owner": "Opiekun",
-      "anyone": "Wszyscy",
-      "mine": "Moje"
-    },
     "search": "Szukaj szans",
     "searchHelp": "Nazwa lub firma",
     "count": "{count, plural, one {# szansa} few {# szanse} many {# szans} other {# szansy}}",
@@ -622,7 +623,8 @@
     "noDeals": "Nie ma jeszcze szans",
     "pipelineSwitcher": "Lejek",
     "timelineMovedPipeline": "{fromPipeline} · {from} → {toPipeline} · {to}",
-    "archivedSuffix": "{name} (zarchiwizowany)"
+    "archivedSuffix": "{name} (zarchiwizowany)",
+    "showAll": "{count, plural, one {Pokaż # szansę} few {Pokaż wszystkie # szanse} other {Pokaż wszystkie # szans}}"
   },
   "tasks": {
     "title": "Zadania",
@@ -646,17 +648,8 @@
     },
     "unassigned": "Nikt",
     "filters": {
-      "assignee": "Przypisane do",
-      "me": "Mnie",
-      "anyone": "Wszystkich",
-      "status": "Stan",
       "open": "Otwarte",
-      "done": "Zrobione",
-      "due": "Termin",
-      "overdue": "Zaległe",
-      "today": "Dziś",
-      "week": "Ten tydzień",
-      "any": "Dowolny"
+      "done": "Zrobione"
     },
     "columns": {
       "done": "Zrobione",
@@ -1015,5 +1008,207 @@
     "deleted": "Usunięte pole",
     "deletedOption": "Usunięta opcja",
     "goneFromProposal": "Pole niestandardowe tej propozycji trafiło w międzyczasie do archiwum lub zostało usunięte; jego wartość zostanie pominięta."
+  },
+  "views": {
+    "me": "Ja",
+    "archivedOption": "{label} (zarchiwizowane)",
+    "archivedStage": "{label} (etap zarchiwizowany)",
+    "deactivated": "{name} (dezaktywowany)",
+    "enums": {
+      "stageKind": {
+        "open": "Otwarty",
+        "won": "Wygrana",
+        "lost": "Przegrana"
+      },
+      "status": {
+        "open": "Otwarte",
+        "done": "Zrobione"
+      }
+    },
+    "fields": {
+      "person": {
+        "name": "Imię i nazwisko",
+        "companyId": "Firma",
+        "email": "E-mail",
+        "phone": "Telefon",
+        "title": "Stanowisko",
+        "createdAt": "Dodano",
+        "updatedAt": "Zmieniono"
+      },
+      "company": {
+        "name": "Nazwa",
+        "city": "Miasto",
+        "website": "Strona internetowa",
+        "phone": "Telefon",
+        "people": "Osoby",
+        "createdAt": "Dodano",
+        "updatedAt": "Zmieniono"
+      },
+      "deal": {
+        "title": "Szansa",
+        "pipelineId": "Lejek",
+        "stageId": "Etap",
+        "stageKind": "Rodzaj etapu",
+        "amount": "Kwota",
+        "companyId": "Firma",
+        "personId": "Osoba kontaktowa",
+        "ownerId": "Opiekun",
+        "expectedClose": "Planowane zamknięcie",
+        "closedAt": "Zamknięta",
+        "lostReason": "Powód przegranej",
+        "createdAt": "Dodano",
+        "updatedAt": "Zmieniono"
+      },
+      "task": {
+        "title": "Zadanie",
+        "dueDate": "Termin",
+        "status": "Status",
+        "doneAt": "Zrobione dnia",
+        "assigneeId": "Przypisane do",
+        "record": "Dotyczy",
+        "personId": "Osoba",
+        "companyId": "Firma",
+        "dealId": "Szansa",
+        "createdAt": "Dodano"
+      }
+    },
+    "filters": {
+      "button": "Filtry",
+      "buttonCount": "Filtry ({count})",
+      "title": "Filtry",
+      "intro": "Widać rekordy spełniające wszystkie warunki.",
+      "none": "Brak warunków: widać wszystkie rekordy.",
+      "field": "Pole warunku {n}",
+      "op": "Warunek {n}",
+      "remove": "Usuń warunek {n}",
+      "values": "Wartości warunku {n}",
+      "value": "Wartość warunku {n}",
+      "from": "Od, warunek {n}",
+      "to": "Do, warunek {n}",
+      "currency": "Waluta warunku {n}",
+      "add": "Dodaj warunek",
+      "clearAll": "Usuń wszystkie",
+      "apply": "Zastosuj filtry",
+      "searchOptions": "Szukaj: {label}",
+      "noOptions": "Nie ma czego wybrać",
+      "invalidChoice": "Wybierz co najmniej jedną wartość.",
+      "invalidRange": "Pierwsza wartość nie może być większa od drugiej.",
+      "invalidNumber": "Wpisz liczbę.",
+      "invalidAmount": "Wpisz kwotę, na przykład 24 000,50.",
+      "invalidDate": "Wpisz datę albo liczbę dni (do 3650).",
+      "invalidText": "Wpisz do 200 znaków."
+    },
+    "dates": {
+      "kind": "Rodzaj dnia: {label}",
+      "date": "Data",
+      "today": "Dziś",
+      "future": "Dni od dziś",
+      "past": "Dni temu",
+      "daysAhead": "Dni od dziś",
+      "daysAgo": "Dni temu",
+      "inDays": "{count, plural, one {za # dzień} other {za # dni}}",
+      "agoDays": "{count, plural, one {# dzień temu} other {# dni temu}}"
+    },
+    "ops": {
+      "contains": "zawiera",
+      "not_contains": "nie zawiera",
+      "eq": "to",
+      "gte": "co najmniej",
+      "lte": "co najwyżej",
+      "between": "pomiędzy",
+      "on": "w dniu",
+      "before": "przed",
+      "after": "po",
+      "any_of": "to jedno z",
+      "all_of": "ma wszystkie z",
+      "none_of": "to żadne z",
+      "empty": "jest puste",
+      "not_empty": "nie jest puste",
+      "checked": "zaznaczone",
+      "not_checked": "niezaznaczone"
+    },
+    "columns": {
+      "button": "Kolumny",
+      "title": "Kolumny i sortowanie",
+      "intro": "{name} to zawsze pierwsza kolumna. Wybierz pozostałe i ich kolejność.",
+      "shown": "Widoczne kolumny ({count} z {max})",
+      "moveUp": "Przesuń {label} wyżej",
+      "moveDown": "Przesuń {label} niżej",
+      "sortBy": "Sortuj według",
+      "defaultOrder": "Domyślna kolejność",
+      "direction": "Kierunek",
+      "asc": "Rosnąco",
+      "desc": "Malejąco",
+      "apply": "Zastosuj"
+    },
+    "builtIn": {
+      "person": "Wszystkie osoby",
+      "company": "Wszystkie firmy",
+      "deal": "Wszystkie szanse",
+      "task": "Moje otwarte zadania"
+    },
+    "saved": "Zapisano {name}",
+    "created": "Zapisano widok {name}",
+    "modified": "Zmieniony",
+    "save": "Zapisz",
+    "saveAs": "Zapisz jako widok",
+    "saveAsNew": "Zapisz jako nowy",
+    "reset": "Przywróć",
+    "saveTitle": "Zapisz jako widok",
+    "saveIntro": "Widok zapamiętuje filtry, kolumny i sortowanie. Wyszukiwanie nie jest zapisywane.",
+    "name": "Nazwa",
+    "visibility": "Kto go widzi",
+    "onlyMe": "Tylko ja",
+    "onlyMeHelp": "Tylko ty go widzisz i zmieniasz.",
+    "team": "Cały zespół",
+    "teamHelp": "Każdy członek zespołu go widzi i może zmienić.",
+    "saveSubmit": "Zapisz widok",
+    "picker": {
+      "label": "Widok:",
+      "title": "Widoki",
+      "intro": "Wybierz, jak lista jest filtrowana, sortowana i pokazywana.",
+      "search": "Szukaj widoków",
+      "mine": "Moje widoki",
+      "shared": "Wspólne",
+      "default": "Mój domyślny",
+      "updatedBy": "Zmienił(a) {name}, {date}"
+    },
+    "manage": {
+      "label": "Działania: {name}",
+      "rename": "Zmień nazwę",
+      "renameTitle": "Zmień nazwę: {name}",
+      "renameSave": "Zapisz nazwę",
+      "renamed": "Nowa nazwa: {name}",
+      "share": "Udostępnij zespołowi",
+      "unshare": "Zrób prywatnym",
+      "sharedDone": "{name} jest teraz wspólny",
+      "personalDone": "{name} jest teraz tylko twój",
+      "setDefault": "Ustaw jako mój domyślny",
+      "removeDefault": "Usuń mój domyślny",
+      "defaultSet": "{name} otwiera się pierwszy na tej liście",
+      "defaultRemoved": "{name} nie jest już twoim domyślnym",
+      "duplicate": "Duplikuj",
+      "copyName": "{name} (kopia)",
+      "duplicated": "{name} skopiowany jako twój widok",
+      "delete": "Usuń widok",
+      "deleteTitle": "Usunąć {name}?",
+      "deleteShared": "Z tego widoku korzysta cały zespół. Zniknie dla wszystkich; przez kilka sekund możesz cofnąć.",
+      "deletePersonal": "Tylko ty widzisz ten widok. Przez kilka sekund możesz cofnąć.",
+      "deleted": "Usunięto {name}"
+    },
+    "range": "od {from} do {to}",
+    "chips": "Aktywne filtry",
+    "removeChip": "Usuń filtr: {filter}",
+    "notices": {
+      "view_not_found": "Ten widok nie istnieje albo nie jest udostępniony.",
+      "link_unreadable": "Nie udało się odczytać filtrów z linku.",
+      "removed_field": "{count, plural, one {# warunek używa usuniętego pola} few {# warunki używają usuniętego pola} other {# warunków używa usuniętego pola}}; zapis go pominie.",
+      "removed_record": "{count, plural, one {# warunek wskazuje usunięty rekord} few {# warunki wskazują usunięty rekord} other {# warunków wskazuje usunięty rekord}}."
+    },
+    "sortAsc": "{label}, sortuj rosnąco",
+    "sortDesc": "{label}, sortuj malejąco",
+    "cells": {
+      "checked": "Tak"
+    }
   }
 }

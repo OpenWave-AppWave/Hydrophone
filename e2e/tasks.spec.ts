@@ -60,7 +60,7 @@ test("a task from a deal page: listed there and under Today, ticked with Undo, t
   expect(sql(`select count(*) from task where title = '${title}';`).trim()).toBe("0");
 });
 
-test("the Tasks page filters by assignee, status and due date in the URL; edit and delete", async ({ page }) => {
+test("the Tasks page filters by assignee, status and due date in the URL (old links too); edit and delete", async ({ page }) => {
   const member = createMember("tasklist");
   const other = createMember("taskother");
   await signIn(page, member);
@@ -78,13 +78,24 @@ test("the Tasks page filters by assignee, status and due date in the URL; edit a
   const list = page.getByRole("region", { name: /^\d+ tasks?$/ });
   const titles = () => list.getByRole("row").filter({ hasText: t }).getByRole("link").filter({ hasText: t });
   await expect(titles()).toHaveText([`Past ${t}`, `Now ${t}`, `Undated ${t}`]);
-  await page.getByLabel("Due", { exact: true }).selectOption("overdue");
-  await expect(page).toHaveURL(/due=overdue/);
+  await page.getByRole("button", { name: "Filters (2)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await dialog.getByRole("button", { name: "Add condition" }).click();
+  await dialog.getByLabel("Field of condition 3").selectOption({ label: "Due" });
+  await dialog.getByLabel("Condition 3", { exact: true }).selectOption({ label: "is before" });
+  await dialog.getByLabel("Kind of day for Value of condition 3").selectOption({ label: "Today" });
+  await dialog.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/f=/);
   await expect(titles()).toHaveText([`Past ${t}`]);
-  await page.getByLabel("Status").selectOption("done");
-  await expect(page).toHaveURL(/status=done/);
+  await page.getByRole("button", { name: "Filters (3)" }).click();
+  await dialog.getByRole("group", { name: "Values of condition 2" }).getByLabel("Open").uncheck();
+  await dialog.getByRole("group", { name: "Values of condition 2" }).getByLabel("Done").check();
+  await dialog.getByRole("button", { name: "Remove condition 3" }).click();
+  await dialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(titles()).toHaveText([`Finished ${t}`]);
+  // Old bookmarks become the same filters.
   await page.goto("/tasks?assignee=anyone&due=today");
+  await expect(page).toHaveURL(/view=all&f=/);
   await expect(titles()).toHaveText([`Now ${t}`, `Theirs ${t}`]);
 
   await list.getByRole("link", { name: `Theirs ${t}` }).click();

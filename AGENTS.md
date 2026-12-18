@@ -43,6 +43,10 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   closing): reads for the board, forms and extraction, and Settings → Pipelines changes (stage deletion and pipeline
   archiving move the deals with history; stages that history names are archived, never deleted). `deals.ts` share-locks
   the target stage on every deal write.
+- `src/lib/views`: saved views of the People, Companies, Deals and Tasks lists (009): field catalog (`fields.ts`, the
+  built-in whitelist plus active custom fields), configuration checks and URL form (`config.ts`), the compiler
+  (`compile.ts`, the only path from a view key to SQL: keys looked up in the catalog, every value bound), stored views
+  and defaults (`store.ts`) and per-page resolution (`resolve.ts`). Pages render `components/views/*`.
 - `src/lib/extraction`: proposed CRM changes from a voice note's transcript (context, prompt, normalise, the `extract`
   job in `run.ts`, confirm/Undo/Dismiss in `apply.ts`); the LLM call is `src/lib/ai/chat.ts`.
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).

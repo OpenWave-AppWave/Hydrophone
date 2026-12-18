@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { company, deal, dealStageChange, person, pipeline, pipelineStage, user, voiceChange } from "@/db/schema";
 import type { StageKind } from "@/lib/crm-constants";
 import type { DealInput } from "@/lib/crm-input";
@@ -6,7 +6,7 @@ import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
-import { PAGE_SIZE } from "@/lib/people";
+import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { deleteDoneTasks } from "@/lib/tasks";
@@ -36,7 +36,10 @@ const columns = {
   personLastName: person.lastName,
   expectedClose: deal.expectedClose,
   closedAt: deal.closedAt,
+  lostReason: deal.lostReason,
+  createdAt: deal.createdAt,
   updatedAt: deal.updatedAt,
+  custom: deal.custom,
 };
 
 const joined = (where: SQL | undefined) =>
@@ -50,37 +53,69 @@ const joined = (where: SQL | undefined) =>
     .leftJoin(user, eq(user.id, deal.ownerId))
     .where(where);
 
-/** Every pipeline, newest changes first; `q` matches the title or the company name; `ownerId` narrows to one member's deals. */
-export async function listDeals({ q, ownerId, page = 1 }: { q?: string; ownerId?: string; page?: number }) {
+// What a view's filter may name: the deal and its stage, pipeline, company, person and owner (009).
+const matching = (where: SQL | undefined) =>
+  db
+    .select({
+      id: deal.id,
+      stageId: deal.stageId,
+      currency: deal.currency,
+      amountMinor: deal.amountMinor,
+      rank: sql<number>`row_number() over (partition by ${deal.stageId} order by ${deal.updatedAt} desc, ${deal.id} desc)`.as("rank"),
+    })
+    .from(deal)
+    .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+    .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
+    .leftJoin(company, eq(company.id, deal.companyId))
+    .leftJoin(person, eq(person.id, deal.personId))
+    .leftJoin(user, eq(user.id, deal.ownerId))
+    .where(where)
+    .as("matching");
+
+/**
+ * Every pipeline, by the view's `orderBy` (default: newest changes first); `q` matches the title or the company name,
+ * `where` is the view's compiled filter (009).
+ */
+export async function listDeals({ q, page = 1, where, orderBy }: ListOptions) {
   const pattern = q && escapeLike(q);
-  const where = and(pattern ? or(ilike(deal.title, pattern), ilike(company.name, pattern)) : undefined, ownerId ? eq(deal.ownerId, ownerId) : undefined);
+  const all = and(pattern ? or(ilike(deal.title, pattern), ilike(company.name, pattern)) : undefined, where);
+  const found = matching(all);
   const [rows, [{ total }]] = await Promise.all([
-    joined(where)
-      .orderBy(desc(deal.updatedAt), desc(deal.id))
+    joined(all)
+      .orderBy(...(orderBy ?? [desc(deal.updatedAt), desc(deal.id)]))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
-    db.select({ total: count() }).from(deal).leftJoin(company, eq(company.id, deal.companyId)).where(where),
+    db.select({ total: count() }).from(found),
   ]);
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
+/** Cards per board column; the column header still counts and sums every deal of the stage (T026a). */
+export const BOARD_COLUMN_CAP = 50;
+
 /**
- * One pipeline's open deals plus those closed in the last 30 days, newest changes first; the board sums the cards per
- * stage and currency. shortcut: no limit (fine for a small team's few hundred open deals); page columns if that grows.
+ * One pipeline's open deals plus those closed in the last 30 days that match the view's `where`, newest changes first,
+ * at most 50 per stage; `stats` counts and sums (per currency, minor units) every matching deal per stage.
  */
-export function boardDeals({ pipelineId, ownerId }: { pipelineId: string; ownerId?: string }) {
+export async function boardDeals({ pipelineId, where }: { pipelineId: string; where?: SQL }) {
   const recent = sql`now() - make_interval(days => ${BOARD_CLOSED_DAYS})`;
-  return joined(and(eq(deal.pipelineId, pipelineId), or(eq(pipelineStage.kind, "open"), gt(deal.closedAt, recent)), ownerId ? eq(deal.ownerId, ownerId) : undefined)).orderBy(
-    desc(deal.updatedAt),
-    desc(deal.id),
-  );
+  const found = matching(and(eq(deal.pipelineId, pipelineId), or(eq(pipelineStage.kind, "open"), gt(deal.closedAt, recent)), where));
+  const [deals, stats] = await Promise.all([
+    joined(inArray(deal.id, db.select({ id: found.id }).from(found).where(lte(found.rank, BOARD_COLUMN_CAP)))).orderBy(desc(deal.updatedAt), desc(deal.id)),
+    db
+      .select({ stageId: found.stageId, currency: found.currency, count: count(), sum: sql<number>`coalesce(sum(${found.amountMinor}), 0)`.mapWith(Number), priced: count(found.amountMinor) })
+      .from(found)
+      .groupBy(found.stageId, found.currency),
+  ]);
+  return { deals, stats };
 }
 
-export type DealRow = Awaited<ReturnType<typeof boardDeals>>[number];
+export type DealRow = Awaited<ReturnType<typeof boardDeals>>["deals"][number];
+export type StageStat = Awaited<ReturnType<typeof boardDeals>>["stats"][number];
 
 export async function getDeal(id: string) {
   const [row] = await db
-    .select({ ...columns, lostReason: deal.lostReason, custom: deal.custom, createdAt: deal.createdAt })
+    .select(columns)
     .from(deal)
     .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
     .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))

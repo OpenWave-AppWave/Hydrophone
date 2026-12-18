@@ -23,7 +23,7 @@ export default async function HomePage() {
   ] as const;
   const nothingToday = agenda.overdue.length + agenda.today.length === 0;
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader
         title={t("greeting", { name: user.name })}
         description={t("description")}
@@ -33,13 +33,13 @@ export default async function HomePage() {
           </Link>
         }
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid grid-cols-1 gap-4">
           {nothingToday && <EmptyState compact headingLevel={2} title={t("nothingTitle")} description={t("nothingBody")} className="glass-dense rounded-lg" />}
           {groups.map(
             ({ key, rows }) =>
               rows.length > 0 && (
-                <section key={key} aria-labelledby={`agenda-${key}`} className="glass-dense grid gap-2 rounded-lg p-5">
+                <section key={key} aria-labelledby={`agenda-${key}`} className="glass-dense grid grid-cols-1 gap-2 rounded-lg p-5">
                   <h2 id={`agenda-${key}`} className={key === "overdue" ? "flex items-baseline gap-2 text-base font-semibold text-warning" : "flex items-baseline gap-2 text-base font-semibold"}>
                     {t(key)}
                     <span className="text-sm font-normal text-text-secondary tabular-nums">{rows.length}</span>

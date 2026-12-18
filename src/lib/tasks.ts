@@ -1,16 +1,14 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { company, deal, note, person, task, user, voiceChange } from "@/db/schema";
 import type { TaskInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
-import { PAGE_SIZE } from "@/lib/people";
+import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { addDays } from "@/lib/warsaw";
 
 export type TaskLink = { personId: string } | { companyId: string } | { dealId: string };
 export type TaskResult = { ok: true; id: string } | { ok: false; error: "not_found" | "assignee_inactive" };
-export const DUE_WINDOWS = ["overdue", "today", "week", "any"] as const;
-export type DueWindow = (typeof DUE_WINDOWS)[number];
 
 const columns = {
   id: task.id,
@@ -27,6 +25,8 @@ const columns = {
   dealId: task.dealId,
   dealTitle: deal.title,
   doneAt: task.doneAt,
+  createdAt: task.createdAt,
+  custom: task.custom,
 };
 
 const joined = (where: SQL | undefined) =>
@@ -45,18 +45,14 @@ const open = isNull(task.doneAt);
 
 export type TaskRow = Awaited<ReturnType<typeof joined>>[number];
 
-const dueWhere = (due: DueWindow, today: string) =>
-  due === "overdue" ? lt(task.dueDate, today) : due === "today" ? eq(task.dueDate, today) : due === "week" ? and(gte(task.dueDate, today), lte(task.dueDate, addDays(today, 6))) : undefined;
-
-/** The Tasks page: `assigneeId` narrows to one member, `due` to a window around `today` (Warsaw day), 50 per page. */
-export async function listTasks({ assigneeId, done = false, due = "any", today, page = 1 }: { assigneeId?: string; done?: boolean; due?: DueWindow; today: string; page?: number }) {
-  const where = and(assigneeId ? eq(task.assigneeId, assigneeId) : undefined, done ? isNotNull(task.doneAt) : open, dueWhere(due, today));
+/** The Tasks page: the view's compiled filter (the built-in view: my open tasks) and order (default: by due), 50 per page. */
+export async function listTasks({ page = 1, where, orderBy }: ListOptions) {
   const [rows, [{ total }]] = await Promise.all([
     joined(where)
-      .orderBy(...order)
+      .orderBy(...(orderBy ?? order))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
-    db.select({ total: count() }).from(task).where(where),
+    db.select({ total: count() }).from(task).leftJoin(user, eq(user.id, task.assigneeId)).where(where),
   ]);
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
@@ -88,7 +84,7 @@ export async function dueCount(userId: string, today: string) {
 export async function getTask(id: string) {
   // As `joined`, with the custom values the task page's form needs.
   const [row] = await db
-    .select({ ...columns, custom: task.custom })
+    .select(columns)
     .from(task)
     .leftJoin(user, eq(user.id, task.assigneeId))
     .leftJoin(person, eq(person.id, task.personId))

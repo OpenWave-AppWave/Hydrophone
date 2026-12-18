@@ -38,14 +38,14 @@ export default async function VoiceInboxPage() {
   const canSuggest = notes.some((n) => n.extractionStatus === "none" && n.body) && Boolean((await aiConfig()).llm.key);
   const now = new Date();
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <PageHeader title={t("voice.inbox.title")} description={t("voice.inbox.intro")} />
       {notes.length === 0 ? (
         <EmptyState title={t("voice.inbox.empty")} description={t("voice.inbox.emptyBody")} />
       ) : (
-        <section aria-label={t("voice.inbox.title")} className="glass-dense grid gap-3 rounded-lg p-5">
+        <section aria-label={t("voice.inbox.title")} className="glass-dense grid grid-cols-1 gap-3 rounded-lg p-5">
           {notes.some((n) => n.transcriptStatus === "pending" || n.extractionStatus === "pending") && <RefreshWhileTranscribing />}
-          <ol className="grid gap-3">
+          <ol className="grid grid-cols-1 gap-3">
             {notes.map((note) => {
               const full = format.dateTime(note.createdAt, { dateStyle: "medium", timeStyle: "short" });
               const when = (

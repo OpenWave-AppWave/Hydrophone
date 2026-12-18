@@ -180,7 +180,7 @@ export function ProposalRow({
   };
 
   return (
-    <li className="grid gap-3 rounded-md border border-border bg-background/70 p-3" data-proposal={p.kind}>
+    <li className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/70 p-3" data-proposal={p.kind}>
       <div className="flex items-start gap-3">
         <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent max-md:-m-3.5 max-md:size-11">
           <input
@@ -202,7 +202,7 @@ export function ProposalRow({
         </p>
       )}
       {state.include && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {target && (
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor={`${id}-target`}>{t(`voice.proposals.which.${targetType}`)}</Label>

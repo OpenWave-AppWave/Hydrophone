@@ -28,6 +28,24 @@ export default function globalSetup() {
       // can read in time. Their files go with the worker's daily sweep of recordings without a note.
       "-c",
       `delete from note where kind = 'voice' and created_at < now() - interval '15 minutes' and author_id in (select id from "user" where email like '%@example.com' or email like '%@db-test.example');`,
+      // Deals, people, companies, pipelines and views of the test members just deactivated (created over 15 minutes ago: an earlier run), with their notes
+      // (cascade) and tasks, in one transaction: the shared board otherwise grows by hundreds of deals a day.
+      "-c",
+      `begin;
+       create temporary table gone on commit drop as select id from "user" where (email like '%@example.com' or email like '%@db-test.example') and deactivated_at is not null and created_at < now() - interval '15 minutes';
+       delete from saved_view where owner_id in (select id from gone);
+       create temporary table gone_deal on commit drop as select id from deal where created_by_id in (select id from gone) or owner_id in (select id from gone);
+       create temporary table gone_person on commit drop as select id from person where created_by_id in (select id from gone);
+       create temporary table gone_company on commit drop as select id from company where created_by_id in (select id from gone);
+       delete from task where created_by_id in (select id from gone) or assignee_id in (select id from gone) or deal_id in (select id from gone_deal) or person_id in (select id from gone_person) or company_id in (select id from gone_company);
+       delete from deal where id in (select id from gone_deal);
+       delete from person where id in (select id from gone_person);
+       delete from company where id in (select id from gone_company);
+       create temporary table gone_pipeline on commit drop as select id from pipeline where created_by_id in (select id from gone) and position > 0;
+       delete from deal where pipeline_id in (select id from gone_pipeline) or id in (select c.deal_id from deal_stage_change c join pipeline_stage s on s.id in (c.from_stage_id, c.to_stage_id) where s.pipeline_id in (select id from gone_pipeline));
+       delete from pipeline_stage where pipeline_id in (select id from gone_pipeline);
+       delete from pipeline where id in (select id from gone_pipeline);
+       commit;`,
     ],
     { encoding: "utf8" },
   );

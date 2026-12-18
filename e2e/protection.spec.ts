@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createMember, signIn, test as memberTest } from "./fixtures";
 
-const PROTECTED_PAGES = ["/", "/team", "/account", "/new-password", "/people", "/people/new", "/companies", "/companies/new", `/people/${crypto.randomUUID()}`, `/companies/${crypto.randomUUID()}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${crypto.randomUUID()}`, "/tasks", `/tasks/${crypto.randomUUID()}`, "/voice"];
+const PROTECTED_PAGES = ["/", "/team", "/account", "/new-password", "/people", "/people/new", "/companies", "/companies/new", `/people/${crypto.randomUUID()}`, `/companies/${crypto.randomUUID()}/edit`, "/deals", "/deals?layout=list", "/deals/new", `/deals/${crypto.randomUUID()}`, "/tasks", `/tasks/${crypto.randomUUID()}`, "/voice"];
 
 test("every application page redirects to sign-in without a session", async ({ request }) => {
   for (const path of PROTECTED_PAGES) {
@@ -55,7 +55,7 @@ memberTest("signed-in pages load without policy violations; API answers are sand
   // Blocks that page code catches (eval probes) reach only the event, not the console.
   await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => console.error(`Content Security Policy: ${e.violatedDirective}`)));
   await signIn(page, createMember(`csp-${randomBytes(3).toString("hex")}`));
-  for (const path of ["/", "/team", "/account", "/people", "/people/new", "/companies", "/deals", "/deals?view=list", "/deals/new", "/tasks", "/voice"]) {
+  for (const path of ["/", "/team", "/account", "/people", "/people/new", "/companies", "/deals", "/deals?layout=list", "/deals/new", "/tasks", "/voice"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }

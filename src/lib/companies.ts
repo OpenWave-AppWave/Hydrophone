@@ -1,27 +1,27 @@
-import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { company, person, voiceChange } from "@/db/schema";
 import type { CompanyInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
-import { PAGE_SIZE } from "@/lib/people";
+import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 import type { Conn } from "@/lib/team";
 
 // Names the outer table explicitly: Drizzle renders `${company.id}` unqualified, which `person.company_id`'s table would capture.
-const peopleCount = sql<number>`(select count(*)::int from ${person} p where p.company_id = "company"."id")`;
+export const peopleCount = sql<number>`(select count(*)::int from ${person} p where p.company_id = "company"."id")`;
 
-/** Newest changes first; `q` matches any part of the name, website, phone or city. */
-export async function listCompanies({ q, page = 1 }: { q?: string; page?: number }) {
+/** By the view's `orderBy` (default: newest changes first); `q` matches any part of the name, website, phone or city. */
+export async function listCompanies({ q, page = 1, where: view, orderBy }: ListOptions) {
   const pattern = q && escapeLike(q);
-  const where = pattern ? or(ilike(company.name, pattern), ilike(company.website, pattern), ilike(company.phone, pattern), ilike(company.city, pattern)) : undefined;
+  const where = and(pattern ? or(ilike(company.name, pattern), ilike(company.website, pattern), ilike(company.phone, pattern), ilike(company.city, pattern)) : undefined, view);
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, people: peopleCount, updatedAt: company.updatedAt })
+      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, people: peopleCount, custom: company.custom, createdAt: company.createdAt, updatedAt: company.updatedAt })
       .from(company)
       .where(where)
-      .orderBy(desc(company.updatedAt), desc(company.id))
+      .orderBy(...(orderBy ?? [desc(company.updatedAt), desc(company.id)]))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db.select({ total: count() }).from(company).where(where),

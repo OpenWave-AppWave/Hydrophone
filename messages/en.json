@@ -440,7 +440,13 @@
     "target_required": "Choose where its deals go.",
     "name_taken": "This name is already used.",
     "too_many": "The limit is reached: at most 20 pipelines, and 30 stages per pipeline.",
-    "invalid": "The list changed meanwhile. Reload the page."
+    "invalid": "The list changed meanwhile. Reload the page.",
+    "view_not_found": "This view does not exist or is not shared.",
+    "view_changed": "Someone changed this view meanwhile; reload to see it.",
+    "view_name_taken": "A view with this name already exists.",
+    "view_limit": "This list has reached its limit of views (50 of your own, 100 shared). Delete one first.",
+    "view_invalid": "This view could not be saved: one of its conditions is not valid.",
+    "view_name_required": "Enter a name (up to 100 characters)."
   },
   "offline": {
     "title": "You are offline",
@@ -555,11 +561,6 @@
       "board": "Board",
       "list": "List"
     },
-    "filters": {
-      "owner": "Owner",
-      "anyone": "Anyone",
-      "mine": "Mine"
-    },
     "search": "Search deals",
     "searchHelp": "Title or company",
     "count": "{count, plural, one {# deal} other {# deals}}",
@@ -622,7 +623,8 @@
     "noDeals": "No deals yet",
     "pipelineSwitcher": "Pipeline",
     "timelineMovedPipeline": "{fromPipeline} · {from} → {toPipeline} · {to}",
-    "archivedSuffix": "{name} (archived)"
+    "archivedSuffix": "{name} (archived)",
+    "showAll": "{count, plural, one {Show the # deal} other {Show all # deals}}"
   },
   "tasks": {
     "title": "Tasks",
@@ -646,17 +648,8 @@
     },
     "unassigned": "Nobody",
     "filters": {
-      "assignee": "Assigned to",
-      "me": "Me",
-      "anyone": "Anyone",
-      "status": "Status",
       "open": "Open",
-      "done": "Done",
-      "due": "Due",
-      "overdue": "Overdue",
-      "today": "Today",
-      "week": "This week",
-      "any": "Any time"
+      "done": "Done"
     },
     "columns": {
       "done": "Done",
@@ -1015,5 +1008,207 @@
     "deleted": "Deleted field",
     "deletedOption": "Deleted option",
     "goneFromProposal": "A custom field of this proposal was archived or deleted meanwhile; its value is skipped."
+  },
+  "views": {
+    "me": "Me",
+    "archivedOption": "{label} (archived)",
+    "archivedStage": "{label} (archived stage)",
+    "deactivated": "{name} (deactivated)",
+    "enums": {
+      "stageKind": {
+        "open": "Open",
+        "won": "Won",
+        "lost": "Lost"
+      },
+      "status": {
+        "open": "Open",
+        "done": "Done"
+      }
+    },
+    "fields": {
+      "person": {
+        "name": "Name",
+        "companyId": "Company",
+        "email": "Email",
+        "phone": "Phone",
+        "title": "Job title",
+        "createdAt": "Created",
+        "updatedAt": "Updated"
+      },
+      "company": {
+        "name": "Name",
+        "city": "City",
+        "website": "Website",
+        "phone": "Phone",
+        "people": "People",
+        "createdAt": "Created",
+        "updatedAt": "Updated"
+      },
+      "deal": {
+        "title": "Deal",
+        "pipelineId": "Pipeline",
+        "stageId": "Stage",
+        "stageKind": "Stage kind",
+        "amount": "Amount",
+        "companyId": "Company",
+        "personId": "Contact person",
+        "ownerId": "Owner",
+        "expectedClose": "Expected close",
+        "closedAt": "Closed",
+        "lostReason": "Reason lost",
+        "createdAt": "Created",
+        "updatedAt": "Updated"
+      },
+      "task": {
+        "title": "Task",
+        "dueDate": "Due",
+        "status": "Status",
+        "doneAt": "Done on",
+        "assigneeId": "Assigned to",
+        "record": "Linked to",
+        "personId": "Person",
+        "companyId": "Company",
+        "dealId": "Deal",
+        "createdAt": "Created"
+      }
+    },
+    "filters": {
+      "button": "Filters",
+      "buttonCount": "Filters ({count})",
+      "title": "Filters",
+      "intro": "Records that match every condition are shown.",
+      "none": "No conditions yet: every record shows.",
+      "field": "Field of condition {n}",
+      "op": "Condition {n}",
+      "remove": "Remove condition {n}",
+      "values": "Values of condition {n}",
+      "value": "Value of condition {n}",
+      "from": "From, condition {n}",
+      "to": "To, condition {n}",
+      "currency": "Currency of condition {n}",
+      "add": "Add condition",
+      "clearAll": "Remove all",
+      "apply": "Apply filters",
+      "searchOptions": "Search {label}",
+      "noOptions": "Nothing to choose",
+      "invalidChoice": "Choose at least one value.",
+      "invalidRange": "The first value must not be greater than the second.",
+      "invalidNumber": "Enter a number.",
+      "invalidAmount": "Enter an amount, for example 24 000,50.",
+      "invalidDate": "Enter a date or a number of days (up to 3650).",
+      "invalidText": "Enter up to 200 characters."
+    },
+    "dates": {
+      "kind": "Kind of day for {label}",
+      "date": "A date",
+      "today": "Today",
+      "future": "Days from today",
+      "past": "Days ago",
+      "daysAhead": "Days from today",
+      "daysAgo": "Days ago",
+      "inDays": "{count, plural, one {in # day} other {in # days}}",
+      "agoDays": "{count, plural, one {# day ago} other {# days ago}}"
+    },
+    "ops": {
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "eq": "is",
+      "gte": "is at least",
+      "lte": "is at most",
+      "between": "is between",
+      "on": "is on",
+      "before": "is before",
+      "after": "is after",
+      "any_of": "is any of",
+      "all_of": "has all of",
+      "none_of": "is none of",
+      "empty": "is empty",
+      "not_empty": "is not empty",
+      "checked": "is checked",
+      "not_checked": "is not checked"
+    },
+    "columns": {
+      "button": "Columns",
+      "title": "Columns and sort",
+      "intro": "{name} is always the first column. Choose the others and their order.",
+      "shown": "Shown columns ({count} of {max})",
+      "moveUp": "Move {label} up",
+      "moveDown": "Move {label} down",
+      "sortBy": "Sort by",
+      "defaultOrder": "Default order",
+      "direction": "Direction",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "apply": "Apply"
+    },
+    "builtIn": {
+      "person": "All people",
+      "company": "All companies",
+      "deal": "All deals",
+      "task": "My open tasks"
+    },
+    "saved": "{name} saved",
+    "created": "{name} saved as a view",
+    "modified": "Modified",
+    "save": "Save",
+    "saveAs": "Save as view",
+    "saveAsNew": "Save as new",
+    "reset": "Reset",
+    "saveTitle": "Save as view",
+    "saveIntro": "A view keeps the filters, columns and sort. The search is not saved.",
+    "name": "Name",
+    "visibility": "Who sees it",
+    "onlyMe": "Only me",
+    "onlyMeHelp": "Only you see and change it.",
+    "team": "Whole team",
+    "teamHelp": "Every member sees it and may change it.",
+    "saveSubmit": "Save view",
+    "picker": {
+      "label": "View:",
+      "title": "Views",
+      "intro": "Pick how the list is filtered, sorted and shown.",
+      "search": "Search views",
+      "mine": "My views",
+      "shared": "Shared",
+      "default": "My default",
+      "updatedBy": "Updated by {name}, {date}"
+    },
+    "manage": {
+      "label": "Actions for {name}",
+      "rename": "Rename",
+      "renameTitle": "Rename {name}",
+      "renameSave": "Save name",
+      "renamed": "Renamed to {name}",
+      "share": "Share with team",
+      "unshare": "Make personal",
+      "sharedDone": "{name} is shared with the team",
+      "personalDone": "{name} is now only yours",
+      "setDefault": "Set as my default",
+      "removeDefault": "Remove my default",
+      "defaultSet": "{name} opens first on this list",
+      "defaultRemoved": "{name} is no longer your default",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)",
+      "duplicated": "{name} duplicated as your view",
+      "delete": "Delete view",
+      "deleteTitle": "Delete {name}?",
+      "deleteShared": "The whole team uses this view. It is deleted for everyone; you can undo for a few seconds.",
+      "deletePersonal": "Only you see this view. You can undo for a few seconds.",
+      "deleted": "{name} deleted"
+    },
+    "range": "{from} to {to}",
+    "chips": "Active filters",
+    "removeChip": "Remove filter: {filter}",
+    "notices": {
+      "view_not_found": "This view does not exist or is not shared.",
+      "link_unreadable": "The link's filters could not be read.",
+      "removed_field": "{count, plural, one {# condition uses a removed field} other {# conditions use a removed field}}; saving drops it.",
+      "removed_record": "{count, plural, one {# condition names a removed record} other {# conditions name a removed record}}."
+    },
+    "sortAsc": "{label}, sort ascending",
+    "sortDesc": "{label}, sort descending",
+    "cells": {
+      "checked": "Yes"
+    }
   }
 }
