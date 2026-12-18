@@ -36,6 +36,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - `src/lib`: shared server code. Accounts: `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`,
   `rate-limit.ts`, `api-auth.ts`; system mail: `system-mail.ts`, `system-mail-html.ts`, `mail-connection.ts`,
   `net-guard.ts`; secrets: `secrets.ts`.
+- `src/lib/extraction`: proposed CRM changes from a voice note's transcript (context, prompt, normalise, the `extract`
+  job in `run.ts`, confirm/Undo/Dismiss in `apply.ts`); the LLM call is `src/lib/ai/chat.ts`.
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md (copied from
   `../design-system/components`).

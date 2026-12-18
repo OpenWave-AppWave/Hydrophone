@@ -1,5 +1,5 @@
-import { and, desc, eq, ne } from "drizzle-orm";
-import { note, user } from "@/db/schema";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { note, user, voiceChange } from "@/db/schema";
 import { db } from "@/lib/db";
 import { deleteAudio } from "@/lib/recordings";
 import { isForeignKeyViolation, type Tx } from "@/lib/team";
@@ -16,12 +16,18 @@ export const voiceColumns = {
   transcriptStatus: note.transcriptStatus,
   transcriptError: note.transcriptError,
   audioDeletedAt: note.audioDeletedAt,
+  extractionStatus: note.extractionStatus,
+  extractionError: note.extractionError,
+  extractionVersion: note.extractionVersion,
 };
+
+// A note a confirmed voice note wrote (006). The outer table is named explicitly: Drizzle renders `${note.id}` unqualified.
+const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.record_id = "note"."id" and vc.field is null)`;
 
 /** Newest first, with the author's name (kept for deactivated members). shortcut: every note at once; page it once timelines grow long. */
 export function listNotes(parent: NoteParent) {
   return db
-    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, ...voiceColumns })
+    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, fromVoice, ...voiceColumns })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
     .where(parentWhere(parent))
@@ -51,11 +57,14 @@ export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) =>
 
 /** Returns the deleted row so it can be restored by Undo; null when it was already gone. Voice notes: `deleteVoiceNote`. */
 export async function deleteNote(id: string) {
-  const [row] = await db
-    .delete(note)
-    .where(and(eq(note.id, id), ne(note.kind, "voice")))
-    .returning();
-  return row ?? null;
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(note)
+      .where(and(eq(note.id, id), ne(note.kind, "voice")))
+      .returning();
+    if (row) await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    return row ?? null;
+  });
 }
 
 /** Undo: puts a deleted note back with its id, author and time; false when its person, company or deal is gone meanwhile. */

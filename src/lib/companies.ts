@@ -1,11 +1,12 @@
 import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { company, person } from "@/db/schema";
+import { company, person, voiceChange } from "@/db/schema";
 import type { CompanyInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { PAGE_SIZE } from "@/lib/people";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
+import type { Conn } from "@/lib/team";
 
 // Names the outer table explicitly: Drizzle renders `${company.id}` unqualified, which `person.company_id`'s table would capture.
 const peopleCount = sql<number>`(select count(*)::int from ${person} p where p.company_id = "company"."id")`;
@@ -47,14 +48,14 @@ export function companyOptions() {
   return db.select({ id: company.id, name: company.name }).from(company).orderBy(asc(sql`lower(${company.name})`));
 }
 
-export async function createCompany(actorId: string, input: CompanyInput) {
-  const [row] = await db.insert(company).values({ ...input, createdById: actorId }).returning({ id: company.id });
+export async function createCompany(actorId: string, input: CompanyInput, conn: Conn = db) {
+  const [row] = await conn.insert(company).values({ ...input, createdById: actorId }).returning({ id: company.id });
   return row.id;
 }
 
 /** False when the company no longer exists. */
-export async function updateCompany(id: string, input: CompanyInput) {
-  const rows = await db.update(company).set({ ...input, updatedAt: new Date() }).where(eq(company.id, id)).returning({ id: company.id });
+export async function updateCompany(id: string, input: CompanyInput, conn: Conn = db) {
+  const rows = await conn.update(company).set({ ...input, updatedAt: new Date() }).where(eq(company.id, id)).returning({ id: company.id });
   return rows.length > 0;
 }
 
@@ -63,6 +64,7 @@ export function deleteCompany(id: string) {
   return deleteWithVoiceFiles({ companyId: id }, async (tx) => {
     await deleteDoneTasks(tx, { companyId: id });
     const rows = await tx.delete(company).where(eq(company.id, id)).returning({ id: company.id });
+    await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
   });
 }

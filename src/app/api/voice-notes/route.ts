@@ -17,12 +17,15 @@ const fields = z.object({
   parentId: z.uuid().optional(),
   // The recorder stops at 10 minutes; a little slack for the last chunk.
   durationMs: z.coerce.number().int().min(0).max(MAX_AUDIO_MS + 5_000),
+  // When it was recorded (ms since epoch, the device's clock); createVoiceNote keeps it within the retention window.
+  recordedAt: z.coerce.number().int().min(0).optional(),
 });
 
 const refuse = (status: number, error: string, headers?: HeadersInit) => Response.json({ ok: false, error }, { status, headers });
 
 /**
- * Upload of one recorded voice note (multipart: `file`, `clientId`, `durationMs`, optional `parentType` + `parentId`).
+ * Upload of one recorded voice note (multipart: `file`, `clientId`, `durationMs`, optional `recordedAt`, `parentType` +
+ * `parentId`).
  * Idempotent by `clientId`: the offline queue may send the same note again after a lost answer. The proxy skips this
  * path (src/proxy.ts), so nothing buffers the body before the member and size checks here.
  */
@@ -49,9 +52,11 @@ export async function POST(request: Request) {
   const audio = sniffAudio(bytes, file.type);
   if (!audio) return refuse(415, "audio_unsupported");
 
-  const { clientId, parentType, parentId, durationMs } = parsed.data;
+  const { clientId, parentType, parentId, durationMs, recordedAt } = parsed.data;
   const parent = parentType && parentId ? (parentType === "person" ? { personId: parentId } : parentType === "company" ? { companyId: parentId } : { dealId: parentId }) : null;
-  const note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs }));
+  const note = await withoutQueryValues(
+    createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt) }),
+  );
   if (note.created) {
     // The note is saved either way; the worker queues notes left untranscribed at start and daily.
     await queueTranscription([note.id]).catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));

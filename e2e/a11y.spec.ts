@@ -42,6 +42,15 @@ for (const variant of VARIANTS) {
     const day = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offset * 86_400_000));
     const me = `(select id from "user" where email = '${member.email}')`;
     const taskId = sql(`insert into task (title, due_date, assignee_id, deal_id) values ('Send the offer ${t}', '${day(-1)}', ${me}, '${dealId}'), ('Call back ${t}', '${day(0)}', ${me}, null), ('Plan ${t}', '${day(3)}', ${me}, null) returning id;`).trim().split("\n")[0];
+    // A voice note waiting for review (006): an update with values before, a choice between records, a possible duplicate.
+    const proposed = sql(
+      `insert into note (kind, body, person_id, author_id, audio_path, audio_mime, duration_ms, transcript_status, extraction_status, extraction_version) values ('voice', 'Acme chce ofertę na 24 tysiące', '${personId}', ${me}, gen_random_uuid() || '.webm', 'audio/webm', 9000, 'done', 'proposed', 1) returning id;`,
+    ).trim();
+    sql(`insert into voice_proposal (note_id, position, kind, target_id, payload, candidates) values
+      ('${proposed}', 0, 'update_deal', '${dealId}', '{"values":{"amount":"25000","stage":"proposal"},"before":{"amount":"24000.50","stage":"lead"},"labels":{"${dealId}":"A11y deal ${t}"}}', null),
+      ('${proposed}', 1, 'create_task', null, '{"values":{"title":"Wyślij ofertę","dueDate":"${day(2)}","dueTime":"","link":""},"labels":{}}', '{"link":{"options":[{"id":"person:${personId}","label":"Łucja A11y ${t}"},{"id":"company:${companyId}","label":"A11y ${t}"}]}}'),
+      ('${proposed}', 2, 'create_person', '${personId}', '{"values":{"firstName":"Łucja","lastName":"A11y ${t}","email":"","phone":"+48 600 100 200","title":"","companyId":"${companyId}"},"labels":{"${companyId}":"A11y ${t}"},"dropped":["email"]}', '{"target":{"options":[{"id":"${personId}","label":"Łucja A11y ${t}"}],"allowNew":true}}');`);
+    sql(`insert into voice_change (note_id, record_type, record_id, field, before, after, actor_id) values ('${proposed}', 'deal', '${dealId}', 'amountMinor', '2000000', '2400050', ${me}), ('${proposed}', 'deal', '${dealId}', 'stage', '"qualified"', '"lead"', ${me});`);
     for (const path of ["/", "/team", "/account", "/integrations", "/voice", "/people", "/people/new", `/people/${personId}`, "/companies", `/companies/${companyId}`, `/companies/${companyId}/edit`, "/deals", "/deals?view=list", "/deals/new", `/deals/${dealId}`, `/deals/${dealId}/edit`, "/tasks", "/tasks?status=done&assignee=anyone", `/tasks/${taskId}`]) {
       await audit(page, path);
     }

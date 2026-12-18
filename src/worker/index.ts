@@ -2,9 +2,10 @@ import { writeFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
-import { TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
+import { extractVoiceNote } from "@/lib/extraction/run";
+import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
 import { sendDueReminders } from "@/lib/task-reminders";
-import { cleanupRecordings, transcribeVoiceNote, resumeTranscriptions } from "@/lib/voice-notes";
+import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
 // Background work (transcription, AI extraction, reminders) runs here, in the same image as the web app.
 // Fail at start, not at the first job: stored provider keys need the key material, links need the public URL.
@@ -28,12 +29,20 @@ await boss.send("task-reminders");
 
 // Voice notes: two transcriptions at a time per worker (SR-003). Job data is only the note id; the job logs codes only.
 await boss.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);
+await boss.createQueue(EXTRACT_QUEUE, EXTRACT_OPTIONS);
 await boss.work<{ noteId: string }>(TRANSCRIBE_QUEUE, { localConcurrency: 2 }, async ([job]) => {
   const outcome = await withoutQueryValues(transcribeVoiceNote(job.data.noteId));
-  if (outcome !== "done" && outcome !== "skipped") console.log(`transcribe: ${outcome}`);
+  if (outcome === "done") await queueExtraction(job.data.noteId, boss);
+  else if (outcome !== "skipped") console.log(`transcribe: ${outcome}`);
+});
+// Proposed CRM changes from a transcript (006): the job logs its outcome and cost (a number), never content.
+await boss.work<{ noteId: string }>(EXTRACT_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+  const { outcome, cost } = await withoutQueryValues(extractVoiceNote(job.data.noteId, job.retryCount < EXTRACT_OPTIONS.retryLimit));
+  if (outcome !== "skipped") console.log(`extract: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
 });
 const queueUntranscribed = async () => {
   for (const id of await withoutQueryValues(resumeTranscriptions())) await boss.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+  for (const id of await withoutQueryValues(resumeExtractions())) await queueExtraction(id, boss);
 };
 // Notes whose job was lost (the web app stopped between saving and queueing) are picked up at start and daily.
 await queueUntranscribed();

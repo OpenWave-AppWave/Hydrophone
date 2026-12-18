@@ -15,6 +15,8 @@ const RESET_TTL_MS = 60 * 60 * 1000;
 const MEMBER_STATUS_LOCK = 7_310_001;
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The database or an open transaction; a function given a transaction runs inside it (as a savepoint where it needs one). */
+export type Conn = typeof db | Tx;
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();

@@ -234,7 +234,8 @@
         "answer": "„{text}” w {seconds} s",
         "spoken": "Próbka gotowa w {seconds} s",
         "sample": "Próbka głosu",
-        "failed": "Test nie powiódł się: {reason} ({code})."
+        "failed": "Test nie powiódł się: {reason} ({code}).",
+        "llmHelp": "Usługi Google mogą przechowywać do 90 dni zapytania oznaczone przez ich filtry bezpieczeństwa, także przy zerowym przechowywaniu danych. Dla pełnej prywatności ustaw konto OpenRouter na „ZDR only” albo wybierz model, którego usługi ZDR nie przechowują takich zapytań (np. modele Anthropic)."
       },
       "errors": {
         "invalid_key": "dostawca odrzucił klucz",
@@ -414,7 +415,8 @@
     "task_changed": "Ktoś w międzyczasie zmienił to zadanie.",
     "ai_key_invalid": "Wklej cały klucz: od 10 do 300 znaków, bez spacji.",
     "ai_model_invalid": "ID modelu i głosu może zawierać tylko litery, cyfry i znaki . _ : / -, do 120 znaków.",
-    "retention_invalid": "Wpisz liczbę dni od 1 do 3650."
+    "retention_invalid": "Wpisz liczbę dni od 1 do 3650.",
+    "choose": "Wybierz jedną z opcji."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -758,6 +760,86 @@
       "body": "{count, plural, one {# niewysłane nagranie zostanie usunięte z tego urządzenia.} few {# niewysłane nagrania zostaną usunięte z tego urządzenia.} many {# niewysłanych nagrań zostanie usuniętych z tego urządzenia.} other {# niewysłanego nagrania zostanie usunięte z tego urządzenia.}}",
       "upload": "Najpierw wyślij",
       "discard": "Usuń i wyloguj"
+    },
+    "proposals": {
+      "title": "Proponowane zmiany",
+      "intro": "Nic nie zostanie zapisane, dopóki nie potwierdzisz. Odznacz to, co się nie zgadza, i popraw wartości.",
+      "finding": "Szukam zmian…",
+      "kinds": {
+        "create_person": "Nowa osoba",
+        "update_person": "Zmiana danych osoby",
+        "create_company": "Nowa firma",
+        "update_company": "Zmiana danych firmy",
+        "create_deal": "Nowa szansa",
+        "update_deal": "Zmiana szansy",
+        "create_task": "Nowe zadanie",
+        "add_note": "Notatka"
+      },
+      "include": "Uwzględnij: {kind} {name}",
+      "about": "Dotyczy",
+      "noteBody": "Notatka",
+      "none": "Brak",
+      "newRecord": "{name} (nowy rekord)",
+      "which": {
+        "person": "Która osoba?",
+        "company": "Która firma?",
+        "deal": "Która szansa?"
+      },
+      "existing": "{name}, już w CRM",
+      "createNew": {
+        "person": "Dodaj jako nową osobę",
+        "company": "Dodaj jako nową firmę",
+        "deal": "Dodaj jako nową szansę"
+      },
+      "duplicateHelp": "Rekord o tej nazwie lub tym adresie e-mail już istnieje. Wybierz go albo dodaj nowy.",
+      "ambiguousHelp": "Notatka pasuje do kilku rekordów. Wybierz właściwy.",
+      "before": "Teraz: {value}",
+      "empty": "puste",
+      "dropped": "Nie rozpoznano, zostawiono puste: {fields}",
+      "confirm": "{count, plural, =0 {Potwierdź} one {Potwierdź # zmianę} few {Potwierdź # zmiany} many {Potwierdź # zmian} other {Potwierdź # zmiany}}",
+      "confirmed": "{count, plural, one {Zapisano # zmianę} few {Zapisano # zmiany} many {Zapisano # zmian} other {Zapisano # zmiany}}",
+      "undone": "Zmiany cofnięte",
+      "dismiss": "Odrzuć",
+      "dismissed": "Propozycje odrzucone",
+      "wasDismissed": "Propozycje odrzucone.",
+      "rerun": "Zaproponuj ponownie",
+      "rerunning": "Ponownie szukam zmian…",
+      "fixErrors": "Popraw zaznaczone pola i potwierdź ponownie.",
+      "someFailed": "Nic nie zapisano: części zmian nie da się wprowadzić. Odznaczyliśmy je; potwierdź ponownie, aby zapisać resztę.",
+      "failed": {
+        "not_found": "Ten rekord już nie istnieje.",
+        "email_taken": "Ten adres e-mail ma już ktoś inny.",
+        "changed": "Rekord zmienił się w międzyczasie.",
+        "company_missing": "Ta firma już nie istnieje.",
+        "person_missing": "Ta osoba już nie istnieje.",
+        "person_not_in_company": "Osoba kontaktowa nie pracuje w tej firmie.",
+        "owner_inactive": "Właściciel szansy jest dezaktywowany.",
+        "assignee_inactive": "Zadania nie można przypisać dezaktywowanemu członkowi zespołu.",
+        "other": "Tej zmiany nie udało się wprowadzić."
+      },
+      "changed": "Zmiany z tej notatki",
+      "open": "Otwórz",
+      "failures": {
+        "invalid_key": "Brak propozycji: dostawca AI odrzucił klucz ({code}). Notatkę nadal możesz przypisać ręcznie.",
+        "quota_exceeded": "Brak propozycji: klucz wyczerpał limit u dostawcy AI ({code}).",
+        "no_zdr_endpoint": "Brak propozycji: żadna usługa bez przechowywania danych nie obsługuje tego modelu z odpowiedziami w ustalonym formacie ({code}).",
+        "unreachable": "Brak propozycji: nie udało się połączyć z dostawcą AI ({code}).",
+        "timeout": "Brak propozycji: dostawca AI nie odpowiedział na czas ({code}).",
+        "model_not_found": "Brak propozycji: dostawca AI nie zna tego modelu ({code}).",
+        "rate_limited": "Brak propozycji: za dużo zapytań do dostawcy AI ({code}).",
+        "bad_response": "Brak propozycji: nie udało się odczytać odpowiedzi dostawcy AI ({code}).",
+        "invalid_output": "Brak propozycji: model nie odpowiedział w oczekiwanym formacie ({code}).",
+        "http": "Brak propozycji: dostawca AI odpowiedział błędem ({code}).",
+        "unknown": "Brak propozycji: coś poszło nie tak ({code})."
+      },
+      "suggest": "Zaproponuj zmiany"
+    },
+    "changes": {
+      "created": "Utworzono z notatki głosowej",
+      "changed": "Zmieniono z notatki głosowej",
+      "field": "{field}: {before} → {after}",
+      "linkChanged": "{field}: zmieniono",
+      "fromVoice": "z notatki głosowej"
     }
   }
 }

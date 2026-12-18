@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
+import { aiConfig } from "@/lib/ai/settings";
 import { companyOptions } from "@/lib/companies";
 import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
@@ -34,6 +35,7 @@ export default async function VoiceInboxPage() {
     company: companies.map((c) => ({ id: c.id, label: c.name })),
     deal: deals.map((d) => ({ id: d.id, label: d.title })),
   };
+  const canSuggest = notes.some((n) => n.extractionStatus === "none" && n.body) && Boolean((await aiConfig()).llm.key);
   const now = new Date();
   return (
     <div className="grid gap-6">
@@ -42,7 +44,7 @@ export default async function VoiceInboxPage() {
         <EmptyState title={t("voice.inbox.empty")} description={t("voice.inbox.emptyBody")} />
       ) : (
         <section aria-label={t("voice.inbox.title")} className="glass-dense grid gap-3 rounded-lg p-5">
-          {notes.some((n) => n.transcriptStatus === "pending") && <RefreshWhileTranscribing />}
+          {notes.some((n) => n.transcriptStatus === "pending" || n.extractionStatus === "pending") && <RefreshWhileTranscribing />}
           <ol className="grid gap-3">
             {notes.map((note) => {
               const full = format.dateTime(note.createdAt, { dateStyle: "medium", timeStyle: "short" });
@@ -60,7 +62,7 @@ export default async function VoiceInboxPage() {
                     ? { href: `/deals/${note.dealId}`, name: note.dealTitle ?? "" }
                     : null;
               return (
-                <VoiceNote key={note.id} note={note} when={when} whenFull={full}>
+                <VoiceNote key={note.id} note={note} when={when} whenFull={full} options={options} canSuggest={canSuggest}>
                   {record ? (
                     <p className="text-xs text-text-secondary">
                       {t.rich("voice.inbox.on", {

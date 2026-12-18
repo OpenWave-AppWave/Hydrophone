@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, check, date, index, integer, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, date, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 import { CURRENCIES, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
 
@@ -168,6 +168,7 @@ export const dealStageChange = pgTable(
 
 export const NOTE_KINDS = ["note", "task_done", "voice"] as const;
 export const TRANSCRIPT_STATUSES = ["pending", "waiting_provider", "done", "failed"] as const;
+export const EXTRACTION_STATUSES = ["none", "pending", "proposed", "applied", "failed", "dismissed"] as const;
 
 /**
  * A typed note on exactly one person, company or deal. A voice note (`voice`) may have no parent yet (the Voice inbox);
@@ -190,14 +191,21 @@ export const note = pgTable(
     audioPath: text("audio_path"),
     audioMime: text("audio_mime"),
     durationMs: integer("duration_ms"),
+    // When the browser recorded it (a note may wait offline for days); relative dates in it are resolved from here.
+    recordedAt: timestamp("recorded_at"),
     audioDeletedAt: timestamp("audio_deleted_at"),
     transcriptStatus: text("transcript_status", { enum: TRANSCRIPT_STATUSES }),
     transcriptError: text("transcript_error"),
     attempts: integer("attempts").notNull().default(0),
+    // 006: proposed CRM changes from the transcript (voice_proposal); the version refuses a stale or second confirm.
+    extractionStatus: text("extraction_status", { enum: EXTRACTION_STATUSES }).notNull().default("none"),
+    extractionError: text("extraction_error"),
+    extractionVersion: integer("extraction_version").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     check("note_kind_check", inList(table.kind, NOTE_KINDS)),
+    check("note_extraction_status_check", inList(table.extractionStatus, EXTRACTION_STATUSES)),
     index("note_task_idx").on(table.taskId),
     check("note_body_check", sql`${table.kind} = 'voice' or ${table.body} is not null`),
     check("note_transcript_status_check", inList(table.transcriptStatus, TRANSCRIPT_STATUSES)),
@@ -239,6 +247,63 @@ export const task = pgTable(
     index("task_person_idx").on(table.personId),
     index("task_company_idx").on(table.companyId),
     index("task_deal_idx").on(table.dealId),
+  ],
+);
+
+export const PROPOSAL_KINDS = ["create_person", "update_person", "create_company", "update_company", "create_deal", "update_deal", "create_task", "add_note"] as const;
+export const PROPOSAL_STATUSES = ["proposed", "applied", "skipped", "failed"] as const;
+
+/**
+ * One change the LLM proposed from a voice note, shown for review and written only when a member confirms
+ * (extraction/apply.ts). `payload`: the form fields as strings (validated with the manual forms' schemas), the values
+ * before for updates; `candidates`: records to choose from where the transcript matched several.
+ */
+export const voiceProposal = pgTable(
+  "voice_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => note.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: PROPOSAL_KINDS }).notNull(),
+    targetId: uuid("target_id"),
+    payload: jsonb("payload").notNull(),
+    candidates: jsonb("candidates"),
+    status: text("status", { enum: PROPOSAL_STATUSES }).notNull().default("proposed"),
+    resultId: uuid("result_id"),
+    error: text("error"),
+  },
+  (table) => [
+    check("voice_proposal_kind_check", inList(table.kind, PROPOSAL_KINDS)),
+    check("voice_proposal_status_check", inList(table.status, PROPOSAL_STATUSES)),
+    uniqueIndex("voice_proposal_note_idx").on(table.noteId, table.position),
+  ],
+);
+
+export const VOICE_RECORD_TYPES = ["person", "company", "deal", "task", "note"] as const;
+
+/**
+ * What a confirmed voice note changed: one row per field (`field` null: the record was created), with the values
+ * before and after and the member who confirmed. The app only adds rows; Undo adds the reverse ones.
+ */
+export const voiceChange = pgTable(
+  "voice_change",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    noteId: uuid("note_id").references(() => note.id, { onDelete: "set null" }),
+    recordType: text("record_type", { enum: VOICE_RECORD_TYPES }).notNull(),
+    recordId: uuid("record_id").notNull(),
+    field: text("field"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    actorId: text("actor_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("voice_change_record_type_check", inList(table.recordType, VOICE_RECORD_TYPES)),
+    index("voice_change_record_idx").on(table.recordId, table.createdAt.desc()),
+    index("voice_change_note_idx").on(table.noteId),
   ],
 );
 

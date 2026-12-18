@@ -234,7 +234,8 @@
         "answer": "“{text}” in {seconds} s",
         "spoken": "Sample ready in {seconds} s",
         "sample": "Voice sample",
-        "failed": "Test failed: {reason} ({code})."
+        "failed": "Test failed: {reason} ({code}).",
+        "llmHelp": "Google endpoints may keep prompts their safety filters flag for up to 90 days even with zero data retention. For strict privacy set your OpenRouter account to ZDR only, or pick a model whose ZDR endpoints do not keep flagged prompts (Anthropic models, for example)."
       },
       "errors": {
         "invalid_key": "the provider refused the key",
@@ -414,7 +415,8 @@
     "task_changed": "Someone changed this task meanwhile.",
     "ai_key_invalid": "Paste the whole key: 10–300 characters, no spaces.",
     "ai_model_invalid": "Model and voice IDs may contain only letters, digits and . _ : / -, up to 120 characters.",
-    "retention_invalid": "Enter a whole number of days from 1 to 3650."
+    "retention_invalid": "Enter a whole number of days from 1 to 3650.",
+    "choose": "Choose one of the options."
   },
   "offline": {
     "title": "You are offline",
@@ -758,6 +760,86 @@
       "body": "{count, plural, one {# recording not uploaded yet will be deleted from this device.} other {# recordings not uploaded yet will be deleted from this device.}}",
       "upload": "Upload first",
       "discard": "Delete and sign out"
+    },
+    "proposals": {
+      "title": "Proposed changes",
+      "intro": "Nothing is saved until you confirm. Untick what is wrong and correct the values.",
+      "finding": "Finding changes…",
+      "kinds": {
+        "create_person": "New person",
+        "update_person": "Update person",
+        "create_company": "New company",
+        "update_company": "Update company",
+        "create_deal": "New deal",
+        "update_deal": "Update deal",
+        "create_task": "New task",
+        "add_note": "Note"
+      },
+      "include": "Include: {kind} {name}",
+      "about": "About",
+      "noteBody": "Note",
+      "none": "None",
+      "newRecord": "{name} (new)",
+      "which": {
+        "person": "Which person?",
+        "company": "Which company?",
+        "deal": "Which deal?"
+      },
+      "existing": "{name}, already in the CRM",
+      "createNew": {
+        "person": "Add as a new person",
+        "company": "Add as a new company",
+        "deal": "Add as a new deal"
+      },
+      "duplicateHelp": "A record with this name or email already exists. Pick it, or add a new one.",
+      "ambiguousHelp": "The note matches several records. Pick the right one.",
+      "before": "Now: {value}",
+      "empty": "empty",
+      "dropped": "Not understood, left empty: {fields}",
+      "confirm": "{count, plural, =0 {Confirm} one {Confirm # change} other {Confirm # changes}}",
+      "confirmed": "{count, plural, one {# change saved} other {# changes saved}}",
+      "undone": "Changes undone",
+      "dismiss": "Dismiss",
+      "dismissed": "Proposals dismissed",
+      "wasDismissed": "Proposals dismissed.",
+      "rerun": "Suggest again",
+      "rerunning": "Finding changes again…",
+      "fixErrors": "Correct the marked fields, then confirm again.",
+      "someFailed": "Nothing was saved: some changes could not be applied. They are unticked; confirm again to save the rest.",
+      "failed": {
+        "not_found": "The record no longer exists.",
+        "email_taken": "Someone else already has this email.",
+        "changed": "The record changed in the meantime.",
+        "company_missing": "The company no longer exists.",
+        "person_missing": "The person no longer exists.",
+        "person_not_in_company": "The contact person does not work at this company.",
+        "owner_inactive": "The deal owner is deactivated.",
+        "assignee_inactive": "The task cannot be assigned to a deactivated member.",
+        "other": "This change could not be applied."
+      },
+      "changed": "Changed by this note",
+      "open": "Open",
+      "failures": {
+        "invalid_key": "No changes suggested: the AI provider refused the key ({code}). You can still assign the note by hand.",
+        "quota_exceeded": "No changes suggested: the AI provider key has used up its quota ({code}).",
+        "no_zdr_endpoint": "No changes suggested: no zero-data-retention endpoint serves this model with structured answers ({code}).",
+        "unreachable": "No changes suggested: the AI provider could not be reached ({code}).",
+        "timeout": "No changes suggested: the AI provider did not answer in time ({code}).",
+        "model_not_found": "No changes suggested: the AI provider does not know the model ({code}).",
+        "rate_limited": "No changes suggested: too many requests to the AI provider ({code}).",
+        "bad_response": "No changes suggested: the AI provider's answer could not be read ({code}).",
+        "invalid_output": "No changes suggested: the model did not answer in the expected format ({code}).",
+        "http": "No changes suggested: the AI provider answered with an error ({code}).",
+        "unknown": "No changes suggested: something went wrong ({code})."
+      },
+      "suggest": "Suggest changes"
+    },
+    "changes": {
+      "created": "Created by voice note",
+      "changed": "Changed by voice note",
+      "field": "{field}: {before} → {after}",
+      "linkChanged": "{field} changed",
+      "fromVoice": "from voice note"
     }
   }
 }

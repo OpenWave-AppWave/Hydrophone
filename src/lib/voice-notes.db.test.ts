@@ -105,6 +105,17 @@ describe("voice notes", () => {
     expect(await row(id)).toBeUndefined();
   });
 
+  it("keeps the device's recording time, but never in the future or before the retention window", async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const recordedAt = async (at: Date) => (await row((await createVoiceNote({ clientId: randomUUID(), parent: { personId }, authorId: actor, audio, durationMs: 1_000, recordedAt: at })).id)).recordedAt!;
+    expect(await recordedAt(hourAgo)).toEqual(hourAgo);
+    expect((await recordedAt(new Date(Date.now() + 86_400_000))).getTime()).toBeLessThanOrEqual(Date.now());
+    // 30 days by default.
+    expect(Date.now() - (await recordedAt(new Date(0))).getTime()).toBeLessThan(30 * 86_400_000 + 60_000);
+    // An upload without it (an older app version) falls back to the upload time later.
+    expect((await row((await upload()).id)).recordedAt).toBeNull();
+  });
+
   it("deleting a voice note deletes its file at once", async () => {
     const { id } = await upload();
     expect(await files()).toContain(`${id}.webm`);
@@ -132,7 +143,7 @@ describe("transcription job", () => {
     expect(String(fetch.mock.calls[1][0])).toMatch(/\/v1\/speech-to-text$/);
     expect(form.get("language_code")).toBe("en");
     expect(form.getAll("keyterms")).toContainEqual(expect.stringMatching(/^Łucja Głos/));
-    expect(await row(id)).toMatchObject({ body: "Call Łucja on Monday.", transcriptStatus: "done", durationMs: 4_500, attempts: 1, transcriptError: null });
+    expect(await row(id)).toMatchObject({ body: "Call Łucja on Monday.", transcriptStatus: "done", durationMs: 4_500, attempts: 1, transcriptError: null, extractionStatus: "pending" });
     // Saved here first, then deleted from the provider's history.
     expect(String(fetch.mock.calls[2][0])).toMatch(/\/v1\/speech-to-text\/transcripts\/tr_db$/);
     expect(fetch.mock.calls[2][1]?.method).toBe("DELETE");

@@ -3,13 +3,56 @@
 // keys). Keys starting with "bad" are refused (401), keys starting with "down" drop the connection (unreachable).
 // Model ids containing "unknown" and the voice "missing" are not found; speech-to-text models containing "broken" answer
 // 422 (a failure that is not retried); models containing "slow" answer after SLOW_MS (default 25 s, past a 20 s timeout).
+// Speech-to-text models containing a key of TRANSCRIPTS return that scripted transcript; structured chat requests
+// (extraction, 006) answer with proposals scripted by phrases in the transcript (`extraction` below). Transcripts with
+// "upstream" get a 200 carrying only an error, "cutoff" an answer cut off at max_tokens, "stall" an answer after
+// CHAT_SLOW_MS (default 65 s, past the 60 s chat timeout).
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 3006);
 const SLOW_MS = Number(process.env.SLOW_MS ?? 25_000);
+const CHAT_SLOW_MS = Number(process.env.CHAT_SLOW_MS ?? 65_000);
 const log = [];
 // A few bytes with an MP3 frame header: enough for the page's <audio> element to get a source.
 const MP3 = Buffer.from("fffb9064000000000000000000000000000000000000000000000000000000000000000000000000", "hex");
+
+const TRANSCRIPTS = {
+  acme: "Rozmawiałem z Łukaszem Nowakiem z Acme, chcą ofertę na 24 tysiące, wyślę do piątku.",
+  kowalski: "Dzwonił Kowalski, prosi o kontakt w przyszłym tygodniu.",
+  nic: "Nic nowego, tylko kontrolny telefon.",
+  garbage: "Ten tekst psuje model: broken.",
+  upstream: "Dostawca odpowiada błędem: upstream.",
+  cutoff: "Bardzo długa notatka: cutoff.",
+  stall: "Model się zawiesza: stall.",
+};
+const transcriptFor = (model) => TRANSCRIPTS[Object.keys(TRANSCRIPTS).find((k) => model.includes(k))] ?? "Dzień dobry. Test.";
+
+/**
+ * Proposals for an extraction request, picked like a model would from the prompt (src/lib/extraction/prompt.ts): the
+ * record list ("P1: Name (company C1, …)"), the record the note was recorded on and the 14-day calendar.
+ */
+function extraction(prompt) {
+  const transcript = prompt.match(/<transcript>\n([\s\S]*)\n<\/transcript>/)?.[1] ?? "";
+  if (transcript.includes("broken")) return "{";
+  const records = [...prompt.matchAll(/^([PCD]\d+): (.*?)(?: \((.*)\))?$/gm)].map(([, alias, label, extra = ""]) => ({ alias, label, extra }));
+  const home = prompt.match(/^The note was recorded on: ([PCD]\d+)\./m)?.[1];
+  const homeCompany = home?.startsWith("C") ? home : records.find((r) => r.alias === home)?.extra.match(/company (C\d+)/)?.[1];
+  const about = home ? [home] : [];
+  let proposals = [{ kind: "add_note", body: "Krótka rozmowa kontrolna.", about }];
+  if (transcript.includes("Acme")) {
+    const person = records.find((r) => r.alias.startsWith("P") && r.label.startsWith("Łukasz Nowak") && (!homeCompany || r.extra.includes(`company ${homeCompany}`)));
+    const friday = prompt.match(/(\d{4}-\d\d-\d\d) Friday/)?.[1] ?? null;
+    proposals = [
+      { kind: "create_deal", title: "Oferta dla Acme", amount: "24000", currency: "PLN", stage: "proposal", expectedClose: null, company: homeCompany ? [homeCompany] : [], person: person ? [person.alias] : [] },
+      { kind: "create_task", title: "Wyślij ofertę", dueDate: friday, dueTime: null, about },
+      { kind: "add_note", body: "Acme chce ofertę na 24 000 zł; wyślę ją do piątku.", about: person ? [person.alias] : about },
+    ];
+  } else if (transcript.includes("Kowalski")) {
+    const kowalscy = records.filter((r) => r.alias.startsWith("P") && r.label.includes("Kowalski")).map((r) => r.alias);
+    proposals = [{ kind: "add_note", body: "Kowalski prosi o kontakt w przyszłym tygodniu.", about: kowalscy }];
+  }
+  return JSON.stringify({ proposals });
+}
 
 const json = (res, status, body) => {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -54,11 +97,20 @@ createServer(async (req, res) => {
     case "GET /key":
       return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
     case "POST /chat/completions":
+      if (sent.response_format?.type === "json_schema") {
+        const prompt = sent.messages?.find((m) => m.role === "user")?.content ?? "";
+        if (prompt.includes("upstream.")) return json(res, 200, { error: { code: 502, message: "Provider returned error" } });
+        if (prompt.includes("cutoff.")) {
+          return json(res, 200, { choices: [{ message: { role: "assistant", content: '{"proposals":[{"kind":"add_note","body":"Ucię' }, finish_reason: "length" }], usage: { cost: 0.002 } });
+        }
+        if (prompt.includes("stall.")) await new Promise((resolve) => setTimeout(resolve, CHAT_SLOW_MS));
+        return json(res, 200, { id: "gen-2", choices: [{ message: { role: "assistant", content: extraction(prompt) }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 200, cost: 0.00042 } });
+      }
       return json(res, 200, { id: "gen-1", choices: [{ message: { role: "assistant", content: "Warszawa" } }] });
     case "POST /audio/transcriptions":
-      return json(res, 200, { text: "Dzień dobry. Test.", usage: { seconds: 2, cost: 0.0001 } });
+      return json(res, 200, { text: transcriptFor(model), usage: { seconds: 2, cost: 0.0001 } });
     case "POST /v1/speech-to-text":
-      return json(res, 200, { text: "Dzień dobry. Test.", language_code: "pol", transcription_id: `tr_${log.length}` });
+      return json(res, 200, { text: transcriptFor(model), language_code: "pol", transcription_id: `tr_${log.length}` });
     case "POST /audio/speech":
       res.writeHead(200, { "Content-Type": "audio/mpeg" });
       return res.end(MP3);

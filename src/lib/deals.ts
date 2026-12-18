@@ -1,12 +1,12 @@
 import { and, count, desc, eq, gt, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { company, deal, dealStageChange, person, user } from "@/db/schema";
+import { company, deal, dealStageChange, person, user, voiceChange } from "@/db/schema";
 import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
 import type { DealInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
 import { PAGE_SIZE } from "@/lib/people";
-import { actorIsActive, isForeignKeyViolation, type Tx } from "@/lib/team";
+import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { deleteDoneTasks } from "@/lib/tasks";
 
 const CLOSED_STAGES: readonly Stage[] = ["won", "lost"];
@@ -147,9 +147,9 @@ async function saved(work: () => Promise<DealResult>): Promise<DealResult> {
   }
 }
 
-export function createDeal(actorId: string, input: DealInput) {
+export function createDeal(actorId: string, input: DealInput, conn: Conn = db) {
   return saved(() =>
-    db.transaction(async (tx): Promise<DealResult> => {
+    conn.transaction(async (tx): Promise<DealResult> => {
       const problem = await checkLinks(tx, input, null);
       if (problem) return { ok: false, error: problem };
       const [row] = await tx
@@ -164,9 +164,9 @@ export function createDeal(actorId: string, input: DealInput) {
 
 /** Saves the form; a different stage is recorded like a move. `loadedStage`: the stage the form was opened with, so a
  * save cannot silently revert someone else's move. */
-export function updateDeal(id: string, actorId: string, input: DealInput, loadedStage: Stage) {
+export function updateDeal(id: string, actorId: string, input: DealInput, loadedStage: Stage, conn: Conn = db) {
   return saved(() =>
-    db.transaction(async (tx): Promise<DealResult> => {
+    conn.transaction(async (tx): Promise<DealResult> => {
       const [current] = await tx.select({ stage: deal.stage, ownerId: deal.ownerId, closedAt: deal.closedAt }).from(deal).where(eq(deal.id, id)).for("update");
       if (!current) return { ok: false, error: "not_found" };
       if (current.stage !== loadedStage) return { ok: false, error: "changed" };
@@ -214,6 +214,7 @@ export function deleteDeal(id: string) {
   return deleteWithVoiceFiles({ dealId: id }, async (tx) => {
     await deleteDoneTasks(tx, { dealId: id });
     const rows = await tx.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
+    await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
   });
 }

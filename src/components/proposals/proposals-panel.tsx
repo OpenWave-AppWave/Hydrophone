@@ -1,0 +1,99 @@
+"use client";
+
+import { Check, RotateCw, X } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
+import { ProposalRow, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
+import { useToast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+
+/**
+ * "Proposed changes" of a voice note (constitution IV): nothing is written until the member confirms. Each proposal
+ * can be unticked and edited; the Confirm bar sticks to the bottom of the screen on phones; Undo for 8 s afterwards.
+ */
+export function ProposalsPanel({ noteId, version, proposals, options }: { noteId: string; version: number; proposals: ProposalView[]; options: RecordOptions }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const [rows, setRows] = useState<Record<string, RowState>>(() =>
+    Object.fromEntries(proposals.map((p) => [p.id, { include: p.status !== "failed", values: { ...p.payload.values }, target: p.targetId ?? "" }])),
+  );
+  const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
+  const [failed, setFailed] = useState<Record<string, string>>(() => Object.fromEntries(proposals.filter((p) => p.status === "failed" && p.error).map((p) => [p.id, p.error!])));
+  const count = proposals.filter((p) => rows[p.id].include).length;
+  // New people and companies of this set, for the record pickers of the other proposals.
+  const newRecords = proposals
+    .filter((p) => (p.kind === "create_person" || p.kind === "create_company") && rows[p.id].include && (!p.candidates?.target || rows[p.id].target === "new"))
+    .map((p) => ({ ref: `#${p.position}`, type: p.kind === "create_person" ? ("person" as const) : ("company" as const), label: subject(p, rows[p.id].values) }));
+
+  const confirm = () =>
+    startTransition(async () => {
+      const items = proposals.map((p) => ({ id: p.id, include: rows[p.id].include, values: rows[p.id].values, choices: p.candidates?.target ? { target: rows[p.id].target } : {} }));
+      const result = await confirmProposalsAction(noteId, version, items);
+      if (result.ok) {
+        const token = result.undo;
+        toast({ title: t("voice.proposals.confirmed", { count: result.applied }), undo: () => undo(token) });
+        return;
+      }
+      if (result.error === "invalid") {
+        setErrors(result.fields);
+        setFailed((current) => ({ ...current, ...result.failed }));
+        if (Object.keys(result.failed).length) setRows((current) => ({ ...current, ...Object.fromEntries(Object.keys(result.failed).map((id) => [id, { ...current[id], include: false }])) }));
+        toast({ variant: "error", title: t(Object.keys(result.failed).length ? "voice.proposals.someFailed" : "voice.proposals.fixErrors") });
+        return;
+      }
+      toast({ variant: "error", title: t(`errors.${result.error}`) });
+    });
+
+  async function undo(token: string) {
+    const result = await undoProposalsAction(token);
+    toast(result.ok ? { title: t("voice.proposals.undone") } : { variant: "error", title: t(`errors.${result.error}`) });
+  }
+
+  const other = (action: typeof dismissProposalsAction, done: string) =>
+    startTransition(async () => {
+      const result = await action(noteId);
+      toast(result.ok ? { title: t(done) } : { variant: "error", title: t(`errors.${result.error}`) });
+    });
+
+  return (
+    <section aria-labelledby={`proposals-${noteId}`} className="grid gap-3 rounded-md border border-border bg-background/40 p-3">
+      <div className="grid gap-0.5">
+        <h3 id={`proposals-${noteId}`} className="text-sm font-semibold">
+          {t("voice.proposals.title")}
+        </h3>
+        <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>
+      </div>
+      <ul className="grid gap-2">
+        {proposals.map((p) => (
+          <ProposalRow
+            key={p.id}
+            p={p}
+            state={rows[p.id]}
+            onChange={(next) => setRows((current) => ({ ...current, [p.id]: next }))}
+            errors={errors[p.id]}
+            failed={failed[p.id]}
+            newRecords={newRecords.filter((n) => n.ref !== `#${p.position}`)}
+            options={options}
+          />
+        ))}
+      </ul>
+      <div className="glass-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap md:bottom-3">
+        <Button type="button" pending={pending} disabled={!count} onClick={confirm} className="max-sm:flex-1 max-md:h-11">
+          {!pending && <Check aria-hidden="true" />}
+          {t("voice.proposals.confirm", { count })}
+        </Button>
+        {/* On a phone the two secondary actions are icons, so Confirm keeps one line under the thumb. */}
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => other(dismissProposalsAction, "voice.proposals.dismissed")} className="max-md:h-11 max-sm:w-11">
+          <X aria-hidden="true" />
+          <span className="max-sm:sr-only">{t("voice.proposals.dismiss")}</span>
+        </Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => other(rerunExtractionAction, "voice.proposals.rerunning")} className="max-md:h-11 max-sm:w-11">
+          <RotateCw aria-hidden="true" />
+          <span className="max-sm:sr-only">{t("voice.proposals.rerun")}</span>
+        </Button>
+      </div>
+    </section>
+  );
+}

@@ -17,9 +17,9 @@ import { isForeignKeyViolation } from "@/lib/team";
  */
 export const MAX_ATTEMPTS = 3;
 // Worth another automatic try; anything else (a refused key, an unknown model, a 4xx) needs a person first.
-const RETRYABLE = /^(?:unreachable|timeout|rate_limited|http_408|http_5\d\d)$/;
+export const RETRYABLE = /^(?:unreachable|timeout|rate_limited|http_408|http_5\d\d)$/;
 
-export type VoiceUpload = { clientId: string; parent: NoteParent | null; authorId: string; audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string }; durationMs: number };
+export type VoiceUpload = { clientId: string; parent: NoteParent | null; authorId: string; audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string }; durationMs: number; recordedAt?: Date };
 
 const byClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
 
@@ -27,13 +27,17 @@ const byClientId = async (clientId: string) => (await db.select({ id: note.id })
  * Stores the file and the note. Idempotent by the browser's `clientId`: a repeated upload (a lost answer, a second tab)
  * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox.
  */
-export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs }: VoiceUpload): Promise<{ id: string; created: boolean }> {
+export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt }: VoiceUpload): Promise<{ id: string; created: boolean }> {
   const existing = await byClientId(clientId);
   if (existing) return { id: existing.id, created: false };
+  // The device's clock is trusted only within reason: not in the future, not before the retention window.
+  const now = Date.now();
+  const earliest = now - ((await recordingRetention()).days ?? 3650) * 86_400_000;
+  const recorded = recordedAt && !Number.isNaN(recordedAt.getTime()) ? new Date(Math.min(now, Math.max(earliest, recordedAt.getTime()))) : null;
   const id = randomUUID();
   const audioPath = `${id}.${audio.ext}`;
   await saveAudio(audioPath, audio.bytes);
-  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, transcriptStatus: "pending" as const };
+  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded, transcriptStatus: "pending" as const };
   try {
     let inserted;
     try {
@@ -139,6 +143,15 @@ export async function resumeTranscriptions() {
   return rows.map((r) => r.id);
 }
 
+/** Notes whose extraction was queued but never finished (a worker stopped meanwhile), for queueing again. */
+export async function resumeExtractions() {
+  const rows = await db
+    .select({ id: note.id })
+    .from(note)
+    .where(and(eq(note.kind, "voice"), eq(note.extractionStatus, "pending")));
+  return rows.map((r) => r.id);
+}
+
 /** Names of the most recently changed people and companies, to bias recognition towards them (`keyterms` caps them). */
 async function recentNames() {
   const [people, companies] = await Promise.all([
@@ -204,7 +217,14 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
   }
   await db
     .update(note)
-    .set({ body: transcript.text, transcriptStatus: "done", transcriptError: null, ...(transcript.durationMs !== null && { durationMs: transcript.durationMs }) })
+    .set({
+      body: transcript.text,
+      transcriptStatus: "done",
+      transcriptError: null,
+      // The worker then queues the extraction of proposed CRM changes (006).
+      extractionStatus: transcript.text ? "pending" : "none",
+      ...(transcript.durationMs !== null && { durationMs: transcript.durationMs }),
+    })
     .where(and(eq(note.id, id), eq(note.transcriptStatus, "pending")));
   // Only once the transcript is safe here.
   if (transcript.transcriptionId) await forgetTranscript(target, transcript.transcriptionId);

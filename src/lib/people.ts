@@ -1,9 +1,9 @@
 import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { company, person } from "@/db/schema";
+import { company, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
-import { isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
+import { type Conn, isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 
@@ -73,18 +73,19 @@ async function saveError(error: unknown, email: string | null): Promise<SaveResu
   throw error;
 }
 
-export async function createPerson(actorId: string, input: PersonInput): Promise<SaveResult> {
+// In a savepoint: a refused write leaves the caller's transaction usable.
+export async function createPerson(actorId: string, input: PersonInput, conn: Conn = db): Promise<SaveResult> {
   try {
-    const [row] = await db.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id });
+    const [row] = await conn.transaction((tx) => tx.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id }));
     return { ok: true, id: row.id };
   } catch (error) {
     return saveError(error, input.email);
   }
 }
 
-export async function updatePerson(id: string, input: PersonInput): Promise<SaveResult> {
+export async function updatePerson(id: string, input: PersonInput, conn: Conn = db): Promise<SaveResult> {
   try {
-    const [row] = await db.update(person).set({ ...input, updatedAt: new Date() }).where(eq(person.id, id)).returning({ id: person.id });
+    const [row] = await conn.transaction((tx) => tx.update(person).set({ ...input, updatedAt: new Date() }).where(eq(person.id, id)).returning({ id: person.id }));
     return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
   } catch (error) {
     return saveError(error, input.email);
@@ -96,6 +97,8 @@ export function deletePerson(id: string) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ id: person.id });
+    // What voice notes changed on the person (before/after values) goes with them.
+    await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
   });
 }

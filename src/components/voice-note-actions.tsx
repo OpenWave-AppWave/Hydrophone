@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { deleteVoiceNoteAction, retryTranscriptionAction } from "@/app/(app)/voice/actions";
+import { rerunExtractionAction } from "@/app/(app)/voice/proposals-actions";
 
 export function RetryTranscription({ id }: { id: string }) {
   const t = useTranslations();
@@ -39,6 +40,31 @@ export function RetryTranscription({ id }: { id: string }) {
     >
       {!pending && <RotateCw aria-hidden="true" />}
       {t("voice.retry")}
+    </Button>
+  );
+}
+
+/** Asks the LLM again for proposed changes from the same transcript (after a failure, Dismiss or without proposals). */
+export function RerunExtraction({ id, first = false }: { id: string; first?: boolean }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      pending={pending}
+      className="justify-self-start max-md:h-11"
+      onClick={() =>
+        startTransition(async () => {
+          const result = await rerunExtractionAction(id);
+          toast(result.ok ? { title: t("voice.proposals.rerunning") } : { variant: "error", title: t(`errors.${result.error}`) });
+        })
+      }
+    >
+      {!pending && <RotateCw aria-hidden="true" />}
+      {t(first ? "voice.proposals.suggest" : "voice.proposals.rerun")}
     </Button>
   );
 }

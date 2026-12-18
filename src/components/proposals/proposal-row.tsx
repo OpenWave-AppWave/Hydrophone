@@ -1,0 +1,246 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { Field } from "@/components/field";
+import { NativeSelect } from "@/components/native-select";
+import { Textarea } from "@/components/textarea";
+import { Label } from "@/components/ui/label";
+import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
+import { MAX } from "@/lib/crm-input";
+import { type Candidates, FIELDS, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
+
+export type ProposalView = {
+  id: string;
+  position: number;
+  kind: ProposalKind;
+  targetId: string | null;
+  payload: Payload;
+  candidates: Candidates | null;
+  status: "proposed" | "applied" | "skipped" | "failed";
+  error: string | null;
+};
+export type RecordOptions = { person: Option[]; company: Option[]; deal: Option[] };
+export type RowState = { include: boolean; values: Record<string, string>; target: string };
+
+const AREA: Record<ProposalKind, string> = {
+  create_person: "people",
+  update_person: "people",
+  create_company: "companies",
+  update_company: "companies",
+  create_deal: "deals",
+  update_deal: "deals",
+  create_task: "tasks",
+  add_note: "notes",
+};
+const labelKey = (kind: ProposalKind, field: string) =>
+  field === "companyId" ? `${AREA[kind]}.fields.company` : field === "personId" ? "deals.fields.person" : field === "link" ? "voice.proposals.about" : field === "body" ? "voice.proposals.noteBody" : `${AREA[kind]}.fields.${field}`;
+const INPUT_TYPE: Record<string, string> = { email: "email", phone: "tel", expectedClose: "date", dueDate: "date", dueTime: "time" };
+const MAX_LENGTH: Record<string, number> = { firstName: MAX.name, lastName: MAX.name, name: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title, city: MAX.city, website: MAX.website };
+
+/** The name a proposal is about, for its heading and the checkbox's label. */
+export function subject(p: ProposalView, values: Record<string, string>) {
+  if (p.kind === "create_person") return [values.firstName, values.lastName].filter(Boolean).join(" ");
+  if (p.kind === "create_company") return values.name ?? "";
+  if (p.kind === "create_deal" || p.kind === "create_task") return values.title ?? "";
+  if (p.kind === "add_note") return "";
+  return (p.targetId && p.payload.labels?.[p.targetId]) ?? "";
+}
+
+/**
+ * One proposal: a checkbox, its kind and subject, the choice between several matching records, and every value as an
+ * editable field (updates show the value before under each field).
+ */
+export function ProposalRow({
+  p,
+  state,
+  onChange,
+  errors,
+  failed,
+  newRecords,
+  options,
+}: {
+  p: ProposalView;
+  state: RowState;
+  onChange: (next: RowState) => void;
+  errors: Record<string, string> | undefined;
+  failed: string | undefined;
+  newRecords: { ref: string; type: "person" | "company"; label: string }[];
+  options: RecordOptions;
+}) {
+  const t = useTranslations();
+  const id = `proposal-${p.id}`;
+  const update = p.kind.startsWith("update");
+  const fields = FIELDS[p.kind].filter((f) => !update || f in p.payload.values);
+  const set = (field: string, value: string) => onChange({ ...state, values: { ...state.values, [field]: value } });
+  const errorText = (field: string) => (errors?.[field] ? t(`errors.${errors[field]}`) : undefined);
+  const name = subject(p, state.values);
+  const labels = p.payload.labels ?? {};
+  const shown = (value: string | undefined, field: string) => {
+    if (!value) return t("voice.proposals.empty");
+    if (field === "stage") return t(`deals.stages.${value}`);
+    return labels[value] ?? value;
+  };
+  const target = p.candidates?.target;
+  const targetType = p.kind.includes("person") ? "person" : p.kind.includes("company") ? "company" : "deal";
+
+  // A record picker: the matches when the transcript was ambiguous, otherwise new records of this set and every record.
+  const picker = (field: string) => {
+    const type = field === "companyId" ? "company" : field === "personId" ? "person" : null;
+    const choice = p.candidates?.[field];
+    const value = state.values[field] ?? "";
+    const known = (ref: string) => labels[ref] ?? newRecords.find((n) => `${n.type}:${n.ref}` === ref || n.ref === ref)?.label;
+    const groups = (["person", "company", "deal"] as const).filter((g) => !type || g === type);
+    const pickerId = `${id}-${field}`;
+    return (
+      <div key={field} className="grid gap-1.5">
+        <Label htmlFor={pickerId}>{t(labelKey(p.kind, field))}</Label>
+        <NativeSelect
+          id={pickerId}
+          value={value}
+          onChange={(e) => set(field, e.target.value)}
+          aria-invalid={errors?.[field] ? true : undefined}
+          aria-describedby={errors?.[field] ? `${pickerId}-error` : undefined}
+          className="w-full max-md:h-11"
+        >
+          <option value="">{choice ? t("voice.assignPick") : t("voice.proposals.none")}</option>
+          {choice
+            ? choice.options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))
+            : groups.map((g) => {
+                const prefix = type ? "" : `${g}:`;
+                const fresh = newRecords.filter((n) => n.type === g);
+                const all = [...fresh.map((n) => ({ id: `${prefix}${n.ref}`, label: t("voice.proposals.newRecord", { name: n.label }) })), ...options[g].map((o) => ({ id: `${prefix}${o.id}`, label: o.label }))];
+                // A record created since the page loaded still shows by name.
+                if (value && value.startsWith(prefix) && !all.some((o) => o.id === value) && known(value)) all.unshift({ id: value, label: known(value)! });
+                return (
+                  <optgroup key={g} label={t(`voice.parent.${g}`)}>
+                    {all.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+        </NativeSelect>
+        {errors?.[field] && (
+          <p id={`${pickerId}-error`} className="text-xs text-destructive">
+            {errorText(field)}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <li className="grid gap-3 rounded-md border border-border bg-background/70 p-3" data-proposal={p.kind}>
+      <div className="flex items-start gap-3">
+        <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent max-md:-m-3.5 max-md:size-11">
+          <input
+            type="checkbox"
+            checked={state.include}
+            onChange={(e) => onChange({ ...state, include: e.target.checked })}
+            aria-label={t("voice.proposals.include", { kind: t(`voice.proposals.kinds.${p.kind}`), name })}
+            className="size-4 cursor-pointer accent-[var(--brand-ink)]"
+          />
+        </label>
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium">{t(`voice.proposals.kinds.${p.kind}`)}</span>
+          {name && <span className="[overflow-wrap:anywhere] text-text-secondary">{name}</span>}
+        </p>
+      </div>
+      {failed && (
+        <p className="text-sm text-destructive" role="alert">
+          {t(`voice.proposals.failed.${["not_found", "email_taken", "changed", "company_missing", "person_missing", "person_not_in_company", "owner_inactive", "assignee_inactive"].includes(failed) ? failed : "other"}`)}
+        </p>
+      )}
+      {state.include && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {target && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor={`${id}-target`}>{t(`voice.proposals.which.${targetType}`)}</Label>
+              <NativeSelect
+                id={`${id}-target`}
+                value={state.target}
+                onChange={(e) => onChange({ ...state, target: e.target.value })}
+                aria-invalid={errors?.target ? true : undefined}
+                aria-describedby={errors?.target ? `${id}-target-error` : `${id}-target-help`}
+                className="w-full max-md:h-11"
+              >
+                <option value="">{t("voice.assignPick")}</option>
+                {target.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {t("voice.proposals.existing", { name: o.label })}
+                  </option>
+                ))}
+                {target.allowNew && <option value="new">{t(`voice.proposals.createNew.${targetType}`)}</option>}
+              </NativeSelect>
+              <p id={`${id}-target-help`} className="text-xs text-muted-foreground">
+                {t(target.allowNew ? "voice.proposals.duplicateHelp" : "voice.proposals.ambiguousHelp")}
+              </p>
+              {errors?.target && (
+                <p id={`${id}-target-error`} className="text-xs text-destructive">
+                  {errorText("target")}
+                </p>
+              )}
+            </div>
+          )}
+          {fields.map((field) => {
+            if (field === "companyId" || field === "personId" || field === "link") return picker(field);
+            const fieldId = `${id}-${field}`;
+            const label = t(labelKey(p.kind, field));
+            const help = update ? t("voice.proposals.before", { value: shown(p.payload.before?.[field], field) }) : undefined;
+            if (field === "currency" || field === "stage") {
+              return (
+                <div key={field} className="grid gap-1.5">
+                  <Label htmlFor={fieldId}>{label}</Label>
+                  <NativeSelect id={fieldId} value={state.values[field] ?? ""} onChange={(e) => set(field, e.target.value)} aria-describedby={help ? `${fieldId}-help` : undefined} className="w-full max-md:h-11">
+                    {(field === "currency" ? CURRENCIES : DEAL_STAGES).map((v) => (
+                      <option key={v} value={v}>
+                        {field === "stage" ? t(`deals.stages.${v}`) : v}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  {help && (
+                    <p id={`${fieldId}-help`} className="text-xs text-muted-foreground">
+                      {help}
+                    </p>
+                  )}
+                </div>
+              );
+            }
+            if (field === "body") {
+              return (
+                <div key={field} className="sm:col-span-2">
+                  <Textarea id={fieldId} label={label} rows={3} maxLength={MAX.note} value={state.values.body ?? ""} onChange={(e) => set(field, e.target.value)} error={errorText(field)} className="w-full" />
+                </div>
+              );
+            }
+            return (
+              <Field
+                key={field}
+                id={fieldId}
+                label={label}
+                type={INPUT_TYPE[field] ?? "text"}
+                inputMode={field === "amount" ? "decimal" : undefined}
+                maxLength={MAX_LENGTH[field] ?? (field === "title" ? MAX.task : undefined)}
+                value={state.values[field] ?? ""}
+                onChange={(e) => set(field, e.target.value)}
+                help={help ?? (field === "amount" ? t("deals.fields.amountHelp") : undefined)}
+                error={errorText(field)}
+                autoComplete="off"
+                className="max-md:h-11"
+              />
+            );
+          })}
+        </div>
+      )}
+      {state.include && p.payload.dropped?.length ? (
+        <p className="text-xs text-muted-foreground">{t("voice.proposals.dropped", { fields: p.payload.dropped.map((f) => t(labelKey(p.kind, f))).join(", ") })}</p>
+      ) : null}
+    </li>
+  );
+}

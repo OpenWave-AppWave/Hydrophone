@@ -1,9 +1,9 @@
-import { and, asc, count, eq, gte, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
-import { company, deal, note, person, task, user } from "@/db/schema";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { company, deal, note, person, task, user, voiceChange } from "@/db/schema";
 import type { TaskInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { PAGE_SIZE } from "@/lib/people";
-import { actorIsActive, isForeignKeyViolation, type Tx } from "@/lib/team";
+import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { addDays } from "@/lib/warsaw";
 
 export type TaskLink = { personId: string } | { companyId: string } | { dealId: string };
@@ -104,9 +104,9 @@ async function saved(work: () => Promise<TaskResult>): Promise<TaskResult> {
   }
 }
 
-export function createTask(actorId: string, input: TaskInput) {
+export function createTask(actorId: string, input: TaskInput, conn: Conn = db) {
   return saved(() =>
-    db.transaction(async (tx): Promise<TaskResult> => {
+    conn.transaction(async (tx): Promise<TaskResult> => {
       const problem = await assigneeProblem(tx, input.assigneeId, null);
       if (problem) return problem;
       const [row] = await tx
@@ -165,15 +165,19 @@ export function reopenTask(id: string) {
 
 /** Final; its "Task done" entry stays on the timeline (link cleared). */
 export async function deleteTask(id: string) {
-  const rows = await db.delete(task).where(eq(task.id, id)).returning({ id: task.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx.delete(task).where(eq(task.id, id)).returning({ id: task.id });
+    await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    return rows.length > 0;
+  });
 }
 
 /** Inside a record's delete: its done tasks meant only the record and go with it; open ones stay, unlinked (foreign key). */
 export async function deleteDoneTasks(tx: Tx, link: TaskLink) {
   // Locked first, so a task completed or reopened meanwhile is neither left behind done nor deadlocked against.
   await tx.select({ id: task.id }).from(task).where(linkWhere(link)).for("update");
-  await tx.delete(task).where(and(linkWhere(link), isNotNull(task.doneAt)));
+  const done = await tx.delete(task).where(and(linkWhere(link), isNotNull(task.doneAt))).returning({ id: task.id });
+  if (done.length) await tx.delete(voiceChange).where(inArray(voiceChange.recordId, done.map((t) => t.id)));
 }
 
 /** The reminder email's tasks: open, assigned to the member, due `today` or earlier. */

@@ -1,0 +1,372 @@
+import { and, asc, eq, inArray, notInArray, or } from "drizzle-orm";
+import { z } from "zod";
+import { company, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
+import { createCompany, updateCompany } from "@/lib/companies";
+import { type CompanyInput, companyInput, dealInput, noteInput, type PersonInput, personInput, taskInput } from "@/lib/crm-input";
+import type { Stage } from "@/lib/crm-constants";
+import { createDeal, updateDeal } from "@/lib/deals";
+import { db } from "@/lib/db";
+import { currentValues } from "@/lib/extraction/context";
+import { REF_FIELDS } from "@/lib/extraction/normalise";
+import { type Candidates, FIELDS, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
+import type { NoteParent } from "@/lib/notes";
+import { createPerson, updatePerson } from "@/lib/people";
+import { createTask } from "@/lib/tasks";
+import { isForeignKeyViolation, type Tx } from "@/lib/team";
+
+/**
+ * Confirm, Undo and Dismiss of a voice note's proposals (constitution IV). Confirm writes the ticked proposals, as the
+ * member edited them, in one transaction through the same data functions and schemas as the manual forms, with a
+ * `voice_change` row per change; one failing item rolls everything back and is marked, so nothing is half-applied.
+ */
+export type ConfirmItem = { id: string; include: boolean; values: Record<string, string>; choices: Record<string, string> };
+export type ChangeType = RecordType | "task" | "note";
+export type UndoData = { noteId: string; version: number; changes: string[]; stamps: { type: ChangeType; id: string; at: string }[]; attached: boolean };
+export type ConfirmResult =
+  | { ok: true; undo: UndoData; applied: number }
+  | { ok: false; error: "changed" }
+  | { ok: false; error: "invalid"; fields: Record<string, Record<string, string>>; failed: Record<string, string> };
+
+const RANK: Record<ProposalKind, number> = { create_company: 0, update_company: 0, create_person: 1, update_person: 1, create_deal: 2, update_deal: 2, create_task: 3, add_note: 4 };
+const TABLES = { person, company, deal, task } as const;
+const PARENT_KEY = { person: "personId", company: "companyId", deal: "dealId" } as const;
+
+class Rollback extends Error {
+  constructor(readonly fields: Record<string, Record<string, string>>, readonly failed: Record<string, string>) {
+    super("rollback");
+  }
+}
+
+/** Field errors of a manual-form schema as message codes, like `parseForm`. */
+function check<S extends z.ZodType>(schema: S, value: unknown): { data: z.output<S>; errors?: undefined } | { data?: undefined; errors: Record<string, string> } {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return { data: parsed.data };
+  const errors: Record<string, string> = {};
+  for (const issue of parsed.error.issues) errors[String(issue.path[0])] ??= issue.message;
+  return { errors };
+}
+
+const changed = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+
+export async function confirmProposals(noteId: string, version: number, items: ConfirmItem[], actorId: string): Promise<ConfirmResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ status: note.extractionStatus, version: note.extractionVersion, personId: note.personId, companyId: note.companyId, dealId: note.dealId })
+        .from(note)
+        .where(and(eq(note.id, noteId), eq(note.kind, "voice")))
+        .for("update");
+      if (!current || current.status !== "proposed" || current.version !== version) return { ok: false, error: "changed" } as const;
+      const rows = await tx.select().from(voiceProposal).where(eq(voiceProposal.noteId, noteId)).orderBy(asc(voiceProposal.position));
+      const chosen = new Map(items.filter((i) => i.include).map((i) => [i.id, i]));
+      const included = rows.filter((r) => chosen.has(r.id)).sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.position - b.position);
+      const positions = new Map(included.map((r) => [`#${r.position}`, r]));
+
+      const fields: Record<string, Record<string, string>> = {};
+      const failed: Record<string, string> = {};
+      // Records created or chosen by earlier proposals of the set, by `#position`.
+      const made = new Map<string, string>();
+      const changes: (typeof voiceChange.$inferInsert)[] = [];
+      const touched: { type: ChangeType; id: string }[] = [];
+      const record = (type: ChangeType, id: string, field: string | null, before: unknown, after: unknown) =>
+        changes.push({ noteId, recordType: type, recordId: id, field, before: before ?? null, after: after ?? null, actorId });
+      const results = new Map<string, string>();
+      const applied = new Map<string, Record<string, string>>();
+
+      for (const row of included) {
+        const item = chosen.get(row.id)!;
+        const payload = row.payload as Payload;
+        const candidates = (row.candidates ?? {}) as Candidates;
+        const errors: Record<string, string> = {};
+        // The member's edits, only for this kind's fields (updates: only the fields proposed).
+        const values = { ...payload.values };
+        for (const field of FIELDS[row.kind]) {
+          const edited = item.values[field];
+          if (typeof edited === "string" && (field in values || !row.kind.startsWith("update"))) values[field] = edited.slice(0, 10_000);
+        }
+        // Choices among several matches; a record picker may also name any existing record or a new one of this set.
+        let target = row.targetId;
+        for (const [field, choice] of Object.entries(candidates)) {
+          const pickedValue = item.choices[field] ?? (field === "target" ? (row.targetId ?? "") : values[field]);
+          const allowed = choice.options.some((o) => o.id === pickedValue) || (choice.allowNew && pickedValue === "new");
+          if (!allowed) errors[field] = "choose";
+          else if (field === "target") target = pickedValue === "new" ? null : pickedValue;
+          else values[field] = pickedValue;
+        }
+        // Kept as edited, refs to new records of the set unresolved: a confirm after Undo resolves them again.
+        const stored = { ...values };
+        const resolve = (ref: string) => {
+          if (!ref) return { ok: true, id: "" } as const;
+          if (ref.startsWith("#")) return positions.has(ref) ? ({ ok: true, id: made.get(ref) ?? "" } as const) : ({ ok: true, id: "" } as const);
+          return z.uuid().safeParse(ref).success ? ({ ok: true, id: ref } as const) : ({ ok: false } as const);
+        };
+        for (const field of REF_FIELDS) {
+          if (!values[field] || field === "link") continue;
+          const r = resolve(values[field]);
+          if (r.ok) values[field] = r.id;
+          else errors[field] = "not_found";
+        }
+        let link: NoteParent | null = null;
+        if (values.link) {
+          const [, type, ref] = /^(person|company|deal):(.+)$/.exec(values.link) ?? [];
+          const r = type ? resolve(ref) : ({ ok: false } as const);
+          if (!r.ok) errors.link = "not_found";
+          else if (r.id) link = { [PARENT_KEY[type as RecordType]]: r.id } as NoteParent;
+        }
+        if (Object.keys(errors).length) {
+          fields[row.id] = errors;
+          continue;
+        }
+
+        const result = await applyOne(tx, row.kind, target, values, link, actorId, { record, touched, current }, payload.before);
+        if ("errors" in result) fields[row.id] = result.errors;
+        else if ("error" in result) failed[row.id] = result.error;
+        else {
+          made.set(`#${row.position}`, result.id);
+          results.set(row.id, result.id);
+          applied.set(row.id, stored);
+        }
+      }
+      if (Object.keys(fields).length || Object.keys(failed).length) throw new Rollback(fields, failed);
+
+      const inserted = changes.length ? await tx.insert(voiceChange).values(changes).returning({ id: voiceChange.id }) : [];
+      for (const row of rows) {
+        const id = results.get(row.id);
+        await tx
+          .update(voiceProposal)
+          .set(id ? { status: "applied", resultId: id, error: null, payload: { ...(row.payload as Payload), values: applied.get(row.id)! } } : { status: "skipped", error: null })
+          .where(eq(voiceProposal.id, row.id));
+      }
+      // A note recorded outside a record's page goes onto the first person (or company, deal) the set touched.
+      const unassigned = !current.personId && !current.companyId && !current.dealId;
+      const home = unassigned ? (["person", "company", "deal"] as const).map((type) => touched.find((t) => t.type === type)).find(Boolean) : undefined;
+      const parent = home ? { [PARENT_KEY[home.type as RecordType]]: home.id } : {};
+      await tx
+        .update(note)
+        .set({ extractionStatus: "applied", extractionError: null, extractionVersion: version + 1, ...parent })
+        .where(eq(note.id, noteId));
+
+      const stamps: UndoData["stamps"] = [];
+      for (const type of ["person", "company", "deal", "task"] as const) {
+        const ids = [...new Set(touched.filter((t) => t.type === type).map((t) => t.id))];
+        if (!ids.length) continue;
+        const table = TABLES[type];
+        for (const r of await tx.select({ id: table.id, at: table.updatedAt }).from(table).where(inArray(table.id, ids))) stamps.push({ type, id: r.id, at: r.at.toISOString() });
+      }
+      return { ok: true, applied: results.size, undo: { noteId, version: version + 1, changes: inserted.map((r) => r.id), stamps, attached: Boolean(home) } } as const;
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+    for (const [id, code] of Object.entries(error.failed)) await db.update(voiceProposal).set({ status: "failed", error: code }).where(eq(voiceProposal.id, id));
+    return { ok: false, error: "invalid", fields: error.fields, failed: error.failed };
+  }
+}
+
+type Sink = {
+  record: (type: ChangeType, id: string, field: string | null, before: unknown, after: unknown) => void;
+  touched: { type: ChangeType; id: string }[];
+  current: { personId: string | null; companyId: string | null; dealId: string | null };
+};
+type Applied = { id: string } | { error: string } | { errors: Record<string, string> };
+
+/**
+ * Writes one proposal; `target` set on a create means the member picked an existing record instead. Created records
+ * get a `voice_change` row without values: what they hold lives in the record (and goes with it).
+ */
+async function applyOne(
+  tx: Tx,
+  kind: ProposalKind,
+  target: string | null,
+  values: Record<string, string>,
+  link: NoteParent | null,
+  actorId: string,
+  sink: Sink,
+  proposedBefore: Record<string, string> | undefined,
+): Promise<Applied> {
+  const type = TARGET_TYPE[kind];
+  if (type && type !== "deal" && target) {
+    const before = await currentValues(tx, type, target, true);
+    if (!before) return { error: "not_found" };
+    // An existing record chosen for a new one: its fields are filled in where the note says more.
+    const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
+    const parsed = check(type === "person" ? personInput : companyInput, { ...before.form, ...updates });
+    if (parsed.errors) return { errors: parsed.errors };
+    const saved = type === "person" ? await updatePerson(target, parsed.data as PersonInput, tx) : (await updateCompany(target, parsed.data as CompanyInput, tx)) ? { ok: true as const } : { ok: false as const, error: "not_found" };
+    if (!saved.ok) return { error: saved.error };
+    await diff(tx, type, target, before.raw, sink);
+    return { id: target };
+  }
+  switch (kind) {
+    case "create_person":
+    case "create_company": {
+      const t = kind === "create_person" ? "person" : "company";
+      const parsed = check(t === "person" ? personInput : companyInput, values);
+      if (parsed.errors) return { errors: parsed.errors };
+      const saved = t === "person" ? await createPerson(actorId, parsed.data as PersonInput, tx) : { ok: true as const, id: await createCompany(actorId, parsed.data as CompanyInput, tx) };
+      if (!saved.ok) return { error: saved.error };
+      sink.record(t, saved.id, null, null, null);
+      sink.touched.push({ type: t, id: saved.id });
+      return { id: saved.id };
+    }
+    case "update_person":
+    case "update_company":
+      return { error: "not_found" };
+    case "create_deal": {
+      const parsed = check(dealInput, { ...values, ownerId: actorId, lostReason: "" });
+      if (parsed.errors) return { errors: parsed.errors };
+      const saved = await createDeal(actorId, parsed.data, tx);
+      if (!saved.ok) return { error: saved.error };
+      sink.record("deal", saved.id, null, null, null);
+      sink.touched.push({ type: "deal", id: saved.id });
+      return { id: saved.id };
+    }
+    case "update_deal": {
+      const before = target ? await currentValues(tx, "deal", target, true) : null;
+      if (!before) return { error: "not_found" };
+      const parsed = check(dealInput, { ...before.form, ...values });
+      if (parsed.errors) return { errors: parsed.errors };
+      // The stage the member saw: a deal moved since then is refused (`changed`), not moved back.
+      const saved = await updateDeal(target!, actorId, parsed.data, (proposedBefore?.stage ?? before.form.stage) as Stage, tx);
+      if (!saved.ok) return { error: saved.error };
+      await diff(tx, "deal", target!, before.raw, sink);
+      return { id: target! };
+    }
+    case "create_task": {
+      const parsed = check(taskInput, { title: values.title, dueDate: values.dueDate ?? "", dueTime: values.dueTime ?? "", assigneeId: actorId, personId: "", companyId: "", dealId: "", ...link });
+      if (parsed.errors) return { errors: parsed.errors };
+      const saved = await createTask(actorId, parsed.data, tx);
+      if (!saved.ok) return { error: saved.error };
+      sink.record("task", saved.id, null, null, null);
+      sink.touched.push({ type: "task", id: saved.id });
+      return { id: saved.id };
+    }
+    case "add_note": {
+      const parsed = check(noteInput, { body: values.body });
+      if (parsed.errors) return { errors: parsed.errors };
+      // Without a record of its own the summary goes where the voice note is, or onto the first record of the set.
+      const first = (["person", "company", "deal"] as const).map((type) => sink.touched.find((t) => t.type === type)).find(Boolean);
+      const { current } = sink;
+      const parent: NoteParent | null =
+        link ??
+        (current.personId ? { personId: current.personId } : current.companyId ? { companyId: current.companyId } : current.dealId ? { dealId: current.dealId } : first ? ({ [PARENT_KEY[first.type as RecordType]]: first.id } as NoteParent) : null);
+      if (!parent) return { errors: { link: "choose" } };
+      try {
+        const [row] = await tx.transaction((t) => t.insert(note).values({ ...parent, authorId: actorId, body: parsed.data.body }).returning({ id: note.id }));
+        sink.record("note", row.id, null, null, null);
+        const [key, recordId] = Object.entries(parent)[0] as [string, string];
+        sink.touched.push({ type: key.replace("Id", "") as RecordType, id: recordId });
+        return { id: row.id };
+      } catch (error) {
+        if (isForeignKeyViolation(error)) return { error: "not_found" };
+        throw error;
+      }
+    }
+  }
+}
+
+/** One `voice_change` row per column the write changed, with the stored values before and after. */
+async function diff(tx: Tx, type: RecordType, id: string, before: Record<string, unknown>, sink: Sink) {
+  const after = (await currentValues(tx, type, id))!.raw;
+  for (const field of Object.keys(before)) if (field !== "id" && changed(before[field], after[field])) sink.record(type, id, field, before[field], after[field]);
+  sink.touched.push({ type, id });
+}
+
+/**
+ * Undo of a confirm: refused when the note was confirmed or re-run since, any record it wrote changed since, or
+ * another note or task now refers to a record it created. Updated fields go back to their values before (with the
+ * reverse rows added), created records are deleted with their history rows, the note leaves the record it was put on
+ * and its proposals can be confirmed again.
+ */
+export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok: true } | { ok: false; error: "changed" }> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: note.extractionStatus, version: note.extractionVersion })
+      .from(note)
+      .where(eq(note.id, undo.noteId))
+      .for("update");
+    if (!current || current.status !== "applied" || current.version !== undo.version) return { ok: false, error: "changed" } as const;
+    for (const stamp of undo.stamps) {
+      const table = TABLES[stamp.type as keyof typeof TABLES];
+      const [row] = await tx.select({ at: table.updatedAt }).from(table).where(eq(table.id, stamp.id)).for("update");
+      if (!row || row.at.toISOString() !== stamp.at) return { ok: false, error: "changed" } as const;
+    }
+    const found = undo.changes.length ? await tx.select().from(voiceChange).where(and(inArray(voiceChange.id, undo.changes), eq(voiceChange.noteId, undo.noteId))) : [];
+    // In the order they were written: a field two proposals changed goes back to its first value before.
+    const rows = undo.changes.map((id) => found.find((r) => r.id === id)).filter((r) => r !== undefined);
+    const created = (type: ChangeType) => rows.filter((r) => !r.field && r.recordType === type).map((r) => r.recordId);
+    const [people, companies, deals] = [created("person"), created("company"), created("deal")];
+    if (people.length || companies.length || deals.length) {
+      const refers = <T extends typeof note | typeof task>(table: T) =>
+        or(people.length ? inArray(table.personId, people) : undefined, companies.length ? inArray(table.companyId, companies) : undefined, deals.length ? inArray(table.dealId, deals) : undefined);
+      const ownNotes = [undo.noteId, ...created("note")];
+      const ownTasks = created("task");
+      const [otherNote] = await tx.select({ id: note.id }).from(note).where(and(refers(note), notInArray(note.id, ownNotes))).limit(1);
+      const [otherTask] = await tx.select({ id: task.id }).from(task).where(and(refers(task), ownTasks.length ? notInArray(task.id, ownTasks) : undefined)).limit(1);
+      // Deleting the record would take someone else's note with it.
+      if (otherNote || otherTask) return { ok: false, error: "changed" } as const;
+    }
+    if (undo.attached) await tx.update(note).set({ personId: null, companyId: null, dealId: null }).where(eq(note.id, undo.noteId));
+
+    const reverse = new Map<string, typeof voiceChange.$inferInsert>();
+    const updates = new Map<string, { type: RecordType; values: Record<string, unknown> }>();
+    for (const r of rows.filter((r) => r.field)) {
+      const entry = updates.get(r.recordId) ?? { type: r.recordType as RecordType, values: {} };
+      // Stored as JSON: the one timestamp among the columns a proposal can change comes back as a Date.
+      if (!(r.field! in entry.values)) entry.values[r.field!] = r.field === "closedAt" && r.before ? new Date(r.before as string) : r.before;
+      updates.set(r.recordId, entry);
+      const key = `${r.recordId}:${r.field}`;
+      const first = reverse.get(key);
+      reverse.set(key, { noteId: undo.noteId, recordType: r.recordType, recordId: r.recordId, field: r.field, before: r.after, after: first ? first.after : r.before, actorId });
+    }
+    for (const [id, { type, values }] of updates) {
+      const table = TABLES[type];
+      const stage = type === "deal" && values.stage ? (await tx.select({ stage: deal.stage }).from(deal).where(eq(deal.id, id)))[0]?.stage : undefined;
+      await tx
+        .update(table)
+        .set({ ...values, updatedAt: new Date() })
+        .where(eq(table.id, id));
+      if (stage) await tx.insert(dealStageChange).values({ dealId: id, fromStage: stage, toStage: values.stage as typeof stage, actorId });
+    }
+    // Created records, the dependent ones first (a new deal's summary note before the deal).
+    const order: ChangeType[] = ["note", "task", "deal", "person", "company"];
+    for (const type of order) {
+      const ids = rows.filter((r) => !r.field && r.recordType === type).map((r) => r.recordId);
+      if (!ids.length) continue;
+      const table = type === "note" ? note : TABLES[type];
+      await tx.delete(table).where(inArray(table.id, ids));
+      await tx.delete(voiceChange).where(inArray(voiceChange.recordId, ids));
+    }
+    if (reverse.size) await tx.insert(voiceChange).values([...reverse.values()]);
+    await tx.update(voiceProposal).set({ status: "proposed", resultId: null, error: null }).where(and(eq(voiceProposal.noteId, undo.noteId), eq(voiceProposal.status, "applied")));
+    await tx.update(voiceProposal).set({ status: "proposed" }).where(and(eq(voiceProposal.noteId, undo.noteId), eq(voiceProposal.status, "skipped")));
+    await tx
+      .update(note)
+      .set({ extractionStatus: "proposed", extractionVersion: undo.version + 1 })
+      .where(eq(note.id, undo.noteId));
+    return { ok: true } as const;
+  });
+}
+
+/** Hides the proposals of a note; Re-run brings new ones. */
+export async function dismissProposals(noteId: string) {
+  const rows = await db
+    .update(note)
+    .set({ extractionStatus: "dismissed" })
+    .where(and(eq(note.id, noteId), eq(note.kind, "voice"), inArray(note.extractionStatus, ["proposed", "failed"])))
+    .returning({ id: note.id });
+  return rows.length > 0;
+}
+
+/** Queues a fresh extraction of the same transcript (not after a confirm: that would propose the same changes twice). */
+export async function rerunExtraction(noteId: string) {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(note)
+      .set({ extractionStatus: "pending", extractionError: null })
+      .where(and(eq(note.id, noteId), eq(note.kind, "voice"), eq(note.transcriptStatus, "done"), inArray(note.extractionStatus, ["none", "proposed", "failed", "dismissed"])))
+      .returning({ id: note.id });
+    if (!rows.length) return false;
+    await tx.delete(voiceProposal).where(eq(voiceProposal.noteId, noteId));
+    return true;
+  });
+}

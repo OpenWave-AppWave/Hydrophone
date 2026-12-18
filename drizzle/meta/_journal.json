@@ -57,6 +57,20 @@
       "when": 1797552944510,
       "tag": "0007_voice_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797556784215,
+      "tag": "0008_voice_to_crm",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797560100938,
+      "tag": "0009_voice_recorded_at",
+      "breakpoints": true
     }
   ]
 }

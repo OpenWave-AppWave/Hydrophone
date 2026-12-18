@@ -6,6 +6,9 @@ import { PgBoss } from "pg-boss";
  */
 export const TRANSCRIBE_QUEUE = "transcribe";
 export const TRANSCRIBE_OPTIONS = { policy: "stately", retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 } as const;
+/** `extract` (006): proposed CRM changes from a transcript, one job per note, one retry for a passing provider failure. */
+export const EXTRACT_QUEUE = "extract";
+export const EXTRACT_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
 
 let started: Promise<PgBoss> | undefined;
 
@@ -16,6 +19,7 @@ function boss() {
     client.on("error", (error) => console.error("pg-boss error", error instanceof Error ? error.message : error));
     await client.start();
     await client.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);
+    await client.createQueue(EXTRACT_QUEUE, EXTRACT_OPTIONS);
     return client;
   })().catch((error) => {
     started = undefined;
@@ -29,4 +33,9 @@ export async function queueTranscription(ids: string[]) {
   if (!ids.length) return;
   const client = await boss();
   for (const id of ids) await client.send(TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
+}
+
+/** Queues the extraction of proposed changes from a voice note's transcript; `client`: the worker's own pg-boss. */
+export async function queueExtraction(id: string, client?: PgBoss) {
+  await (client ?? (await boss())).send(EXTRACT_QUEUE, { noteId: id }, { singletonKey: id });
 }

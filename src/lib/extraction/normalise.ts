@@ -1,0 +1,167 @@
+import type { z } from "zod";
+import { companyInput, dealInput, noteInput, personInput, taskInput } from "@/lib/crm-input";
+import type { ExtractionContext } from "@/lib/extraction/context";
+import { type Answer, type Candidates, type Option, type Payload, type ProposalKind, type RecordType, type StoredProposal, TARGET_TYPE } from "@/lib/extraction/schema";
+
+/**
+ * Turns the model's answer (already zod-checked) into stored proposals (SR-001): aliases mapped back to ids (unknown
+ * ones rejected), every value checked with the manual forms' field schemas (invalid ones dropped and named), updates
+ * reduced to the fields that really change, several matches turned into a choice, and new people or companies that
+ * already exist by email or full name offered as a choice instead of a silent duplicate.
+ */
+export type Lookups = {
+  current: (type: RecordType, id: string) => Promise<{ form: Record<string, string> } | null>;
+  duplicates: (type: "person" | "company", values: Record<string, string>) => Promise<{ options: Option[]; exact: string | null }>;
+};
+
+const SCHEMA_OF: Record<ProposalKind, z.ZodObject> = {
+  create_person: personInput,
+  update_person: personInput,
+  create_company: companyInput,
+  update_company: companyInput,
+  create_deal: dealInput,
+  update_deal: dealInput,
+  create_task: taskInput,
+  add_note: noteInput,
+};
+export const REF_FIELDS = new Set(["companyId", "personId", "link"]);
+const REQUIRED: Partial<Record<ProposalKind, string>> = { create_person: "firstName", create_company: "name", create_deal: "title", create_task: "title", add_note: "body" };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export async function normalise(answer: Answer, context: ExtractionContext, lookups: Lookups): Promise<StoredProposal[]> {
+  const byAlias = new Map(context.records.map((r) => [r.alias.toUpperCase(), r]));
+  // New records by their ref: position in the answer, type and name.
+  const created = new Map<string, { position: number; type: RecordType; label: string }>();
+  answer.proposals.forEach((p, position) => {
+    if (p.kind === "create_person") created.set(p.ref.toUpperCase(), { position, type: "person", label: [p.firstName, p.lastName].filter(Boolean).join(" ") });
+    if (p.kind === "create_company") created.set(p.ref.toUpperCase(), { position, type: "company", label: p.name });
+  });
+  const home = context.home ? byAlias.get(context.home.toUpperCase()) : undefined;
+
+  const out: StoredProposal[] = [];
+  for (const [position, p] of answer.proposals.entries()) {
+    const labels: Record<string, string> = {};
+    const candidates: Candidates = {};
+    // Aliases to refs of the allowed types; `typed` refs carry their type (a task's or note's record).
+    const resolve = (aliases: string[], types: RecordType[], typed = false) => {
+      const options: Option[] = [];
+      for (const alias of aliases) {
+        const key = alias.trim().toUpperCase();
+        const found = byAlias.get(key);
+        const made = created.get(key);
+        const hit = found ? { type: found.type, ref: found.id, label: found.label } : made && made.position !== position ? { type: made.type, ref: `#${made.position}`, label: made.label } : null;
+        if (!hit || !types.includes(hit.type)) continue;
+        const id = typed ? `${hit.type}:${hit.ref}` : hit.ref;
+        if (options.some((o) => o.id === id)) continue;
+        options.push({ id, label: hit.label });
+        labels[id] = hit.label;
+      }
+      return options;
+    };
+    const pick = (field: string, options: Option[]) => {
+      if (options.length > 1) candidates[field] = { options };
+      return options.length === 1 ? options[0].id : "";
+    };
+    const str = (v: string | null) => v?.trim() ?? "";
+    let values: Record<string, string>;
+    let targetId: string | null = null;
+    let subject: Option[] = [];
+
+    switch (p.kind) {
+      case "create_company":
+        values = { name: str(p.name), website: str(p.website), phone: str(p.phone), city: str(p.city) };
+        break;
+      case "update_company":
+        subject = resolve(p.company, ["company"]);
+        values = Object.fromEntries((["name", "website", "phone", "city"] as const).filter((f) => p[f] !== null).map((f) => [f, str(p[f])]));
+        break;
+      case "create_person":
+        values = { firstName: str(p.firstName), lastName: str(p.lastName), email: str(p.email), phone: str(p.phone), title: str(p.title), companyId: pick("companyId", resolve(p.company, ["company"])) };
+        break;
+      case "update_person": {
+        subject = resolve(p.person, ["person"]);
+        values = Object.fromEntries((["firstName", "lastName", "email", "phone", "title"] as const).filter((f) => p[f] !== null).map((f) => [f, str(p[f])]));
+        const company = resolve(p.company, ["company"]);
+        if (company.length) values.companyId = pick("companyId", company);
+        break;
+      }
+      case "create_deal":
+        values = {
+          title: str(p.title),
+          amount: str(p.amount),
+          currency: p.currency ?? "PLN",
+          stage: p.stage ?? "lead",
+          expectedClose: str(p.expectedClose),
+          companyId: pick("companyId", resolve(p.company, ["company"])),
+          personId: pick("personId", resolve(p.person, ["person"])),
+        };
+        break;
+      case "update_deal":
+        subject = resolve(p.deal, ["deal"]);
+        values = Object.fromEntries((["title", "amount", "currency", "stage", "expectedClose"] as const).filter((f) => p[f] !== null).map((f) => [f, str(p[f])]));
+        break;
+      case "create_task":
+      case "add_note": {
+        const link = pick("link", resolve(p.about, ["person", "company", "deal"], true));
+        const fallback = home && !candidates.link ? `${home.type}:${home.id}` : "";
+        if (!link && fallback) labels[fallback] = home!.label;
+        values = p.kind === "add_note" ? { body: str(p.body), link: link || fallback } : { title: str(p.title), dueDate: str(p.dueDate), dueTime: str(p.dueTime), link: link || fallback };
+        break;
+      }
+    }
+
+    // Field by field through the manual forms' schemas: a value they refuse is dropped, not guessed.
+    const shape = SCHEMA_OF[p.kind].shape;
+    const dropped: string[] = [];
+    for (const [field, value] of Object.entries(values)) {
+      if (REF_FIELDS.has(field) || shape[field]?.safeParse(value).success) continue;
+      if (TARGET_TYPE[p.kind] && p.kind.startsWith("update")) delete values[field];
+      else values[field] = "";
+      dropped.push(field);
+    }
+    if (values.dueTime && !values.dueDate) values.dueTime = "";
+    const required = REQUIRED[p.kind];
+    if (required && !values[required]) continue;
+
+    const payload: Payload = { values, labels };
+    const type = TARGET_TYPE[p.kind];
+    if (type && p.kind.startsWith("update")) {
+      if (!subject.length || subject.some((o) => o.id.startsWith("#"))) continue;
+      if (subject.length > 1) candidates.target = { options: subject };
+      else {
+        targetId = subject[0].id;
+        const current = await lookups.current(type, targetId);
+        if (!current) continue;
+        // Only what really changes, compared as the form would store it.
+        for (const field of Object.keys(values)) {
+          if (candidates[field]) continue;
+          const parse = (v: string | undefined) => (REF_FIELDS.has(field) ? v : shape[field].safeParse(v ?? "").data);
+          if (same(parse(values[field]), parse(current.form[field]))) delete values[field];
+        }
+        payload.before = Object.fromEntries(Object.keys(values).map((f) => [f, current.form[f] ?? ""]));
+        const before = payload.before.companyId;
+        if (before) labels[before] ??= context.records.find((r) => r.id === before)?.label ?? "";
+      }
+      if (!Object.keys(values).length) continue;
+    }
+    if (p.kind === "create_person" || p.kind === "create_company") {
+      const found = await lookups.duplicates(p.kind === "create_person" ? "person" : "company", values);
+      if (found.options.length) {
+        candidates.target = { options: found.options, allowNew: true };
+        targetId = found.exact;
+      }
+    }
+    if (dropped.length) payload.dropped = dropped;
+    out.push({ position, kind: p.kind, targetId, payload, candidates: Object.keys(candidates).length ? candidates : null });
+  }
+
+  // A ref to a new record that was dropped links nothing.
+  const kept = new Set(out.map((p) => `#${p.position}`));
+  const live = (ref: string) => !ref.replace(/^\w+:/, "").startsWith("#") || kept.has(ref.replace(/^\w+:/, ""));
+  for (const p of out) {
+    for (const field of REF_FIELDS) if (p.payload.values[field] && !live(p.payload.values[field])) p.payload.values[field] = "";
+    for (const c of Object.values(p.candidates ?? {})) c.options = c.options.filter((o) => live(o.id));
+  }
+  return out;
+}

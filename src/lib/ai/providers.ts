@@ -12,9 +12,13 @@ type Base = keyof typeof DEFAULT_BASES;
 const TIMEOUT_MS = 20_000;
 const MAX_ANSWER = 2 * 1024 * 1024;
 
-export type AiErrorCode = "invalid_key" | "quota_exceeded" | "no_zdr_endpoint" | "unreachable" | "timeout" | "model_not_found" | "voice_not_found" | "rate_limited" | "bad_response" | `http_${number}`;
+export type AiErrorCode = "invalid_key" | "quota_exceeded" | "no_zdr_endpoint" | "unreachable" | "timeout" | "model_not_found" | "voice_not_found" | "rate_limited" | "bad_response" | "invalid_output" | `http_${number}`;
 export class AiError extends Error {
-  constructor(readonly code: AiErrorCode) {
+  /** `cost`: what a chat request cost before it failed (USD credits), for the log. */
+  constructor(
+    readonly code: AiErrorCode,
+    readonly cost = 0,
+  ) {
     super(code);
   }
 }

@@ -78,6 +78,7 @@ export async function uploadNow(item: Pending) {
   const form = new FormData();
   form.set("clientId", item.clientId);
   form.set("durationMs", String(Math.round(item.durationMs)));
+  form.set("recordedAt", String(item.createdAt));
   if (item.parent) {
     form.set("parentType", item.parent.type);
     form.set("parentId", item.parent.id);
