@@ -1,4 +1,5 @@
-// Hydrophone service worker: makes the app installable and shows an offline page when a page cannot load.
+// Hydrophone service worker: makes the app installable, shows an offline page when a page cannot load, and shows push
+// notifications (task reminders).
 // It never stores member data: pages, /api and auth are always fetched from the network; only the public offline
 // page and content-hashed build files (/_next/static, immutable) are cached. Bump VERSION to drop old caches.
 const VERSION = "v1";
@@ -52,4 +53,40 @@ self.addEventListener("fetch", (event) => {
       })(),
     );
   }
+});
+
+// Web Push (010). Every push shows a notification, even an unreadable one: WebKit revokes subscriptions that stay
+// silent. Nothing from the payload is stored.
+self.addEventListener("push", (event) => {
+  let notification = { title: "Hydrophone" };
+  try {
+    const data = event.data?.json();
+    if (data?.notification?.title) notification = data.notification;
+  } catch {
+    // Not JSON: the fallback title.
+  }
+  const { title, body, tag, lang, navigate } = notification;
+  event.waitUntil(self.registration.showNotification(String(title), { body, tag, lang, icon: "/icon-192.png", data: { url: navigate } }));
+});
+
+// Opens only paths of this app (SR-009), in an open window when there is one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      let url = new URL("/", self.location.origin);
+      try {
+        const target = new URL(event.notification.data?.url ?? "/", self.location.origin);
+        if (target.origin === self.location.origin) url = target;
+      } catch {
+        // Not a URL: home.
+      }
+      const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (open) {
+        await open.focus();
+        return open.navigate(url.href).catch(() => self.clients.openWindow(url.href));
+      }
+      return self.clients.openWindow(url.href);
+    })(),
+  );
 });

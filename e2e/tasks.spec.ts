@@ -155,7 +155,7 @@ test("the morning email: one per member and day with only their tasks, none when
   const quietPage = await newUserPage(browser);
   await signIn(quietPage, quiet);
   await quietPage.goto("/account");
-  await quietPage.getByLabel("Email me my tasks each morning").uncheck();
+  await quietPage.getByRole("group", { name: "Morning summary (7:00)" }).getByLabel("Email").uncheck();
   await expect(toast(quietPage, "Saved.")).toBeVisible();
   // Only after opting out: a reminder run of a parallel test must not find a task for this member before that.
   seedTask(quiet, `Quiet ${t}`, today);

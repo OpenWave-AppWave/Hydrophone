@@ -47,6 +47,11 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   built-in whitelist plus active custom fields), configuration checks and URL form (`config.ts`), the compiler
   (`compile.ts`, the only path from a view key to SQL: keys looked up in the catalog, every value bound), stored views
   and defaults (`store.ts`) and per-page resolution (`resolve.ts`). Pages render `components/views/*`.
+- `src/lib/push`: Web Push task reminders (010). `crypto.ts`: VAPID (ES256) and aes128gcm payload encryption on
+  `node:crypto`, pinned by the RFC 8291 test vector (no `web-push`: MPL-2.0). `send.ts`: endpoint allowlist, devices
+  (one per browser and session), the VAPID key (`app_setting` `web_push`, generated on first use), transport and
+  lock-screen text. The one-minute timed sweep and the morning summary push live in `task-reminders.ts`; the browser
+  side is `components/push-device.ts` and `push-sync.tsx`.
 - `src/lib/extraction`: proposed CRM changes from a voice note's transcript (context, prompt, normalise, the `extract`
   job in `run.ts`, confirm/Undo/Dismiss in `apply.ts`); the LLM call is `src/lib/ai/chat.ts`.
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).

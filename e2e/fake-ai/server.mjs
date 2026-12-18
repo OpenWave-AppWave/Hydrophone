@@ -9,12 +9,17 @@
 // CHAT_SLOW_MS (default 65 s, past the 60 s chat timeout). Kinds whose request schema has custom fields (007) answer
 // them null, except "branży produkcyjnej": the property described "Branża…" gets "Produkcja", another select a label
 // that is no option.
+// Also a fake Web Push service (010): POST /push/<id> records the encrypted message with its headers (before any key
+// check: push services take no API key) and answers 201; ids starting with "gone" answer 410, "busy" 429. GET
+// /__push/<id> lists what that id and its re-subscriptions (<id>-k2, …) received ({ id, ttl, urgency, topic, encoding,
+// vapid, body: base64 }).
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 3006);
 const SLOW_MS = Number(process.env.SLOW_MS ?? 25_000);
 const CHAT_SLOW_MS = Number(process.env.CHAT_SLOW_MS ?? 65_000);
 const log = [];
+const pushes = [];
 // A few bytes with an MP3 frame header: enough for the page's <audio> element to get a source.
 const MP3 = Buffer.from("fffb9064000000000000000000000000000000000000000000000000000000000000000000000000", "hex");
 
@@ -91,6 +96,19 @@ async function body(req) {
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
+  const peek = url.pathname.match(/^\/__push\/([\w-]+)$/)?.[1];
+  if (peek) return json(res, 200, pushes.filter((p) => p.id === peek || p.id.startsWith(`${peek}-k`)));
+  const pushId = url.pathname.match(/^\/push\/([\w-]+)$/)?.[1];
+  if (req.method === "POST" && pushId) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const h = req.headers;
+    pushes.push({ id: pushId, ttl: h.ttl, urgency: h.urgency, topic: h.topic, encoding: h["content-encoding"], vapid: /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/.test(h.authorization ?? ""), body: Buffer.concat(chunks).toString("base64") });
+    if (pushId.startsWith("gone")) res.writeHead(410);
+    else if (pushId.startsWith("busy")) res.writeHead(429, { "Retry-After": "60" });
+    else res.writeHead(201);
+    return res.end();
+  }
   const raw = await body(req);
   const openrouter = url.pathname.startsWith("/openrouter/api/v1/");
   const key = openrouter ? (req.headers.authorization ?? "").replace(/^Bearer /, "") : String(req.headers["xi-api-key"] ?? "");

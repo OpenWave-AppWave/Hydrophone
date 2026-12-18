@@ -1,5 +1,5 @@
-import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { pgTable, text, timestamp, boolean, index, integer, check } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -17,7 +17,11 @@ export const user = pgTable("user", {
   deactivatedAt: timestamp("deactivated_at"),
   lastSignInAt: timestamp("last_sign_in_at"),
   taskEmail: boolean("task_email").default(true).notNull(),
-});
+  // 010: morning summary by push, lead time of timed pushes, task titles on the lock screen.
+  taskPush: boolean("task_push").default(false).notNull(),
+  pushLeadMinutes: integer("push_lead_minutes").default(0).notNull(),
+  pushTitles: boolean("push_titles").default(false).notNull(),
+}, (table) => [check("user_push_lead_minutes_check", sql`${table.pushLeadMinutes} in (0, 15, 60)`)]);
 
 export const session = pgTable(
   "session",

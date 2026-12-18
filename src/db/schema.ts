@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { user } from "./auth-schema";
+import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
 import type { ViewConfig } from "../lib/views/config";
 
@@ -413,7 +413,9 @@ export const voiceChange = pgTable(
 
 export const REMINDER_STATUSES = ["sending", "sent", "failed"] as const;
 
-/** One morning task email per member and Warsaw day; the row is the claim (task-reminders.ts). */
+export const REMINDER_CHANNELS = ["email", "push"] as const;
+
+/** One morning task summary per member, Warsaw day and channel; the row is the claim (task-reminders.ts). */
 export const taskReminder = pgTable(
   "task_reminder",
   {
@@ -421,12 +423,62 @@ export const taskReminder = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
+    channel: text("channel", { enum: REMINDER_CHANNELS }).notNull().default("email"),
     status: text("status", { enum: REMINDER_STATUSES }).notNull(),
     attempts: integer("attempts").notNull().default(1),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.day] }), check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES))],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.day, table.channel] }),
+    check("task_reminder_status_check", inList(table.status, REMINDER_STATUSES)),
+    check("task_reminder_channel_check", inList(table.channel, REMINDER_CHANNELS)),
+  ],
+);
+
+/**
+ * 010: one browser on one device for one member (Web Push). Deleting the session detaches the row (no pushes); only
+ * the same member's next session re-attaches it (push/send.ts, SR-008).
+ */
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => session.id, { onDelete: "set null" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    vapidKeyId: text("vapid_key_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    lastSuccessAt: timestamp("last_success_at"),
+  },
+  (table) => [check("push_subscription_endpoint_check", sql`char_length(${table.endpoint}) <= 1024`), index("push_subscription_user_idx").on(table.userId)],
+);
+
+/**
+ * 010: one timed push per task, assignee and due moment; the row is the claim. Rescheduling gives a new `due_at`, so a
+ * new reminder. shortcut: no partial index on task(due_date) for the sweep, add one if it shows in slow-query logs.
+ */
+export const taskPush = pgTable(
+  "task_push",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    status: text("status", { enum: REMINDER_STATUSES }).notNull(),
+    attempts: integer("attempts").notNull().default(1),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.taskId, table.userId, table.dueAt] }), check("task_push_status_check", inList(table.status, REMINDER_STATUSES))],
 );
 
 /**
@@ -476,12 +528,13 @@ export const savedViewDefault = pgTable(
   ],
 );
 
-export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push"] as const;
 
 /**
  * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`
  * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per
- * function, `recording_retention` how long audio is kept (`{ days: number | null }`, null = forever).
+ * function, `recording_retention` how long audio is kept (`{ days: number | null }`, null = forever), `web_push` the
+ * VAPID key pair (private key encrypted; read only by `vapidKeys()` in push/send.ts).
  */
 export const appSetting = pgTable(
   "app_setting",

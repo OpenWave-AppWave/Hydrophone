@@ -79,6 +79,9 @@ export const auth = betterAuth({
       deactivatedAt: { type: "date", required: false, input: false },
       lastSignInAt: { type: "date", required: false, input: false },
       taskEmail: { type: "boolean", required: true, defaultValue: true, input: false },
+      taskPush: { type: "boolean", required: true, defaultValue: false, input: false },
+      pushLeadMinutes: { type: "number", required: true, defaultValue: 0, input: false },
+      pushTitles: { type: "boolean", required: true, defaultValue: false, input: false },
     },
   },
   databaseHooks: {

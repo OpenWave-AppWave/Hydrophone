@@ -109,10 +109,34 @@
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Your other sessions have ended.",
     "languageHelp": "Applies to the whole interface on all your devices.",
-    "taskEmailTitle": "Reminders",
-    "taskEmail": "Email me my tasks each morning",
-    "taskEmailHelp": "At 7:00 (Warsaw time), on days when you have tasks due or overdue.",
-    "taskEmailSaved": "Saved."
+    "reminders": "Reminders",
+    "push": {
+      "title": "Notifications",
+      "device": "Notifications on this device",
+      "deviceHelp": "Reminders for tasks with a due time, on this phone or computer. None between 21:00 and 7:00.",
+      "ios": "On iPhone and iPad, notifications work in the app added to the Home Screen: tap Share → Add to Home Screen, open Hydrophone from the icon and turn them on here.",
+      "blocked": "Notifications are blocked for this site. Allow them in your browser settings, then reload this page.",
+      "unsupported": "This browser cannot show notifications.",
+      "on": "Notifications are on for this device",
+      "off": "Notifications are off for this device",
+      "notAllowed": "Notifications were not allowed",
+      "lead": "Remind me",
+      "leadHelp": "For tasks with a due time, on all your devices.",
+      "lead0": "At the due time",
+      "lead15": "15 minutes before",
+      "lead60": "1 hour before",
+      "titles": "Show task titles in notifications",
+      "titlesHelp": "Anyone who sees your screen, even when it is locked, can read them.",
+      "test": "Send a test notification",
+      "testSent": "Test notification sent"
+    },
+    "morning": {
+      "legend": "Morning summary (7:00)",
+      "email": "Email",
+      "emailHelp": "On days when you have tasks due or overdue (Warsaw time).",
+      "push": "Push notification",
+      "pushHelp": "On the devices where notifications are on."
+    }
   },
   "nav": {
     "label": "Main navigation",
@@ -446,7 +470,10 @@
     "view_name_taken": "A view with this name already exists.",
     "view_limit": "This list has reached its limit of views (50 of your own, 100 shared). Delete one first.",
     "view_invalid": "This view could not be saved: one of its conditions is not valid.",
-    "view_name_required": "Enter a name (up to 100 characters)."
+    "view_name_required": "Enter a name (up to 100 characters).",
+    "invalid_subscription": "This browser's notification subscription was refused. Try again.",
+    "push_unavailable": "Notifications are unavailable on this server right now.",
+    "push_failed": "The test notification could not be sent. Try again later."
   },
   "offline": {
     "title": "You are offline",
@@ -1210,5 +1237,12 @@
     "cells": {
       "checked": "Yes"
     }
+  },
+  "push": {
+    "genericTitle": "Hydrophone",
+    "taskAt": "Task at {time}",
+    "summary": "{today, plural, =0 {{overdue, plural, one {# overdue task} other {# overdue tasks}}} one {# task for today{overdue, plural, =0 {} other {, # overdue}}} other {# tasks for today{overdue, plural, =0 {} other {, # overdue}}}}",
+    "testTitle": "Hydrophone",
+    "testBody": "Notifications work"
   }
 }

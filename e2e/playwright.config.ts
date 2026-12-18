@@ -6,6 +6,10 @@ const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to
 // Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
 // them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
 const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
+// Push reminders need the new headless mode: the default headless shell reports notifications as denied (research.md).
+// They run after the settings chain: started at once, they take a worker from the main project and move a11y's /voice
+// audit into the voice specs' transcriptions (the team-wide inbox refreshes every 4 s while one is pending).
+const PUSH = ["push-reminders.spec.ts"];
 const FAKE_MICROPHONE = { permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } };
 
 // Lives with the specs to keep the project root for files tools require there.
@@ -18,7 +22,8 @@ export default defineConfig({
   workers: 4,
   use: { baseURL: process.env.BASE_URL ?? "http://localhost:3003" },
   projects: [
-    { name: "app", testIgnore: [...SETTINGS_SPECS, ...AFTER_APP] },
+    { name: "app", testIgnore: [...SETTINGS_SPECS, ...AFTER_APP, ...PUSH] },
+    { name: "push", testMatch: PUSH, dependencies: ["custom-fields"], use: { channel: "chromium", permissions: ["notifications"] } },
     { name: "views", testMatch: AFTER_APP, dependencies: ["app"] },
     { name: "providers", testMatch: "ai-providers.spec.ts" },
     {

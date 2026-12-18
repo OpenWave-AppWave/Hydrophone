@@ -1,12 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { createECDH, randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { taskReminder, user } from "@/db/schema";
+import { pushSubscription, session, task, taskPush, taskReminder, user } from "@/db/schema";
 import { taskInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import type { sendSystemMail } from "@/lib/system-mail";
 import { systemMailHtml } from "@/lib/system-mail-html";
-import { reminderMail, sendDueReminders } from "@/lib/task-reminders";
+import { type PushNotification, type PushOptions, type PushToMember, pushToMember, type sendPush, subscribeDevice } from "@/lib/push/send";
+import { reminderMail, sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { createTask } from "@/lib/tasks";
 import { createMember, deactivateMember } from "@/lib/team";
 import { addDays, warsawToday } from "@/lib/warsaw";
@@ -15,12 +16,15 @@ const tag = () => randomBytes(4).toString("hex");
 type Mail = Parameters<typeof sendSystemMail>[0];
 let previousUrl: string | undefined;
 
+const previousHost = process.env.AI_TEST_HOST;
 beforeAll(() => {
+  process.env.AI_TEST_HOST = "fake-ai";
   previousUrl = process.env.BETTER_AUTH_URL;
   process.env.BETTER_AUTH_URL = "https://crm.firma.test";
 });
 afterAll(async () => {
   process.env.BETTER_AUTH_URL = previousUrl;
+  process.env.AI_TEST_HOST = previousHost;
   await db.$client.end();
 });
 
@@ -115,5 +119,177 @@ describe("morning task email", () => {
     expect(mail.text).toContain("https://crm.firma.test/deals/11111111-1111-4111-8111-111111111111");
     expect(systemMailHtml(mail.html)).toMatch(/href="https:\/\/crm\.firma\.test\/deals\/11111111-1111-4111-8111-111111111111"[^>]*>&lt;script&gt; \(dziś o 09:30\)<\/a>/);
     expect(systemMailHtml(mail.html)).not.toContain("<script>");
+  });
+});
+
+// --- 010: push channel ---
+
+async function pushMember(lead: 0 | 15 | 60 = 0, options: { device?: boolean; taskPush?: boolean; taskEmail?: boolean } = {}) {
+  const { id, email } = await member("Push");
+  await db.update(user).set({ pushLeadMinutes: lead, taskPush: options.taskPush ?? false, taskEmail: options.taskEmail ?? true }).where(eq(user.id, id));
+  if (options.device !== false) {
+    const sessionId = randomBytes(8).toString("hex");
+    await db.insert(session).values({ id: sessionId, token: randomBytes(16).toString("hex"), userId: id, expiresAt: new Date(Date.now() + 3_600_000), createdAt: new Date(), updatedAt: new Date() });
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    await subscribeDevice(id, sessionId, { endpoint: `http://fake-ai:3006/push/${tag()}`, keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } });
+  }
+  return { id, email };
+}
+async function timedTask(assigneeId: string | null, dueDate: string, dueTime: string | null, title = `Task ${tag()}`) {
+  const [row] = await db.insert(task).values({ title, dueDate, dueTime, assigneeId }).returning({ id: task.id });
+  return row.id;
+}
+type Sent = { userId: string; message: PushNotification; options: PushOptions };
+/** A fake `pushToMember`: records every push and answers `result` (one delivered device by default). */
+function pushes(result: (userId: string) => Awaited<ReturnType<PushToMember>> = () => ({ delivered: 1, failed: 0 })) {
+  const sent: Sent[] = [];
+  const push: PushToMember = async (userId, message, options) => {
+    sent.push({ userId, message, options });
+    return result(userId);
+  };
+  return { sent, push, to: (...ids: string[]) => sent.filter((s) => ids.includes(s.userId)) };
+}
+const utc = (iso: string) => new Date(iso);
+
+describe("timed push", () => {
+  // 2032-01-14, winter time (UTC+1): 14:00 Warsaw is 13:00 UTC. Far from today, so the stack's worker never sees it.
+  const day = "2032-01-14";
+
+  it("goes out at the due time minus the lead (0, 15, 60 minutes), generic, with the task as topic", async () => {
+    const [m0, m15, m60] = [await pushMember(0), await pushMember(15), await pushMember(60)];
+    const ids = [m0.id, m15.id, m60.id];
+    const task0 = await timedTask(m0.id, day, "14:00", "Zadzwoń do Acme");
+    await timedTask(m15.id, day, "14:00");
+    await timedTask(m60.id, day, "14:00");
+    const run = pushes();
+    const who = () => run.to(...ids).map((s) => s.userId);
+    await sendTimedPushes(utc("2032-01-14T11:59:59Z"), run.push);
+    expect(who()).toEqual([]);
+    await sendTimedPushes(utc("2032-01-14T12:00:00Z"), run.push);
+    await sendTimedPushes(utc("2032-01-14T12:44:59Z"), run.push);
+    expect(who()).toEqual([m60.id]);
+    await sendTimedPushes(utc("2032-01-14T12:45:00Z"), run.push);
+    await sendTimedPushes(utc("2032-01-14T12:59:59Z"), run.push);
+    expect(who()).toEqual([m60.id, m15.id]);
+    await sendTimedPushes(utc("2032-01-14T13:00:00Z"), run.push);
+    const [push0] = run.to(m0.id);
+    expect(push0.message).toMatchObject({ title: "Hydrophone", body: "Task at 14:00", tag: `task-${task0}`, navigate: "https://crm.firma.test/tasks" });
+    expect(JSON.stringify(push0.message)).not.toContain("Acme");
+    expect(push0.options).toEqual({ ttl: 3600, urgency: "high", topic: task0.replaceAll("-", "") });
+    expect(run.to(...ids)).toHaveLength(3);
+  });
+
+  it("one push across two runs and two concurrent runs; a reschedule re-arms, a lead change does not", async () => {
+    const m = await pushMember(0);
+    const id = await timedTask(m.id, day, "15:00");
+    const box = pushes();
+    await Promise.all([sendTimedPushes(utc("2032-01-14T14:00:00Z"), box.push), sendTimedPushes(utc("2032-01-14T14:00:00Z"), box.push)]);
+    await sendTimedPushes(utc("2032-01-14T14:05:00Z"), box.push);
+    expect(box.to(m.id)).toHaveLength(1);
+    await db.update(user).set({ pushLeadMinutes: 15 }).where(eq(user.id, m.id));
+    await sendTimedPushes(utc("2032-01-14T14:10:00Z"), box.push);
+    expect(box.to(m.id)).toHaveLength(1);
+    await db.update(task).set({ dueTime: "16:00" }).where(eq(task.id, id));
+    await sendTimedPushes(utc("2032-01-14T14:45:00Z"), box.push);
+    expect(box.to(m.id)).toHaveLength(2);
+    expect(box.to(m.id)[1].message.body).toBe("Task at 16:00");
+  });
+
+  it("skips done, unassigned, someone else's and timeless tasks, and members without a device under the current key", async () => {
+    const m = await pushMember(0);
+    const other = await pushMember(0);
+    const noDevice = await pushMember(0, { device: false });
+    const staleKey = await pushMember(0);
+    await db.update(pushSubscription).set({ vapidKeyId: "oldkey00" }).where(eq(pushSubscription.userId, staleKey.id));
+    await timedTask(staleKey.id, day, "16:30");
+    const done = await timedTask(m.id, day, "16:30");
+    await db.update(task).set({ doneAt: new Date() }).where(eq(task.id, done));
+    await timedTask(null, day, "16:30");
+    await timedTask(m.id, day, null);
+    await timedTask(noDevice.id, day, "16:30");
+    const box = pushes();
+    await sendTimedPushes(utc("2032-01-14T15:30:00Z"), box.push);
+    expect(box.to(m.id, other.id, noDevice.id, staleKey.id)).toEqual([]);
+  });
+
+  it("nothing in quiet hours, nothing for a reminder time in quiet hours, nothing 30 minutes past the due time", async () => {
+    const m = await pushMember(60);
+    await timedTask(m.id, day, "22:00");
+    await timedTask(m.id, day, "07:30");
+    const quietRun = pushes();
+    await sendTimedPushes(utc("2032-01-14T20:30:00Z"), quietRun.push); // 21:30 Warsaw
+    await sendTimedPushes(utc("2032-01-14T06:10:00Z"), quietRun.push); // 7:10, reminder time 6:30
+    expect(quietRun.to(m.id)).toEqual([]);
+
+    const late = await pushMember(0);
+    await timedTask(late.id, day, "17:00");
+    const box = pushes();
+    await sendTimedPushes(utc("2032-01-14T16:30:00Z"), box.push); // 17:30: dropped
+    expect(box.to(late.id)).toEqual([]);
+    await sendTimedPushes(utc("2032-01-14T16:29:59Z"), box.push); // a worker down since 17:00 still catches up
+    expect(box.to(late.id)).toHaveLength(1);
+  });
+
+  it("a gone device is deleted and records no sent; a failure is retried once", async () => {
+    const gone = await pushMember(0);
+    const goneTask = await timedTask(gone.id, day, "18:00");
+    const goneSend: typeof sendPush = async () => ({ result: "gone" });
+    await sendTimedPushes(utc("2032-01-14T17:00:00Z"), (userId, message, options) => pushToMember(userId, message, options, undefined, goneSend));
+    expect(await db.select().from(pushSubscription).where(eq(pushSubscription.userId, gone.id))).toEqual([]);
+    expect(await db.select().from(taskPush).where(eq(taskPush.taskId, goneTask))).toEqual([]);
+
+    const flaky = await pushMember(0);
+    const flakyTask = await timedTask(flaky.id, day, "18:00");
+    const failing = pushes(() => ({ delivered: 0, failed: 1 }));
+    for (const at of ["2032-01-14T17:00:00Z", "2032-01-14T17:01:00Z", "2032-01-14T17:02:00Z"]) await sendTimedPushes(utc(at), failing.push);
+    expect(failing.to(flaky.id)).toHaveLength(2);
+    expect(await db.select({ status: taskPush.status, attempts: taskPush.attempts }).from(taskPush).where(eq(taskPush.taskId, flakyTask))).toEqual([{ status: "failed", attempts: 2 }]);
+  });
+});
+
+describe("morning summary by push", () => {
+  // 2032-01-20, 7:30 Warsaw.
+  const morning = utc("2032-01-20T06:30:00Z");
+  const day = "2032-01-20";
+
+  it("push-only, email-only and both claim separately", async () => {
+    const pushOnly = await pushMember(0, { taskPush: true, taskEmail: false });
+    const emailOnly = await pushMember(0, { taskPush: false, taskEmail: true });
+    const both = await pushMember(0, { taskPush: true, taskEmail: true });
+    for (const m of [pushOnly, emailOnly, both]) {
+      await timedTask(m.id, day, null);
+      await timedTask(m.id, addDays(day, -3), null);
+    }
+    const box = outbox();
+    const push = pushes();
+    await sendDueReminders(morning, box.send, smtp);
+    await sendSummaryPushes(morning, push.push);
+    expect(box.to([pushOnly.email, emailOnly.email, both.email])).toEqual([emailOnly.email, both.email].sort());
+    expect(push.to(pushOnly.id, emailOnly.id, both.id).map((s) => s.userId).sort()).toEqual([pushOnly.id, both.id].sort());
+    expect(push.to(pushOnly.id)[0].message).toMatchObject({ title: "Hydrophone", body: "1 task for today, 1 overdue", tag: `summary-${day}`, navigate: "https://crm.firma.test/" });
+    expect(push.to(pushOnly.id)[0].options).toEqual({ ttl: 12 * 3600, urgency: "normal", topic: "summary" });
+    const claims = await db.select({ channel: taskReminder.channel }).from(taskReminder).where(and(eq(taskReminder.userId, both.id), eq(taskReminder.day, day)));
+    expect(claims.map((c) => c.channel).sort()).toEqual(["email", "push"]);
+
+    const again = pushes();
+    await sendSummaryPushes(utc("2032-01-20T08:00:00Z"), again.push);
+    expect(again.to(pushOnly.id, both.id)).toEqual([]);
+  });
+
+  it("no device keeps no claim; nothing after 21:00", async () => {
+    const m = await pushMember(0, { taskPush: true, taskEmail: false });
+    await timedTask(m.id, "2032-01-21", null);
+    const none = pushes(() => ({ delivered: 0, failed: 0 }));
+    await sendSummaryPushes(utc("2032-01-21T06:30:00Z"), none.push);
+    expect(none.to(m.id)).toHaveLength(1);
+    expect(await db.select().from(taskReminder).where(eq(taskReminder.userId, m.id))).toEqual([]);
+    const late = pushes();
+    await sendSummaryPushes(utc("2032-01-21T20:00:00Z"), late.push); // 21:00 Warsaw
+    expect(late.to(m.id)).toEqual([]);
+    const later = pushes();
+    await sendSummaryPushes(utc("2032-01-21T19:59:00Z"), later.push); // a device turned on later that day
+    expect(later.to(m.id)).toHaveLength(1);
+    expect(later.to(m.id)[0].options.ttl).toBe(60);
   });
 });

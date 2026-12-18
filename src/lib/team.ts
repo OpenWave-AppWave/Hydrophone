@@ -328,7 +328,7 @@ export async function recordSignIn(userId: string, locale: Locale) {
     .where(eq(user.id, userId));
 }
 
-export async function updateProfile(userId: string, values: { name?: string; locale?: string; taskEmail?: boolean }) {
+export async function updateProfile(userId: string, values: { name?: string; locale?: string; taskEmail?: boolean; taskPush?: boolean; pushLeadMinutes?: 0 | 15 | 60; pushTitles?: boolean }) {
   await db.update(user).set(values).where(eq(user.id, userId));
 }
 

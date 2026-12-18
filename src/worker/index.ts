@@ -4,7 +4,7 @@ import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
-import { sendDueReminders } from "@/lib/task-reminders";
+import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
 // Background work (transcription, AI extraction, reminders) runs here, in the same image as the web app.
@@ -17,15 +17,25 @@ const boss = new PgBoss(databaseUrl);
 boss.on("error", (error) => console.error("pg-boss error", error instanceof Error ? error.message : error));
 await boss.start();
 
-// Every 15 minutes: from 7:00 Warsaw, the morning task email (once per member and day, so a worker that was down at
-// 7:00 still sends that day's on start). One run at a time, at most one more waiting.
+// Every 15 minutes: from 7:00 Warsaw, the morning task summary by email and by push (once per member, day and channel,
+// so a worker that was down at 7:00 still sends that day's on start). One run at a time, at most one more waiting.
 await boss.createQueue("task-reminders", { policy: "stately", expireInSeconds: 600 });
 await boss.schedule("task-reminders", "*/15 * * * *", null, { tz: "Europe/Warsaw" });
 await boss.work("task-reminders", async () => {
   const s = await withoutQueryValues(sendDueReminders());
   if (s.sent || s.failed) console.log(`task-reminders: ${s.sent} sent, ${s.failed} failed`);
+  const p = await withoutQueryValues(sendSummaryPushes());
+  if (p.sent || p.failed) console.log(`push summaries: ${p.sent} sent, ${p.failed} failed`);
 });
 await boss.send("task-reminders");
+
+// Every minute: timed task reminders by push (010), once per task, assignee and due moment.
+await boss.createQueue("push-reminders", { policy: "stately", expireInSeconds: 120 });
+await boss.schedule("push-reminders", "* * * * *", null, { tz: "Europe/Warsaw" });
+await boss.work("push-reminders", async () => {
+  const s = await withoutQueryValues(sendTimedPushes());
+  if (s.sent || s.failed) console.log(`push-reminders: ${s.sent} sent, ${s.failed} failed`);
+});
 
 // Voice notes: two transcriptions at a time per worker (SR-003). Job data is only the note id; the job logs codes only.
 await boss.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);

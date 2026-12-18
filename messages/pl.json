@@ -109,10 +109,34 @@
     "changePassword": "Zmień hasło",
     "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
     "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
-    "taskEmailTitle": "Przypomnienia",
-    "taskEmail": "Wysyłaj mi rano listę zadań",
-    "taskEmailHelp": "O 7:00 (czasu warszawskiego), w dni, gdy masz zadania na dziś lub zaległe.",
-    "taskEmailSaved": "Zapisano."
+    "reminders": "Przypomnienia",
+    "push": {
+      "title": "Powiadomienia",
+      "device": "Powiadomienia na tym urządzeniu",
+      "deviceHelp": "Przypomnienia o zadaniach z godziną, na tym telefonie lub komputerze. Żadnych między 21:00 a 7:00.",
+      "ios": "Na iPhonie i iPadzie powiadomienia działają w aplikacji dodanej do ekranu początkowego: stuknij Udostępnij → Do ekranu początkowego, otwórz Hydrophone z ikony i włącz je tutaj.",
+      "blocked": "Powiadomienia dla tej strony są zablokowane. Zezwól na nie w ustawieniach przeglądarki i odśwież stronę.",
+      "unsupported": "Ta przeglądarka nie potrafi wyświetlać powiadomień.",
+      "on": "Powiadomienia są włączone na tym urządzeniu",
+      "off": "Powiadomienia są wyłączone na tym urządzeniu",
+      "notAllowed": "Nie zezwolono na powiadomienia",
+      "lead": "Przypomnij",
+      "leadHelp": "Dla zadań z godziną, na wszystkich Twoich urządzeniach.",
+      "lead0": "O godzinie zadania",
+      "lead15": "15 minut wcześniej",
+      "lead60": "Godzinę wcześniej",
+      "titles": "Pokazuj tytuły zadań w powiadomieniach",
+      "titlesHelp": "Każdy, kto zobaczy ekran, nawet zablokowany, może je przeczytać.",
+      "test": "Wyślij powiadomienie testowe",
+      "testSent": "Wysłano powiadomienie testowe"
+    },
+    "morning": {
+      "legend": "Poranne podsumowanie (7:00)",
+      "email": "E-mail",
+      "emailHelp": "W dni, gdy masz zadania na dziś lub zaległe (czasu warszawskiego).",
+      "push": "Powiadomienie push",
+      "pushHelp": "Na urządzeniach z włączonymi powiadomieniami."
+    }
   },
   "nav": {
     "label": "Nawigacja główna",
@@ -446,7 +470,10 @@
     "view_name_taken": "Widok o tej nazwie już istnieje.",
     "view_limit": "Ta lista ma już maksymalną liczbę widoków (50 twoich, 100 wspólnych). Najpierw usuń któryś.",
     "view_invalid": "Nie udało się zapisać widoku: jeden z warunków jest nieprawidłowy.",
-    "view_name_required": "Wpisz nazwę (do 100 znaków)."
+    "view_name_required": "Wpisz nazwę (do 100 znaków).",
+    "invalid_subscription": "Przeglądarka przekazała nieprawidłową subskrypcję powiadomień. Spróbuj ponownie.",
+    "push_unavailable": "Powiadomienia są teraz niedostępne na tym serwerze.",
+    "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -1210,5 +1237,12 @@
     "cells": {
       "checked": "Tak"
     }
+  },
+  "push": {
+    "genericTitle": "Hydrophone",
+    "taskAt": "Zadanie o {time}",
+    "summary": "{today, plural, =0 {{overdue, plural, one {# zaległe zadanie} few {# zaległe zadania} other {# zaległych zadań}}} one {# zadanie na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}} few {# zadania na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}} other {# zadań na dziś{overdue, plural, =0 {} one {, # zaległe} few {, # zaległe} other {, # zaległych}}}}",
+    "testTitle": "Hydrophone",
+    "testBody": "Powiadomienia działają"
   }
 }

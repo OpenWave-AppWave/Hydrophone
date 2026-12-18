@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { removePushAction } from "@/app/(app)/account/actions";
+import { current } from "@/components/push-device";
 import { clearQueue, listPending, uploadPending } from "@/components/recorder/queue";
 import { useToast } from "@/components/toast";
 import {
@@ -30,6 +32,12 @@ export function useSignOut(after: () => void): [() => Promise<void>, ReactNode] 
   const [busy, setBusy] = useState(false);
   const finish = async () => {
     await clearQueue().catch(() => {});
+    // This device stops getting the member's pushes before the session ends (FR-012).
+    const subscription = await current().catch(() => null);
+    if (subscription) {
+      await removePushAction(subscription.endpoint).catch(() => {});
+      await subscription.unsubscribe().catch(() => {});
+    }
     await authClient.signOut();
     setCount(0);
     after();

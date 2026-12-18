@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileNav } from "@/components/mobile-nav";
+import { PushSync } from "@/components/push-sync";
 import { VoiceControls } from "@/components/recorder/recorder";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
@@ -10,11 +11,12 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ToastProvider } from "@/components/toast";
 import { Wordmark } from "@/components/wave-mark";
 import { withoutQueryValues } from "@/lib/db";
+import { publicPushKey } from "@/lib/push/send";
 import { dueCount } from "@/lib/tasks";
 import { warsawToday } from "@/lib/warsaw";
 
 export async function AppShell({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
-  const [t, store, tasks] = await Promise.all([getTranslations(), cookies(), withoutQueryValues(dueCount(user.id, warsawToday(new Date())))]);
+  const [t, store, tasks, publicKey] = await Promise.all([getTranslations(), cookies(), withoutQueryValues(dueCount(user.id, warsawToday(new Date()))), publicPushKey()]);
   const account = { name: user.name, email: user.email };
   return (
     <ToastProvider>
@@ -38,6 +40,7 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
             </div>
           </header>
           <VoiceControls memberId={user.id} />
+          <PushSync publicKey={publicKey} />
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 @container/main max-lg:pb-24 md:p-6">
             {children}
           </main>

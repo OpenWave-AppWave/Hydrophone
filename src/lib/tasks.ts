@@ -45,6 +45,10 @@ const open = isNull(task.doneAt);
 
 export type TaskRow = Awaited<ReturnType<typeof joined>>[number];
 
+/** The task's record page (or Tasks), as an absolute link to this app for mail and push. */
+export const taskLink = (r: Pick<TaskRow, "personId" | "companyId" | "dealId">, base: string) =>
+  new URL(r.dealId ? `/deals/${r.dealId}` : r.personId ? `/people/${r.personId}` : r.companyId ? `/companies/${r.companyId}` : "/tasks", base).toString();
+
 /** The Tasks page: the view's compiled filter (the built-in view: my open tasks) and order (default: by due), 50 per page. */
 export async function listTasks({ page = 1, where, orderBy }: ListOptions) {
   const [rows, [{ total }]] = await Promise.all([

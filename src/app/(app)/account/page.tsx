@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { requireMember } from "@/lib/session";
-import { PasswordForm, ProfileForm, TaskEmailToggle } from "./account-forms";
+import { publicPushKey } from "@/lib/push/send";
+import { LeadTimeSelect, PasswordForm, PreferenceToggle, ProfileForm, PushDevice } from "./account-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("account"))("title") };
@@ -10,6 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
+  const publicKey = await publicPushKey();
   return (
     <div className="grid gap-6">
       <h1 className="text-xl font-semibold tracking-tight">{t("account.title")}</h1>
@@ -25,11 +27,21 @@ export default async function AccountPage() {
         </h2>
         <PasswordForm />
       </section>
-      <section aria-labelledby="reminders-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="reminders-title" className="glass-dense grid gap-5 rounded-lg p-5">
         <h2 id="reminders-title" className="text-base font-semibold">
-          {t("account.taskEmailTitle")}
+          {t("account.reminders")}
         </h2>
-        <TaskEmailToggle on={user.taskEmail} />
+        <div className="grid gap-4">
+          <h3 className="text-sm font-semibold">{t("account.push.title")}</h3>
+          <PushDevice publicKey={publicKey} />
+          <LeadTimeSelect value={user.pushLeadMinutes as 0 | 15 | 60} />
+          <PreferenceToggle name="pushTitles" on={user.pushTitles} label={t("account.push.titles")} help={t("account.push.titlesHelp")} />
+        </div>
+        <fieldset className="grid gap-3">
+          <legend className="mb-3 text-sm font-semibold">{t("account.morning.legend")}</legend>
+          <PreferenceToggle name="taskEmail" on={user.taskEmail} label={t("account.morning.email")} help={t("account.morning.emailHelp")} />
+          <PreferenceToggle name="taskPush" on={user.taskPush} label={t("account.morning.push")} help={t("account.morning.pushHelp")} />
+        </fieldset>
       </section>
       <section aria-labelledby="language-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <h2 id="language-title" className="text-base font-semibold">
