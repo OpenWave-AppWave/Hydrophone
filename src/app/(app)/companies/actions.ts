@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createCompany, deleteCompany, updateCompany } from "@/lib/companies";
 import { companyInput, parseForm } from "@/lib/crm-input";
+import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 
@@ -15,8 +16,11 @@ export async function saveCompanyAction(companyId: string | null, form: FormData
   const id = z.uuid().nullable().safeParse(companyId);
   if (!id.success) return { error: "not_found" };
   const parsed = parseForm(companyInput, form);
-  if (!parsed.ok) return { errors: parsed.errors };
-  const saved = id.data ? ((await withoutQueryValues(updateCompany(id.data, parsed.data))) && id.data) : await withoutQueryValues(createCompany(user.id, parsed.data));
+  const custom = parseCustom(await activeFields("company"), form, id.data ? await currentCustom("company", id.data) : {});
+  if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
+  const saved = id.data
+    ? (await withoutQueryValues(updateCompany(id.data, parsed.data, undefined, custom.values))) && id.data
+    : await withoutQueryValues(createCompany(user.id, parsed.data, undefined, custom.values));
   if (!saved) return { error: "not_found" };
   revalidatePath("/(app)", "layout");
   return { ok: true, id: saved, name: parsed.data.name };

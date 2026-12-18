@@ -8,6 +8,7 @@ import { ProposalsPanel } from "@/components/proposals/proposals-panel";
 import { Badge } from "@/components/ui/badge";
 import { DeleteVoiceNote, RerunExtraction, RetryTranscription } from "@/components/voice-note-actions";
 import type { EXTRACTION_STATUSES, TRANSCRIPT_STATUSES } from "@/db/schema";
+import { activeFieldsByEntity } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { noteProposals } from "@/lib/extraction/read";
 import type { Payload } from "@/lib/extraction/schema";
@@ -158,7 +159,14 @@ export async function VoiceNote({
       </div>
       {/* Below the note at its full width: a phone has room for the fields only there. */}
       {status === "done" && extraction === "proposed" && proposals.length > 0 && (
-        <ProposalsPanel key={note.extractionVersion} noteId={note.id} version={note.extractionVersion} proposals={proposals} options={options ?? { person: [], company: [], deal: [] }} />
+        <ProposalsPanel
+          key={note.extractionVersion}
+          noteId={note.id}
+          version={note.extractionVersion}
+          proposals={proposals}
+          options={options ?? { person: [], company: [], deal: [] }}
+          customFields={await activeFieldsByEntity()}
+        />
       )}
     </li>
   );

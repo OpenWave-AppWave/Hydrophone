@@ -30,12 +30,15 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 
 ## Layout
 
-- `src/app`: routes. `(app)/` is the signed-in area (home agenda, `tasks`, `deals`, `people`, `companies`, `integrations`, `team`, `account`); `sign-in`,
+- `src/app`: routes. `(app)/` is the signed-in area (home agenda, `tasks`, `deals`, `people`, `companies`, `settings` (custom fields), `integrations`, `team`, `account`); `sign-in`,
   `forgot-password`, `reset-password/[token]`, `invite/[token]`, `new-password`, `offline` are public or semi-public.
   `manifest.ts` is the web app manifest. Server Actions live next to their page in `actions.ts`.
 - `src/lib`: shared server code. Accounts: `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`,
   `rate-limit.ts`, `api-auth.ts`; system mail: `system-mail.ts`, `system-mail-html.ts`, `mail-connection.ts`,
   `net-guard.ts`; secrets: `secrets.ts`.
+- `src/lib/custom-fields.ts`: custom field definitions (`custom_field`) and values (`custom` jsonb on person, company,
+  deal, task, keyed by field id): runtime schema from the active fields, save merge that keeps archived values,
+  archive/restore/purge. Forms render `components/custom-fields.tsx`, detail pages `components/custom-values.tsx`.
 - `src/lib/extraction`: proposed CRM changes from a voice note's transcript (context, prompt, normalise, the `extract`
   job in `run.ts`, confirm/Undo/Dismiss in `apply.ts`); the LLM call is `src/lib/ai/chat.ts`.
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).

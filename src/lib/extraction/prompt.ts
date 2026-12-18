@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@/lib/ai/chat";
 import type { ExtractionContext } from "@/lib/extraction/context";
+import { plain } from "@/lib/extraction/schema";
 import { addDays } from "@/lib/warsaw";
 
 /**
@@ -26,10 +27,10 @@ Rules:
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const weekday = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
-// Neither the transcript nor a record name can open or close a block: no angle brackets at all.
-const plain = (text: string) => text.replace(/[<>]/g, " ").replace(/\s+/g, " ").trim();
+// 007: only when some record type has AI-fillable fields (their labels and hints are the schema's descriptions).
+const CUSTOM_RULE = "\n- custom: fill a property only when the transcript says it; otherwise null. Select values only from the listed options.";
 
-export function extractionMessages(transcript: string, context: ExtractionContext, recordedAt: Date): ChatMessage[] {
+export function extractionMessages(transcript: string, context: ExtractionContext, recordedAt: Date, custom = false): ChatMessage[] {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(recordedAt)
@@ -61,7 +62,7 @@ export function extractionMessages(transcript: string, context: ExtractionContex
     "</transcript>",
   ].join("\n");
   return [
-    { role: "system", content: SYSTEM },
+    { role: "system", content: custom ? SYSTEM + CUSTOM_RULE : SYSTEM },
     { role: "user", content: user },
   ];
 }

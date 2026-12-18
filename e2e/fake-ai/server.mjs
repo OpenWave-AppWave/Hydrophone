@@ -6,7 +6,9 @@
 // Speech-to-text models containing a key of TRANSCRIPTS return that scripted transcript; structured chat requests
 // (extraction, 006) answer with proposals scripted by phrases in the transcript (`extraction` below). Transcripts with
 // "upstream" get a 200 carrying only an error, "cutoff" an answer cut off at max_tokens, "stall" an answer after
-// CHAT_SLOW_MS (default 65 s, past the 60 s chat timeout).
+// CHAT_SLOW_MS (default 65 s, past the 60 s chat timeout). Kinds whose request schema has custom fields (007) answer
+// them null, except "branży produkcyjnej": the property described "Branża…" gets "Produkcja", another select a label
+// that is no option.
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 3006);
@@ -24,6 +26,7 @@ const TRANSCRIPTS = {
   upstream: "Dostawca odpowiada błędem: upstream.",
   cutoff: "Bardzo długa notatka: cutoff.",
   stall: "Model się zawiesza: stall.",
+  branza: "Rozmawiałem z Acme z branży produkcyjnej, chcą więcej informacji.",
 };
 const transcriptFor = (model) => TRANSCRIPTS[Object.keys(TRANSCRIPTS).find((k) => model.includes(k))] ?? "Dzień dobry. Test.";
 
@@ -31,7 +34,7 @@ const transcriptFor = (model) => TRANSCRIPTS[Object.keys(TRANSCRIPTS).find((k) =
  * Proposals for an extraction request, picked like a model would from the prompt (src/lib/extraction/prompt.ts): the
  * record list ("P1: Name (company C1, …)"), the record the note was recorded on and the 14-day calendar.
  */
-function extraction(prompt) {
+function extraction(prompt, schema) {
   const transcript = prompt.match(/<transcript>\n([\s\S]*)\n<\/transcript>/)?.[1] ?? "";
   if (transcript.includes("broken")) return "{";
   const records = [...prompt.matchAll(/^([PCD]\d+): (.*?)(?: \((.*)\))?$/gm)].map(([, alias, label, extra = ""]) => ({ alias, label, extra }));
@@ -39,7 +42,12 @@ function extraction(prompt) {
   const homeCompany = home?.startsWith("C") ? home : records.find((r) => r.alias === home)?.extra.match(/company (C\d+)/)?.[1];
   const about = home ? [home] : [];
   let proposals = [{ kind: "add_note", body: "Krótka rozmowa kontrolna.", about }];
-  if (transcript.includes("Acme")) {
+  if (transcript.includes("branży produkcyjnej") && homeCompany) {
+    proposals = [
+      { kind: "update_company", company: [homeCompany], name: null, website: null, phone: null, city: null },
+      { kind: "add_note", body: "Klient jest z branży produkcyjnej.", about },
+    ];
+  } else if (transcript.includes("Acme")) {
     const person = records.find((r) => r.alias.startsWith("P") && r.label.startsWith("Łukasz Nowak") && (!homeCompany || r.extra.includes(`company ${homeCompany}`)));
     const friday = prompt.match(/(\d{4}-\d\d-\d\d) Friday/)?.[1] ?? null;
     proposals = [
@@ -50,6 +58,19 @@ function extraction(prompt) {
   } else if (transcript.includes("Kowalski")) {
     const kowalscy = records.filter((r) => r.alias.startsWith("P") && r.label.includes("Kowalski")).map((r) => r.alias);
     proposals = [{ kind: "add_note", body: "Kowalski prosi o kontakt w przyszłym tygodniu.", about: kowalscy }];
+  }
+  // Strict schemas require every property: custom fields of the kind, by alias, null unless scripted.
+  const variants = schema?.properties?.proposals?.items?.anyOf ?? [];
+  for (const p of proposals) {
+    const custom = variants.find((v) => v.properties?.kind?.enum?.[0] === p.kind)?.properties?.custom?.properties;
+    if (!custom) continue;
+    p.custom = Object.fromEntries(Object.keys(custom).map((alias) => [alias, null]));
+    if (!transcript.includes("branży produkcyjnej")) continue;
+    const isSelect = (alias) => Boolean(custom[alias].anyOf?.[0]?.enum);
+    const branza = Object.keys(custom).find((alias) => custom[alias].description?.startsWith("Branża"));
+    if (branza) p.custom[branza] = "Produkcja";
+    const other = Object.keys(custom).find((alias) => alias !== branza && isSelect(alias));
+    if (other) p.custom[other] = "Nie ma takiej opcji";
   }
   return JSON.stringify({ proposals });
 }
@@ -104,7 +125,7 @@ createServer(async (req, res) => {
           return json(res, 200, { choices: [{ message: { role: "assistant", content: '{"proposals":[{"kind":"add_note","body":"Ucię' }, finish_reason: "length" }], usage: { cost: 0.002 } });
         }
         if (prompt.includes("stall.")) await new Promise((resolve) => setTimeout(resolve, CHAT_SLOW_MS));
-        return json(res, 200, { id: "gen-2", choices: [{ message: { role: "assistant", content: extraction(prompt) }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 200, cost: 0.00042 } });
+        return json(res, 200, { id: "gen-2", choices: [{ message: { role: "assistant", content: extraction(prompt, sent.response_format.json_schema?.schema) }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 200, cost: 0.00042 } });
       }
       return json(res, 200, { id: "gen-1", choices: [{ message: { role: "assistant", content: "Warszawa" } }] });
     case "POST /audio/transcriptions":

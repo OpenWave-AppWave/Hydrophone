@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { z } from "zod";
+import { customDetails } from "@/components/custom-values";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
@@ -12,6 +13,7 @@ import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { getCompany } from "@/lib/companies";
 import { fullName } from "@/lib/crm-input";
+import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { DealsSection } from "../../deals/deals-section";
@@ -36,6 +38,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
     [t("companies.fields.website"), found.website && <a href={found.website} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{found.website.replace(/^https?:\/\//, "")}</a>],
     [t("companies.fields.phone"), found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{found.phone}</a>],
     [t("companies.fields.city"), found.city],
+    ...(await customDetails(await activeFields("company"), found.custom)),
   ];
 
   return (
@@ -64,8 +67,8 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               {t("companies.details")}
             </h2>
             <dl className="grid gap-3 text-sm">
-              {details.map(([label, value]) => (
-                <div key={label} className="grid gap-0.5">
+              {details.map(([label, value], i) => (
+                <div key={i} className="grid gap-0.5">
                   <dt className="text-xs text-muted-foreground">{label}</dt>
                   <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("people.none")}</span>}</dd>
                 </div>

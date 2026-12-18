@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PageHeader } from "@/components/page-header";
+import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getDeal } from "@/lib/deals";
 import { requireMember } from "@/lib/session";
@@ -16,7 +17,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EditDealPage({ params }: PageProps<"/deals/[id]/edit">) {
   await requireMember();
   const id = z.uuid().safeParse((await params).id);
-  const [found, options, t] = await Promise.all([id.success ? withoutQueryValues(getDeal(id.data)) : null, withoutQueryValues(dealFormOptions()), getTranslations("deals")]);
+  const [found, options, fields, locale, t] = await Promise.all([
+    id.success ? withoutQueryValues(getDeal(id.data)) : null,
+    withoutQueryValues(dealFormOptions()),
+    activeFields("deal"),
+    getLocale(),
+    getTranslations("deals"),
+  ]);
   if (!found) notFound();
   // A deactivated owner stays selectable on their own deals only.
   const owners =
@@ -27,7 +34,7 @@ export default async function EditDealPage({ params }: PageProps<"/deals/[id]/ed
     <div className="grid gap-6">
       <PageHeader title={t("editTitle", { name: found.title })} />
       <section aria-label={t("edit")} className="glass-dense max-w-3xl rounded-lg p-5">
-        <DealForm dealId={found.id} initial={found} {...options} owners={owners} />
+        <DealForm dealId={found.id} initial={found} {...options} owners={owners} fields={fields} custom={customFormValues(fields, found.custom, locale === "pl" ? "," : ".")} />
       </section>
     </div>
   );

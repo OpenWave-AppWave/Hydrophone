@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { TaskCheckbox } from "@/components/task-checkbox";
 import { TaskForm } from "@/components/task-form";
 import { taskRecord } from "@/components/task-list";
+import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { getTask } from "@/lib/tasks";
@@ -26,8 +27,9 @@ export async function generateMetadata({ params }: PageProps<"/tasks/[id]">): Pr
 
 export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   await requireMember();
-  const [found, members, t] = await Promise.all([load((await params).id), activeMembers(), getTranslations("tasks")]);
+  const [found, members, fields, locale, t] = await Promise.all([load((await params).id), activeMembers(), activeFields("task"), getLocale(), getTranslations("tasks")]);
   if (!found) notFound();
+  const custom = customFormValues(fields, found.custom, locale === "pl" ? "," : ".");
   const linked = taskRecord(found);
   // A deactivated assignee stays selectable on their own task, so saving other changes keeps them.
   const options = found.assigneeId && !members.some((m) => m.id === found.assigneeId) ? [...members, { id: found.assigneeId, name: found.assigneeName ?? "" }] : members;
@@ -49,7 +51,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
           <TaskCheckbox id={found.id} title={found.title} done={Boolean(found.doneAt)} />
           <span>{found.doneAt ? t("filters.done") : t("filters.open")}</span>
         </div>
-        <TaskForm taskId={found.id} initial={found} members={options} done="/tasks" />
+        <TaskForm taskId={found.id} initial={found} members={options} done="/tasks" custom={{ fields, values: custom }} />
       </section>
     </div>
   );

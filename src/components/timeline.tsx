@@ -2,12 +2,14 @@ import { ArrowRight, Check, Mic } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { customFormatter } from "@/components/custom-values";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
 import { companyOptions } from "@/lib/companies";
+import { allFields } from "@/lib/custom-fields";
 import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { dealOptions, dealTimeline } from "@/lib/deals";
@@ -53,6 +55,14 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
         deal: deals.map((d) => ({ id: d.id, label: d.title })),
       }))
     : undefined;
+  // 007: custom field changes (`cf:<id>`) by the field's current label, archived ones too; a purged one is "Deleted field".
+  const customDefs = changes.some((r) => r.field?.startsWith("cf:")) ? await allFields(type) : [];
+  const customText = customDefs.length ? await customFormatter() : null;
+  const customChange = (r: (typeof changes)[number]) => {
+    const def = customDefs.find((d) => `cf:${d.id}` === r.field);
+    const show = (value: unknown) => (def && customText?.(def, value, true)) || "—";
+    return t("voice.changes.field", { field: def?.label ?? t("fields.deleted"), before: show(r.before), after: show(r.after) });
+  };
   const canSuggest = notes.some((e) => e.kind === "voice" && e.extractionStatus === "none" && e.body) && Boolean((await aiConfig()).llm.key);
   const shown = (field: string, value: unknown, currency: string | null) => {
     if (value === null || value === undefined || value === "") return "—";
@@ -89,7 +99,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
               const first = entry.rows[0];
               const created = entry.rows.some((r) => r.field === null);
               const labels = FIELD_LABELS[type];
-              const fields = entry.rows.filter((r) => r.field && labels[r.field]);
+              const fields = entry.rows.filter((r) => r.field && (labels[r.field] || r.field.startsWith("cf:")));
               const home = first.notePersonId ? `/people/${first.notePersonId}` : first.noteCompanyId ? `/companies/${first.noteCompanyId}` : first.noteDealId ? `/deals/${first.noteDealId}` : null;
               const title = t(created ? "voice.changes.created" : "voice.changes.changed");
               return (
@@ -115,7 +125,9 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                       <ul className="grid gap-0.5 text-text-secondary">
                         {fields.map((r) => (
                           <li key={r.id} className="[overflow-wrap:anywhere]">
-                            {r.field === "companyId" || r.field === "personId"
+                            {r.field!.startsWith("cf:")
+                              ? customChange(r)
+                              : r.field === "companyId" || r.field === "personId"
                               ? t("voice.changes.linkChanged", { field: t(labels[r.field]) })
                               : t("voice.changes.field", { field: t(labels[r.field!]), before: shown(r.field!, r.before, first.currency), after: shown(r.field!, r.after, first.currency) })}
                           </li>

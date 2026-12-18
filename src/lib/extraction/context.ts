@@ -2,6 +2,7 @@ import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { company, deal, person } from "@/db/schema";
 import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
 import { fullName } from "@/lib/crm-input";
+import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import type { Option, RecordType } from "@/lib/extraction/schema";
 import { amountInput } from "@/lib/money";
@@ -157,25 +158,33 @@ export async function buildContext(transcript: string, parent: NoteParentIds): P
 }
 
 /**
- * A record's current values as the manual form holds them (strings) and as stored; `lock` takes a row lock for a
- * confirm. Null when the record is gone.
+ * A record's current values as the manual form holds them (strings, custom fields as `cf:<id>`) and as stored (`raw`,
+ * custom values in `raw.custom`); `lock` takes a row lock for a confirm. Null when the record is gone.
  */
 export async function currentValues(conn: Conn, type: RecordType, id: string, lock = false): Promise<{ raw: Record<string, unknown>; form: Record<string, string> } | null> {
   if (type === "person") {
-    const query = conn.select({ ...personColumns, title: person.title }).from(person).where(eq(person.id, id));
+    const query = conn.select({ ...personColumns, title: person.title, custom: person.custom }).from(person).where(eq(person.id, id));
     const [raw] = await (lock ? query.for("update") : query);
     if (!raw) return null;
-    const form = { firstName: raw.firstName, lastName: raw.lastName ?? "", email: raw.email ?? "", phone: raw.phone ?? "", title: raw.title ?? "", companyId: raw.companyId ?? "" };
+    const form = {
+      firstName: raw.firstName,
+      lastName: raw.lastName ?? "",
+      email: raw.email ?? "",
+      phone: raw.phone ?? "",
+      title: raw.title ?? "",
+      companyId: raw.companyId ?? "",
+      ...customFormValues(await activeFields("person"), raw.custom),
+    };
     return { raw, form };
   }
   if (type === "company") {
-    const query = conn.select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city }).from(company).where(eq(company.id, id));
+    const query = conn.select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, custom: company.custom }).from(company).where(eq(company.id, id));
     const [raw] = await (lock ? query.for("update") : query);
     if (!raw) return null;
-    return { raw, form: { name: raw.name, website: raw.website ?? "", phone: raw.phone ?? "", city: raw.city ?? "" } };
+    return { raw, form: { name: raw.name, website: raw.website ?? "", phone: raw.phone ?? "", city: raw.city ?? "", ...customFormValues(await activeFields("company"), raw.custom) } };
   }
   const query = conn
-    .select({ ...dealColumns, ownerId: deal.ownerId, expectedClose: deal.expectedClose, closedAt: deal.closedAt, lostReason: deal.lostReason })
+    .select({ ...dealColumns, ownerId: deal.ownerId, expectedClose: deal.expectedClose, closedAt: deal.closedAt, lostReason: deal.lostReason, custom: deal.custom })
     .from(deal)
     .where(eq(deal.id, id));
   const [raw] = await (lock ? query.for("update") : query);
@@ -190,6 +199,7 @@ export async function currentValues(conn: Conn, type: RecordType, id: string, lo
     personId: raw.personId ?? "",
     expectedClose: raw.expectedClose ?? "",
     lostReason: raw.lostReason ?? "",
+    ...customFormValues(await activeFields("deal"), raw.custom),
   };
   return { raw, form };
 }

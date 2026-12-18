@@ -3,6 +3,7 @@ import { note, voiceProposal } from "@/db/schema";
 import { chatJson } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
 import { aiConfig } from "@/lib/ai/settings";
+import { aiFields } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { buildContext, currentValues, duplicates } from "@/lib/extraction/context";
 import { normalise } from "@/lib/extraction/normalise";
@@ -32,10 +33,11 @@ export async function extractVoiceNote(id: string, canRetry = false): Promise<{ 
   let proposals;
   let cost: number;
   try {
-    const context = await buildContext(row.body, row);
-    const answer = await chatJson({ provider: "openrouter", key: llm.key }, llm.model, answerSchema, extractionMessages(row.body, context, row.recordedAt ?? row.createdAt));
+    const [context, ai] = await Promise.all([buildContext(row.body, row), aiFields()]);
+    const custom = Object.values(ai).some((fields) => fields.length);
+    const answer = await chatJson({ provider: "openrouter", key: llm.key }, llm.model, answerSchema(ai), extractionMessages(row.body, context, row.recordedAt ?? row.createdAt, custom));
     cost = answer.cost;
-    proposals = await normalise(answer.data, context, { current: (type, recordId) => currentValues(db, type, recordId), duplicates });
+    proposals = await normalise(answer.data, context, { current: (type, recordId) => currentValues(db, type, recordId), duplicates }, ai);
   } catch (error) {
     if (!(error instanceof AiError)) throw error;
     if (canRetry && RETRYABLE.test(error.code)) {

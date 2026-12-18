@@ -134,7 +134,8 @@
     "tasks": "Tasks",
     "tasksDue": "{count, plural, one {# task due} other {# tasks due}}",
     "tasksOverdue": "{count, plural, one {# task due, overdue} other {# tasks due, {overdue} overdue}}",
-    "voice": "Voice inbox"
+    "voice": "Voice inbox",
+    "settings": "CRM settings"
   },
   "dashboard": {
     "greeting": "Hi, {name}",
@@ -416,7 +417,19 @@
     "ai_key_invalid": "Paste the whole key: 10–300 characters, no spaces.",
     "ai_model_invalid": "Model and voice IDs may contain only letters, digits and . _ : / -, up to 120 characters.",
     "retention_invalid": "Enter a whole number of days from 1 to 3650.",
-    "choose": "Choose one of the options."
+    "choose": "Choose one of the options.",
+    "invalid_number": "Enter a number such as 12.5, with up to 15 digits.",
+    "invalid_option": "Pick one of the options.",
+    "label_taken": "A field with this name already exists.",
+    "too_many_fields": "A record type can have at most 50 active fields. Archive one first.",
+    "too_many_ai_fields": "At most 15 fields per record type can be filled by AI.",
+    "option_label_taken": "Each active option needs its own name.",
+    "too_many_options": "A field can have at most 100 options.",
+    "field_archived": "This field was archived meanwhile. Reload the page.",
+    "field_changed": "Someone changed this field's options meanwhile. Reload the page.",
+    "not_archived": "Archive it first.",
+    "too_many_ai_options": "AI-filled selects of a record type can offer at most 300 options together. Turn AI fill off for this field or archive options.",
+    "purge_confirm_mismatch": "Type the name exactly as shown to confirm."
   },
   "offline": {
     "title": "You are offline",
@@ -841,5 +854,102 @@
       "linkChanged": "{field} changed",
       "fromVoice": "from voice note"
     }
+  },
+  "settings": {
+    "title": "CRM settings",
+    "description": "Shape the team's records: custom fields for people, companies, deals and tasks.",
+    "sections": "Settings sections",
+    "tabs": {
+      "fields": "Fields"
+    }
+  },
+  "fields": {
+    "entitiesLabel": "Record types",
+    "entities": {
+      "person": "People",
+      "company": "Companies",
+      "deal": "Deals",
+      "task": "Tasks"
+    },
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "money": "Money",
+      "date": "Date",
+      "select": "Single select",
+      "multi_select": "Multi select",
+      "url": "Web address",
+      "email": "Email",
+      "phone": "Phone",
+      "checkbox": "Checkbox"
+    },
+    "activeTitle": "Fields: {entity}",
+    "counts": "{count} of {max} fields · {ai} of {aiMax} filled by AI",
+    "empty": "No fields on {entity} yet",
+    "emptyBody": "Add one to keep what matters to your team on every record.",
+    "add": "Add field",
+    "addTitle": "Add a field: {entity}",
+    "editTitle": "Edit {label}",
+    "dialogIntro": "Fields show on the forms and pages of this record type, in the order of the list.",
+    "edit": "Edit",
+    "editNamed": "Edit {label}",
+    "save": "Save field",
+    "label": "Name",
+    "type": "Type",
+    "typeFixed": "Type cannot be changed.",
+    "options": "Options",
+    "noOptionsYet": "No options yet.",
+    "optionN": "Option {n}",
+    "optionUp": "Move option up: {label}",
+    "optionDown": "Move option down: {label}",
+    "optionArchive": "Archive option {label}",
+    "optionRemove": "Remove option {label}",
+    "addOption": "Add option",
+    "archivedOptions": "Archived options",
+    "optionArchived": "Option {label} archived. Records keep it.",
+    "optionRestored": "Option {label} restored.",
+    "optionCount": "{count, plural, one {# option} other {# options}}",
+    "aiFill": "AI may fill this",
+    "aiCount": "{count} of {max} fields of this record type are filled by AI.",
+    "aiHint": "Hint for the AI",
+    "aiHintHelp": "What to listen for in a voice note, such as “the client's industry”.",
+    "aiBadge": "AI fills",
+    "created": "Field {label} added.",
+    "saved": "Field {label} saved.",
+    "moveUp": "Move up: {label}",
+    "moveDown": "Move down: {label}",
+    "archive": "Archive",
+    "archiveNamed": "Archive {label}",
+    "archived": "{label} archived. Its values are kept.",
+    "archivedTitle": "Archived",
+    "archivedIntro": "Archived fields keep their values. Restore one to show them again.",
+    "records": "{count, plural, =0 {No record has a value} one {# record has a value} other {# records have a value}}",
+    "restore": "Restore",
+    "restoreNamed": "Restore {label}",
+    "restored": "{label} restored.",
+    "restoredAiOff": "{label} restored with AI fill off: 15 fields are already filled by AI.",
+    "purge": "Delete permanently",
+    "purgeNamed": "Delete permanently: {label}",
+    "purgeTitle": {
+      "field": "Delete {label} permanently?",
+      "option": "Delete option {label} permanently?"
+    },
+    "purgeBody": {
+      "field": "{count, plural, =0 {No record has a value.} one {# record loses its value.} other {# records lose their value.}} Voice note history of this field goes too. This cannot be undone.",
+      "option": "{count, plural, =0 {No record uses this option.} one {# record loses this option.} other {# records lose this option.}} This cannot be undone."
+    },
+    "purgeType": "Type {label} to confirm",
+    "purged": {
+      "field": "{label} deleted permanently.",
+      "option": "Option {label} deleted permanently."
+    },
+    "noValue": "Not set",
+    "noOptions": "No options to choose from.",
+    "archivedOption": "{label} (archived)",
+    "currencyOf": "{label}: currency",
+    "yes": "Yes",
+    "deleted": "Deleted field",
+    "deletedOption": "Deleted option",
+    "goneFromProposal": "A custom field of this proposal was archived or deleted meanwhile; its value is skipped."
   }
 }

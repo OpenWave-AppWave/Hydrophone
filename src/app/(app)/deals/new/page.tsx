@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { PageHeader } from "@/components/page-header";
+import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { DealForm } from "../deal-form";
@@ -17,7 +18,7 @@ const prefill = z.uuid().catch("");
 export default async function NewDealPage({ searchParams }: PageProps<"/deals/new">) {
   const { user } = await requireMember();
   const params = await searchParams;
-  const [options, t] = await Promise.all([withoutQueryValues(dealFormOptions()), getTranslations("deals")]);
+  const [options, fields, t] = await Promise.all([withoutQueryValues(dealFormOptions()), activeFields("deal"), getTranslations("deals")]);
   const person = options.people.find((p) => p.id === prefill.parse(params.person));
   const companyId = prefill.parse(params.company) || person?.companyId || "";
   return (
@@ -38,6 +39,8 @@ export default async function NewDealPage({ searchParams }: PageProps<"/deals/ne
             lostReason: null,
           }}
           {...options}
+          fields={fields}
+          custom={{}}
         />
       </section>
     </div>

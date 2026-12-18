@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseForm, taskInput } from "@/lib/crm-input";
+import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { completeTask, createTask, deleteTask, reopenTask, updateTask } from "@/lib/tasks";
@@ -17,8 +18,10 @@ export async function saveTaskAction(taskId: string | null, form: FormData): Pro
   const id = z.uuid().nullable().safeParse(taskId);
   if (!id.success) return { error: "not_found" };
   const parsed = parseForm(taskInput, form);
-  if (!parsed.ok) return { errors: parsed.errors };
-  const result = await withoutQueryValues(id.data ? updateTask(id.data, parsed.data) : createTask(member.id, parsed.data));
+  // Quick-add forms (home, record pages) carry no custom fields: they save nothing custom.
+  const custom = form.has("customFields") ? parseCustom(await activeFields("task"), form, id.data ? await currentCustom("task", id.data) : {}) : ({ ok: true, values: undefined } as const);
+  if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
+  const result = await withoutQueryValues(id.data ? updateTask(id.data, parsed.data, custom.values) : createTask(member.id, parsed.data, undefined, custom.values));
   if (!result.ok) return result.error === "assignee_inactive" ? { errors: { assigneeId: result.error } } : { error: result.error };
   refresh();
   return { ok: true, id: result.id };

@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // Speech and AI settings are instance-wide: the specs that change them run one after the other (providers, voice,
-// voice-crm), next to everything else.
-const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts"];
+// voice-crm, custom-fields: AI-fillable fields change every extraction's schema), next to everything else.
+const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "custom-fields.spec.ts"];
 const FAKE_MICROPHONE = { permissions: ["microphone"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } };
 
 // Lives with the specs to keep the project root for files tools require there.
@@ -25,5 +25,6 @@ export default defineConfig({
       use: FAKE_MICROPHONE,
     },
     { name: "voice-crm", testMatch: "voice-to-crm.spec.ts", dependencies: ["voice"], use: FAKE_MICROPHONE },
+    { name: "custom-fields", testMatch: "custom-fields.spec.ts", dependencies: ["voice-crm"], use: FAKE_MICROPHONE },
   ],
 });

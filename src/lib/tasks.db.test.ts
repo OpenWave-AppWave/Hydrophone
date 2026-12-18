@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { task } from "@/db/schema";
+import { customField, task } from "@/db/schema";
 import { createCompany, deleteCompany } from "@/lib/companies";
+import type { CustomEntity } from "@/lib/crm-constants";
 import { dealInput, taskInput } from "@/lib/crm-input";
+import { archiveField, createField, currentCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { createDeal, deleteDeal } from "@/lib/deals";
 import { listNotes } from "@/lib/notes";
@@ -139,5 +141,30 @@ describe("tasks", () => {
     const id = crypto.randomUUID();
     expect(taskInput.safeParse({ title: "x", dueDate: "", dueTime: "", assigneeId: "", personId: id, companyId: id, dealId: "" }).success).toBe(false);
     expect(taskInput.safeParse({ title: "x".repeat(301), dueDate: "", dueTime: "", assigneeId: "", personId: "", companyId: "", dealId: "" }).success).toBe(false);
+  });
+});
+
+/** Two text fields of a record type (the second archived after the first save); removed again by `done`. */
+async function customPair(entity: CustomEntity) {
+  const make = async () => {
+    const r = await createField(me, { entity, label: `Pole ${entity} ${randomBytes(4).toString("hex")}`, type: "text", options: [], aiFill: false, aiHint: null });
+    if (!r.ok) throw new Error(r.error);
+    return r.id;
+  };
+  const [a, b] = [await make(), await make()];
+  return { a, b, done: () => db.delete(customField).where(inArray(customField.id, [a, b])) };
+}
+
+describe("custom values", () => {
+  it("are written with a task; a save keeps archived fields' values; a write without them changes none", async () => {
+    const pair = await customPair("task");
+    const created = await createTask(me, input(), db, { [pair.a]: "1", [pair.b]: "2" });
+    if (!created.ok) throw new Error(created.error);
+    await archiveField(pair.b, me);
+    await updateTask(created.id, input(), { [pair.a]: "3" });
+    expect(await currentCustom("task", created.id)).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await updateTask(created.id, input({ title: "Renamed" }));
+    expect(await currentCustom("task", created.id)).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await pair.done();
   });
 });

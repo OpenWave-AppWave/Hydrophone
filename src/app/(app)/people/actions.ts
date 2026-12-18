@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fullName, parseForm, personInput } from "@/lib/crm-input";
+import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { createPerson, deletePerson, updatePerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
@@ -15,8 +16,9 @@ export async function savePersonAction(personId: string | null, form: FormData):
   const id = z.uuid().nullable().safeParse(personId);
   if (!id.success) return { error: "not_found" };
   const parsed = parseForm(personInput, form);
-  if (!parsed.ok) return { errors: parsed.errors };
-  const result = await withoutQueryValues(id.data ? updatePerson(id.data, parsed.data) : createPerson(user.id, parsed.data));
+  const custom = parseCustom(await activeFields("person"), form, id.data ? await currentCustom("person", id.data) : {});
+  if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
+  const result = await withoutQueryValues(id.data ? updatePerson(id.data, parsed.data, undefined, custom.values) : createPerson(user.id, parsed.data, undefined, custom.values));
   if (result.ok) {
     revalidatePath("/(app)", "layout");
     return { ok: true, id: result.id, name: fullName(parsed.data) };

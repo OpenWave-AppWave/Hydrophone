@@ -1,13 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
 import { Label } from "@/components/ui/label";
-import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
+import { CURRENCIES, type CustomEntity, type CustomFieldDef, DEAL_STAGES } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
-import { type Candidates, FIELDS, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
+import { type Candidates, ENTITY_OF, fieldsOf, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
 
 export type ProposalView = {
   id: string;
@@ -58,6 +59,7 @@ export function ProposalRow({
   failed,
   newRecords,
   options,
+  customFields,
 }: {
   p: ProposalView;
   state: RowState;
@@ -66,11 +68,28 @@ export function ProposalRow({
   failed: string | undefined;
   newRecords: { ref: string; type: "person" | "company"; label: string }[];
   options: RecordOptions;
+  customFields: Record<CustomEntity, CustomFieldDef[]>;
 }) {
   const t = useTranslations();
   const id = `proposal-${p.id}`;
   const update = p.kind.startsWith("update");
-  const fields = FIELDS[p.kind].filter((f) => !update || f in p.payload.values);
+  const all = fieldsOf(p.kind, p.payload.values).filter((f) => !update || f in p.payload.values);
+  const fields = all.filter((f) => !f.startsWith("cf:"));
+  // 007: custom values the model proposed, with the field's own control; a field archived since is only named.
+  const entity = ENTITY_OF[p.kind];
+  const defs = entity ? customFields[entity] : [];
+  const custom = defs.filter((d) => all.includes(`cf:${d.id}`));
+  const gone = all.some((f) => f.startsWith("cf:") && !f.endsWith(":currency") && !defs.some((d) => `cf:${d.id}` === f));
+  const customLabel = (field: string) => defs.find((d) => `cf:${d.id}` === field)?.label ?? t("fields.deleted");
+  const customBefore = (key: string) => {
+    const before = p.payload.before ?? {};
+    const def = defs.find((d) => `cf:${d.id}` === key);
+    if (!before[key] || !def) return t("voice.proposals.empty");
+    if (def.type === "money") return `${before[key]} ${before[`${key}:currency`] ?? ""}`.trim();
+    if (def.type === "checkbox") return t("fields.yes");
+    if (def.type === "select" || def.type === "multi_select") return before[key].split(",").map((o) => def.options.find((x) => x.id === o)?.label ?? o).join(", ");
+    return before[key];
+  };
   const set = (field: string, value: string) => onChange({ ...state, values: { ...state.values, [field]: value } });
   const errorText = (field: string) => (errors?.[field] ? t(`errors.${errors[field]}`) : undefined);
   const name = subject(p, state.values);
@@ -236,10 +255,25 @@ export function ProposalRow({
               />
             );
           })}
+          {custom.length > 0 && (
+            <div className="sm:col-span-2">
+              <CustomFields
+                prefix={id}
+                fields={custom}
+                values={state.values}
+                errors={errors}
+                onChange={set}
+                help={update ? (key) => t("voice.proposals.before", { value: customBefore(key) }) : undefined}
+              />
+            </div>
+          )}
+          {gone && <p className="text-xs text-muted-foreground sm:col-span-2">{t("fields.goneFromProposal")}</p>}
         </div>
       )}
       {state.include && p.payload.dropped?.length ? (
-        <p className="text-xs text-muted-foreground">{t("voice.proposals.dropped", { fields: p.payload.dropped.map((f) => t(labelKey(p.kind, f))).join(", ") })}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("voice.proposals.dropped", { fields: p.payload.dropped.map((f) => (f.startsWith("cf:") ? customLabel(f) : t(labelKey(p.kind, f)))).join(", ") })}
+        </p>
       ) : null}
     </li>
   );

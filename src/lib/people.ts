@@ -1,6 +1,7 @@
 import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { company, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
+import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { type Conn, isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
@@ -54,6 +55,7 @@ export async function getPerson(id: string) {
       title: person.title,
       companyId: person.companyId,
       companyName: company.name,
+      custom: person.custom,
       updatedAt: person.updatedAt,
     })
     .from(person)
@@ -73,19 +75,28 @@ async function saveError(error: unknown, email: string | null): Promise<SaveResu
   throw error;
 }
 
-// In a savepoint: a refused write leaves the caller's transaction usable.
-export async function createPerson(actorId: string, input: PersonInput, conn: Conn = db): Promise<SaveResult> {
+// In a savepoint: a refused write leaves the caller's transaction usable. `custom`: the form's custom values; without
+// it the stored ones stay untouched.
+export async function createPerson(actorId: string, input: PersonInput, conn: Conn = db, custom?: CustomValues): Promise<SaveResult> {
   try {
-    const [row] = await conn.transaction((tx) => tx.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id }));
+    const [row] = await conn.transaction(async (tx) => {
+      const rows = await tx.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id });
+      if (custom) await saveCustom(tx, "person", rows[0].id, custom);
+      return rows;
+    });
     return { ok: true, id: row.id };
   } catch (error) {
     return saveError(error, input.email);
   }
 }
 
-export async function updatePerson(id: string, input: PersonInput, conn: Conn = db): Promise<SaveResult> {
+export async function updatePerson(id: string, input: PersonInput, conn: Conn = db, custom?: CustomValues): Promise<SaveResult> {
   try {
-    const [row] = await conn.transaction((tx) => tx.update(person).set({ ...input, updatedAt: new Date() }).where(eq(person.id, id)).returning({ id: person.id }));
+    const [row] = await conn.transaction(async (tx) => {
+      const rows = await tx.update(person).set({ ...input, updatedAt: new Date() }).where(eq(person.id, id)).returning({ id: person.id });
+      if (rows.length && custom) await saveCustom(tx, "person", id, custom);
+      return rows;
+    });
     return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
   } catch (error) {
     return saveError(error, input.email);

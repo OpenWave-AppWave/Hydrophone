@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DEAL_STAGES } from "@/lib/crm-constants";
 import { dealInput, MAX, parseForm } from "@/lib/crm-input";
+import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { createDeal, deleteDeal, moveDeal, type MoveUndo, updateDeal } from "@/lib/deals";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -21,10 +22,13 @@ export async function saveDealAction(dealId: string | null, form: FormData): Pro
   const id = z.uuid().nullable().safeParse(dealId);
   if (!id.success) return { error: "not_found" };
   const parsed = parseForm(dealInput, form);
-  if (!parsed.ok) return { errors: parsed.errors };
+  const custom = parseCustom(await activeFields("deal"), form, id.data ? await currentCustom("deal", id.data) : {});
+  if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
   const loaded = z.enum(DEAL_STAGES).safeParse(form.get("loadedStage"));
   if (id.data && !loaded.success) return { error: "changed" };
-  const result = await withoutQueryValues(id.data && loaded.success ? updateDeal(id.data, user.id, parsed.data, loaded.data) : createDeal(user.id, parsed.data));
+  const result = await withoutQueryValues(
+    id.data && loaded.success ? updateDeal(id.data, user.id, parsed.data, loaded.data, undefined, custom.values) : createDeal(user.id, parsed.data, undefined, custom.values),
+  );
   if (!result.ok) return FIELD_OF[result.error] ? { errors: { [FIELD_OF[result.error]]: result.error } } : { error: result.error };
   refresh();
   return { ok: true, id: result.id, name: parsed.data.title };

@@ -4,17 +4,19 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
+import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { type CompanyFormState, saveCompanyAction } from "./actions";
 
 type Values = { name: string; website: string | null; phone: string | null; city: string | null };
 const LIMITS = { name: MAX.name, website: MAX.website, phone: MAX.phone, city: MAX.city };
 
-export function CompanyForm({ companyId, initial }: { companyId: string | null; initial?: Values }) {
+export function CompanyForm({ companyId, initial, fields, custom }: { companyId: string | null; initial?: Values; fields: CustomFieldDef[]; custom: Record<string, string> }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -61,6 +63,7 @@ export function CompanyForm({ companyId, initial }: { companyId: string | null; 
         {field("phone", "tel")}
         {field("city")}
       </div>
+      <CustomFields prefix="company" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" pending={pending} className="max-md:h-11">

@@ -4,21 +4,36 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { type TaskFormState, saveTaskAction } from "@/app/(app)/tasks/actions";
+import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 
 export type TaskValues = { title: string; dueDate: string | null; dueTime: string | null; assigneeId: string | null; personId: string | null; companyId: string | null; dealId: string | null };
 
 /**
  * Adds a task (`taskId` null: the form clears for the next one) or saves one (then back to `done`). The linked record
- * travels in hidden fields: a record page links its tasks to itself.
+ * travels in hidden fields: a record page links its tasks to itself. `custom`: the custom fields with their form values;
+ * quick-add forms without it leave custom values alone.
  */
-export function TaskForm({ taskId, initial, members, done }: { taskId: string | null; initial: TaskValues; members: { id: string; name: string }[]; done?: string }) {
+export function TaskForm({
+  taskId,
+  initial,
+  members,
+  done,
+  custom,
+}: {
+  taskId: string | null;
+  initial: TaskValues;
+  members: { id: string; name: string }[];
+  done?: string;
+  custom?: { fields: CustomFieldDef[]; values: Record<string, string> };
+}) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -80,6 +95,12 @@ export function TaskForm({ taskId, initial, members, done }: { taskId: string | 
           )}
         </div>
       </div>
+      {custom && (
+        <>
+          <input type="hidden" name="customFields" value="1" />
+          <CustomFields prefix="task" fields={custom.fields} values={custom.values} errors={state.errors} />
+        </>
+      )}
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <Button type="submit" pending={pending} className="justify-self-start max-md:h-11">
         {taskId ? t("tasks.save") : pending ? t("tasks.adding") : t("tasks.add")}

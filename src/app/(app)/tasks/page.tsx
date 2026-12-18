@@ -13,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listParams } from "@/lib/crm-input";
+import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { DUE_WINDOWS, listTasks } from "@/lib/tasks";
@@ -34,9 +35,10 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const due = DUE_WINDOWS.find((d) => d !== "any" && d === one(params.due)) ?? "any";
   const { page } = listParams(params);
   const today = warsawToday(new Date());
-  const [result, members, t] = await Promise.all([
+  const [result, members, fields, t] = await Promise.all([
     withoutQueryValues(listTasks({ assigneeId: anyone ? undefined : user.id, done, due, today, page })),
     activeMembers(),
+    activeFields("task"),
     getTranslations(),
   ]);
   const filtered = anyone || done || due !== "any";
@@ -60,7 +62,12 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
         <h2 id="add-task-title" className="text-base font-semibold">
           {t("tasks.add")}
         </h2>
-        <TaskForm taskId={null} initial={{ title: "", dueDate: null, dueTime: null, assigneeId: user.id, personId: null, companyId: null, dealId: null }} members={members} />
+        <TaskForm
+          taskId={null}
+          initial={{ title: "", dueDate: null, dueTime: null, assigneeId: user.id, personId: null, companyId: null, dealId: null }}
+          members={members}
+          custom={{ fields, values: {} }}
+        />
       </section>
       <LiveFilterForm aria-label={t("tasks.title")} className="flex flex-wrap items-end gap-3">
         {filter("assignee", t("tasks.filters.assignee"), anyone ? "anyone" : "", [

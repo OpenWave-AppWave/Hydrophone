@@ -6,13 +6,26 @@ import { useState, useTransition } from "react";
 import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
 import { ProposalRow, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
 import { useToast } from "@/components/toast";
+import type { CustomEntity, CustomFieldDef } from "@/lib/crm-constants";
 import { Button } from "@/components/ui/button";
 
 /**
  * "Proposed changes" of a voice note (constitution IV): nothing is written until the member confirms. Each proposal
  * can be unticked and edited; the Confirm bar sticks to the bottom of the screen on phones; Undo for 8 s afterwards.
  */
-export function ProposalsPanel({ noteId, version, proposals, options }: { noteId: string; version: number; proposals: ProposalView[]; options: RecordOptions }) {
+export function ProposalsPanel({
+  noteId,
+  version,
+  proposals,
+  options,
+  customFields,
+}: {
+  noteId: string;
+  version: number;
+  proposals: ProposalView[];
+  options: RecordOptions;
+  customFields: Record<CustomEntity, CustomFieldDef[]>;
+}) {
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
@@ -76,6 +89,7 @@ export function ProposalsPanel({ noteId, version, proposals, options }: { noteId
             failed={failed[p.id]}
             newRecords={newRecords.filter((n) => n.ref !== `#${p.position}`)}
             options={options}
+            customFields={customFields}
           />
         ))}
       </ul>

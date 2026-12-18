@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deal, dealStageChange, note, user } from "@/db/schema";
+import { customField, deal, dealStageChange, note, user } from "@/db/schema";
 import { createCompany, deleteCompany } from "@/lib/companies";
+import type { CustomEntity } from "@/lib/crm-constants";
 import { dealInput } from "@/lib/crm-input";
+import { archiveField, createField, currentCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { boardDeals, createDeal, dealsFor, dealTimeline, deleteDeal, getDeal, listDeals, moveDeal, stageChanges, updateDeal } from "@/lib/deals";
 import { addNote } from "@/lib/notes";
@@ -191,5 +193,30 @@ describe("deals", () => {
     expect(board).toContain(mine);
     expect(board).not.toContain(viaCompany);
     expect(board).not.toContain(old);
+  });
+});
+
+/** Two text fields of a record type (the second archived after the first save); removed again by `done`. */
+async function customPair(entity: CustomEntity) {
+  const make = async () => {
+    const r = await createField(actor, { entity, label: `Pole ${entity} ${randomBytes(4).toString("hex")}`, type: "text", options: [], aiFill: false, aiHint: null });
+    if (!r.ok) throw new Error(r.error);
+    return r.id;
+  };
+  const [a, b] = [await make(), await make()];
+  return { a, b, done: () => db.delete(customField).where(inArray(customField.id, [a, b])) };
+}
+
+describe("custom values", () => {
+  it("are written with a deal; a save keeps archived fields' values; a write without them changes none", async () => {
+    const pair = await customPair("deal");
+    const created = await createDeal(actor, input(), db, { [pair.a]: "1", [pair.b]: "2" });
+    if (!created.ok) throw new Error(created.error);
+    await archiveField(pair.b, actor);
+    expect(await updateDeal(created.id, actor, input(), "lead", db, { [pair.a]: "3" })).toEqual({ ok: true, id: created.id });
+    expect(await currentCustom("deal", created.id)).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await updateDeal(created.id, actor, input({ stage: "qualified" }), "lead");
+    expect((await getDeal(created.id))?.custom).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await pair.done();
   });
 });

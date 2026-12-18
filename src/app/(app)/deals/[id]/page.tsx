@@ -4,12 +4,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { z } from "zod";
+import { customDetails } from "@/components/custom-values";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
+import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getDeal } from "@/lib/deals";
 import { requireMember } from "@/lib/session";
@@ -41,6 +43,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
     [t("deals.fields.expectedClose"), found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span>],
     ...(found.closedAt ? ([[t("deals.fields.closedAt"), <span key="closed" className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span>]] as [string, ReactNode][]) : []),
     ...(found.stage === "lost" ? ([[t("deals.fields.lostReason"), found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span>]] as [string, ReactNode][]) : []),
+    ...(await customDetails(await activeFields("deal"), found.custom)),
   ];
 
   return (
@@ -80,8 +83,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
             <DealStage deal={found} label={t("deals.fields.stage")} />
           </div>
           <dl className="grid gap-3 text-sm">
-            {details.map(([label, value]) => (
-              <div key={label} className="grid gap-0.5">
+            {details.map(([label, value], i) => (
+              <div key={i} className="grid gap-0.5">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
                 <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("deals.none")}</span>}</dd>
               </div>

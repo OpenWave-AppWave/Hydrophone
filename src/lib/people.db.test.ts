@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { note, person } from "@/db/schema";
-import { createCompany, deleteCompany, getCompany, listCompanies } from "@/lib/companies";
+import { customField, note, person } from "@/db/schema";
+import { createCompany, deleteCompany, getCompany, listCompanies, updateCompany } from "@/lib/companies";
+import type { CustomEntity } from "@/lib/crm-constants";
 import { personInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { addNote } from "@/lib/notes";
 import { createPerson, deletePerson, getPerson, listPeople, updatePerson } from "@/lib/people";
+import { archiveField, createField, currentCustom } from "@/lib/custom-fields";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -104,5 +106,41 @@ describe("deleting", () => {
     expect(await deletePerson(id)).toBe(true);
     expect(await db.select().from(note).where(eq(note.personId, id))).toEqual([]);
     expect(await deletePerson(id)).toBe(false);
+  });
+});
+
+/** Two text fields of a record type (the second archived after the first save); removed again by `done`. */
+async function customPair(entity: CustomEntity) {
+  const make = async () => {
+    const r = await createField(actor, { entity, label: `Pole ${entity} ${randomBytes(4).toString("hex")}`, type: "text", options: [], aiFill: false, aiHint: null });
+    if (!r.ok) throw new Error(r.error);
+    return r.id;
+  };
+  const [a, b] = [await make(), await make()];
+  return { a, b, done: () => db.delete(customField).where(inArray(customField.id, [a, b])) };
+}
+
+describe("custom values", () => {
+  it("are written with a person or company; a save keeps archived fields' values; a write without them changes none", async () => {
+    const pair = await customPair("person");
+    const created = await createPerson(actor, input({ firstName: "Custom" }), db, { [pair.a]: "1", [pair.b]: "2" });
+    if (!created.ok) throw new Error(created.error);
+    await archiveField(pair.b, actor);
+    await updatePerson(created.id, input({ firstName: "Custom" }), db, { [pair.a]: "3" });
+    expect(await currentCustom("person", created.id)).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await updatePerson(created.id, input({ firstName: "Renamed" }));
+    expect(await currentCustom("person", created.id)).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    expect((await getPerson(created.id))?.custom).toEqual({ [pair.a]: "3", [pair.b]: "2" });
+    await pair.done();
+
+    const companies = await customPair("company");
+    const companyInput = { name: `Custom ${tag()}`, website: null, phone: null, city: null };
+    const companyId = await createCompany(actor, companyInput, db, { [companies.a]: "x", [companies.b]: "y" });
+    await archiveField(companies.b, actor);
+    await updateCompany(companyId, companyInput, db, {});
+    expect(await currentCustom("company", companyId)).toEqual({ [companies.b]: "y" });
+    await updateCompany(companyId, { ...companyInput, city: "Gdańsk" });
+    expect((await getCompany(companyId))?.custom).toEqual({ [companies.b]: "y" });
+    await companies.done();
   });
 });

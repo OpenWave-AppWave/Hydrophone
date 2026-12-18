@@ -1,14 +1,15 @@
-import { and, asc, eq, inArray, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { company, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
 import { createCompany, updateCompany } from "@/lib/companies";
 import { type CompanyInput, companyInput, dealInput, noteInput, type PersonInput, personInput, taskInput } from "@/lib/crm-input";
-import type { Stage } from "@/lib/crm-constants";
+import type { CustomEntity, Stage } from "@/lib/crm-constants";
+import { activeFields, checkCustom, type CustomValues } from "@/lib/custom-fields";
 import { createDeal, updateDeal } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { currentValues } from "@/lib/extraction/context";
 import { REF_FIELDS } from "@/lib/extraction/normalise";
-import { type Candidates, FIELDS, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
+import { type Candidates, fieldsOf, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
 import type { NoteParent } from "@/lib/notes";
 import { createPerson, updatePerson } from "@/lib/people";
 import { createTask } from "@/lib/tasks";
@@ -48,6 +49,18 @@ function check<S extends z.ZodType>(schema: S, value: unknown): { data: z.output
 
 const changed = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
 
+/**
+ * 007: a proposal's custom values (`cf:` keys), checked again against the fields active now. A field archived or purged
+ * since is skipped (its key is no longer in the schema); the others still apply. Updates merge the edits into the
+ * record's current form values, so the write keeps every value the proposal does not change.
+ */
+async function customOf(entity: CustomEntity, values: Record<string, string>, before?: { form: Record<string, string>; raw: Record<string, unknown> }) {
+  const edits = Object.entries(values).filter(([key]) => key.startsWith("cf:"));
+  if (!edits.length) return { values: undefined };
+  const checked = checkCustom(await activeFields(entity), { ...before?.form, ...Object.fromEntries(edits) }, (before?.raw.custom ?? {}) as CustomValues);
+  return checked.ok ? { values: checked.values } : { errors: checked.errors };
+}
+
 export async function confirmProposals(noteId: string, version: number, items: ConfirmItem[], actorId: string): Promise<ConfirmResult> {
   try {
     return await db.transaction(async (tx) => {
@@ -80,7 +93,7 @@ export async function confirmProposals(noteId: string, version: number, items: C
         const errors: Record<string, string> = {};
         // The member's edits, only for this kind's fields (updates: only the fields proposed).
         const values = { ...payload.values };
-        for (const field of FIELDS[row.kind]) {
+        for (const field of fieldsOf(row.kind, payload.values)) {
           const edited = item.values[field];
           if (typeof edited === "string" && (field in values || !row.kind.startsWith("update"))) values[field] = edited.slice(0, 10_000);
         }
@@ -189,9 +202,16 @@ async function applyOne(
     if (!before) return { error: "not_found" };
     // An existing record chosen for a new one: its fields are filled in where the note says more.
     const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
+    const custom = await customOf(type, updates, before);
+    if (custom.errors) return { errors: custom.errors };
     const parsed = check(type === "person" ? personInput : companyInput, { ...before.form, ...updates });
     if (parsed.errors) return { errors: parsed.errors };
-    const saved = type === "person" ? await updatePerson(target, parsed.data as PersonInput, tx) : (await updateCompany(target, parsed.data as CompanyInput, tx)) ? { ok: true as const } : { ok: false as const, error: "not_found" };
+    const saved =
+      type === "person"
+        ? await updatePerson(target, parsed.data as PersonInput, tx, custom.values)
+        : (await updateCompany(target, parsed.data as CompanyInput, tx, custom.values))
+          ? { ok: true as const }
+          : { ok: false as const, error: "not_found" };
     if (!saved.ok) return { error: saved.error };
     await diff(tx, type, target, before.raw, sink);
     return { id: target };
@@ -200,9 +220,11 @@ async function applyOne(
     case "create_person":
     case "create_company": {
       const t = kind === "create_person" ? "person" : "company";
+      const custom = await customOf(t, values);
+      if (custom.errors) return { errors: custom.errors };
       const parsed = check(t === "person" ? personInput : companyInput, values);
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = t === "person" ? await createPerson(actorId, parsed.data as PersonInput, tx) : { ok: true as const, id: await createCompany(actorId, parsed.data as CompanyInput, tx) };
+      const saved = t === "person" ? await createPerson(actorId, parsed.data as PersonInput, tx, custom.values) : { ok: true as const, id: await createCompany(actorId, parsed.data as CompanyInput, tx, custom.values) };
       if (!saved.ok) return { error: saved.error };
       sink.record(t, saved.id, null, null, null);
       sink.touched.push({ type: t, id: saved.id });
@@ -212,9 +234,11 @@ async function applyOne(
     case "update_company":
       return { error: "not_found" };
     case "create_deal": {
+      const custom = await customOf("deal", values);
+      if (custom.errors) return { errors: custom.errors };
       const parsed = check(dealInput, { ...values, ownerId: actorId, lostReason: "" });
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = await createDeal(actorId, parsed.data, tx);
+      const saved = await createDeal(actorId, parsed.data, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       sink.record("deal", saved.id, null, null, null);
       sink.touched.push({ type: "deal", id: saved.id });
@@ -223,18 +247,22 @@ async function applyOne(
     case "update_deal": {
       const before = target ? await currentValues(tx, "deal", target, true) : null;
       if (!before) return { error: "not_found" };
+      const custom = await customOf("deal", values, before);
+      if (custom.errors) return { errors: custom.errors };
       const parsed = check(dealInput, { ...before.form, ...values });
       if (parsed.errors) return { errors: parsed.errors };
       // The stage the member saw: a deal moved since then is refused (`changed`), not moved back.
-      const saved = await updateDeal(target!, actorId, parsed.data, (proposedBefore?.stage ?? before.form.stage) as Stage, tx);
+      const saved = await updateDeal(target!, actorId, parsed.data, (proposedBefore?.stage ?? before.form.stage) as Stage, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       await diff(tx, "deal", target!, before.raw, sink);
       return { id: target! };
     }
     case "create_task": {
+      const custom = await customOf("task", values);
+      if (custom.errors) return { errors: custom.errors };
       const parsed = check(taskInput, { title: values.title, dueDate: values.dueDate ?? "", dueTime: values.dueTime ?? "", assigneeId: actorId, personId: "", companyId: "", dealId: "", ...link });
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = await createTask(actorId, parsed.data, tx);
+      const saved = await createTask(actorId, parsed.data, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       sink.record("task", saved.id, null, null, null);
       sink.touched.push({ type: "task", id: saved.id });
@@ -264,10 +292,15 @@ async function applyOne(
   }
 }
 
-/** One `voice_change` row per column the write changed, with the stored values before and after. */
+/** One `voice_change` row per column the write changed, with the stored values before and after; custom values one per field (`cf:<id>`). */
 async function diff(tx: Tx, type: RecordType, id: string, before: Record<string, unknown>, sink: Sink) {
   const after = (await currentValues(tx, type, id))!.raw;
-  for (const field of Object.keys(before)) if (field !== "id" && changed(before[field], after[field])) sink.record(type, id, field, before[field], after[field]);
+  for (const field of Object.keys(before)) {
+    if (field === "custom") {
+      const [was, now] = [before.custom, after.custom] as CustomValues[];
+      for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) if (changed(was[key], now[key])) sink.record(type, id, `cf:${key}`, was[key], now[key]);
+    } else if (field !== "id" && changed(before[field], after[field])) sink.record(type, id, field, before[field], after[field]);
+  }
   sink.touched.push({ type, id });
 }
 
@@ -308,22 +341,30 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
     if (undo.attached) await tx.update(note).set({ personId: null, companyId: null, dealId: null }).where(eq(note.id, undo.noteId));
 
     const reverse = new Map<string, typeof voiceChange.$inferInsert>();
-    const updates = new Map<string, { type: RecordType; values: Record<string, unknown> }>();
+    const updates = new Map<string, { type: RecordType; values: Record<string, unknown>; custom: CustomValues }>();
     for (const r of rows.filter((r) => r.field)) {
-      const entry = updates.get(r.recordId) ?? { type: r.recordType as RecordType, values: {} };
+      const entry = updates.get(r.recordId) ?? { type: r.recordType as RecordType, values: {}, custom: {} };
+      const customKey = r.field!.startsWith("cf:") ? r.field!.slice(3) : null;
+      if (customKey) {
+        if (!(customKey in entry.custom)) entry.custom[customKey] = r.before;
+      }
       // Stored as JSON: the one timestamp among the columns a proposal can change comes back as a Date.
-      if (!(r.field! in entry.values)) entry.values[r.field!] = r.field === "closedAt" && r.before ? new Date(r.before as string) : r.before;
+      else if (!(r.field! in entry.values)) entry.values[r.field!] = r.field === "closedAt" && r.before ? new Date(r.before as string) : r.before;
       updates.set(r.recordId, entry);
       const key = `${r.recordId}:${r.field}`;
       const first = reverse.get(key);
       reverse.set(key, { noteId: undo.noteId, recordType: r.recordType, recordId: r.recordId, field: r.field, before: r.after, after: first ? first.after : r.before, actorId });
     }
-    for (const [id, { type, values }] of updates) {
+    for (const [id, { type, values, custom }] of updates) {
       const table = TABLES[type];
       const stage = type === "deal" && values.stage ? (await tx.select({ stage: deal.stage }).from(deal).where(eq(deal.id, id)))[0]?.stage : undefined;
+      // A custom value that was not there before goes again; the others get their value back.
+      const keys = Object.keys(custom);
+      const restored = Object.fromEntries(keys.filter((k) => custom[k] !== null).map((k) => [k, custom[k]]));
+      const removed = keys.filter((k) => custom[k] === null);
       await tx
         .update(table)
-        .set({ ...values, updatedAt: new Date() })
+        .set({ ...values, ...(keys.length && { custom: sql`(${table.custom} - ${sql.param(removed)}::text[]) || ${JSON.stringify(restored)}::jsonb` }), updatedAt: new Date() })
         .where(eq(table.id, id));
       if (stage) await tx.insert(dealStageChange).values({ dealId: id, fromStage: stage, toStage: values.stage as typeof stage, actorId });
     }

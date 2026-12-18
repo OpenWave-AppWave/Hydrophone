@@ -71,6 +71,13 @@
       "when": 1797560100938,
       "tag": "0009_voice_recorded_at",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797575496816,
+      "tag": "0010_custom_fields",
+      "breakpoints": true
     }
   ]
 }

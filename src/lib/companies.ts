@@ -1,6 +1,7 @@
 import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { company, person, voiceChange } from "@/db/schema";
 import type { CompanyInput } from "@/lib/crm-input";
+import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { PAGE_SIZE } from "@/lib/people";
@@ -31,7 +32,7 @@ export async function listCompanies({ q, page = 1 }: { q?: string; page?: number
 /** The company with the people linked to it. */
 export async function getCompany(id: string) {
   const [row] = await db
-    .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, updatedAt: company.updatedAt })
+    .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, custom: company.custom, updatedAt: company.updatedAt })
     .from(company)
     .where(eq(company.id, id));
   if (!row) return null;
@@ -48,13 +49,28 @@ export function companyOptions() {
   return db.select({ id: company.id, name: company.name }).from(company).orderBy(asc(sql`lower(${company.name})`));
 }
 
-export async function createCompany(actorId: string, input: CompanyInput, conn: Conn = db) {
+/** `custom`: the form's custom values; without it the stored ones stay untouched. */
+export async function createCompany(actorId: string, input: CompanyInput, conn: Conn = db, custom?: CustomValues): Promise<string> {
+  if (custom) {
+    return conn.transaction(async (tx) => {
+      const id = await createCompany(actorId, input, tx);
+      await saveCustom(tx, "company", id, custom);
+      return id;
+    });
+  }
   const [row] = await conn.insert(company).values({ ...input, createdById: actorId }).returning({ id: company.id });
   return row.id;
 }
 
 /** False when the company no longer exists. */
-export async function updateCompany(id: string, input: CompanyInput, conn: Conn = db) {
+export async function updateCompany(id: string, input: CompanyInput, conn: Conn = db, custom?: CustomValues): Promise<boolean> {
+  if (custom) {
+    return conn.transaction(async (tx) => {
+      if (!(await updateCompany(id, input, tx))) return false;
+      await saveCustom(tx, "company", id, custom);
+      return true;
+    });
+  }
   const rows = await conn.update(company).set({ ...input, updatedAt: new Date() }).where(eq(company.id, id)).returning({ id: company.id });
   return rows.length > 0;
 }

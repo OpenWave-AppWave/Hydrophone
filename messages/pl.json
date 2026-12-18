@@ -134,7 +134,8 @@
     "tasks": "Zadania",
     "tasksDue": "{count, plural, one {# zadanie do zrobienia} few {# zadania do zrobienia} many {# zadań do zrobienia} other {# zadania do zrobienia}}",
     "tasksOverdue": "{count, plural, one {# zadanie do zrobienia, zaległe} few {# zadania do zrobienia, zaległe: {overdue}} many {# zadań do zrobienia, zaległe: {overdue}} other {# zadania do zrobienia, zaległe: {overdue}}}",
-    "voice": "Notatki głosowe"
+    "voice": "Notatki głosowe",
+    "settings": "Ustawienia CRM"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
@@ -416,7 +417,19 @@
     "ai_key_invalid": "Wklej cały klucz: od 10 do 300 znaków, bez spacji.",
     "ai_model_invalid": "ID modelu i głosu może zawierać tylko litery, cyfry i znaki . _ : / -, do 120 znaków.",
     "retention_invalid": "Wpisz liczbę dni od 1 do 3650.",
-    "choose": "Wybierz jedną z opcji."
+    "choose": "Wybierz jedną z opcji.",
+    "invalid_number": "Podaj liczbę, np. 12,5 (do 15 cyfr).",
+    "invalid_option": "Wybierz jedną z opcji.",
+    "label_taken": "Pole o tej nazwie już istnieje.",
+    "too_many_fields": "Rodzaj rekordów może mieć najwyżej 50 aktywnych pól. Najpierw przenieś któreś do archiwum.",
+    "too_many_ai_fields": "AI może wypełniać najwyżej 15 pól jednego rodzaju rekordów.",
+    "option_label_taken": "Każda aktywna opcja musi mieć własną nazwę.",
+    "too_many_options": "Pole może mieć najwyżej 100 opcji.",
+    "field_archived": "To pole trafiło w międzyczasie do archiwum. Odśwież stronę.",
+    "field_changed": "Ktoś w międzyczasie zmienił opcje tego pola. Odśwież stronę.",
+    "not_archived": "Najpierw przenieś je do archiwum.",
+    "too_many_ai_options": "Listy wypełniane przez AI mogą mieć razem najwyżej 300 opcji na rodzaj rekordów. Wyłącz wypełnianie przez AI dla tego pola lub przenieś opcje do archiwum.",
+    "purge_confirm_mismatch": "Wpisz nazwę dokładnie tak, jak jest pokazana, aby potwierdzić."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -841,5 +854,102 @@
       "linkChanged": "{field}: zmieniono",
       "fromVoice": "z notatki głosowej"
     }
+  },
+  "settings": {
+    "title": "Ustawienia CRM",
+    "description": "Dopasuj rekordy zespołu: własne pola osób, firm, szans i zadań.",
+    "sections": "Sekcje ustawień",
+    "tabs": {
+      "fields": "Pola"
+    }
+  },
+  "fields": {
+    "entitiesLabel": "Rodzaje rekordów",
+    "entities": {
+      "person": "Osoby",
+      "company": "Firmy",
+      "deal": "Szanse",
+      "task": "Zadania"
+    },
+    "types": {
+      "text": "Tekst",
+      "number": "Liczba",
+      "money": "Kwota",
+      "date": "Data",
+      "select": "Lista wyboru",
+      "multi_select": "Wielokrotny wybór",
+      "url": "Adres WWW",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "checkbox": "Pole tak/nie"
+    },
+    "activeTitle": "Pola: {entity}",
+    "counts": "{count} z {max} pól · {ai} z {aiMax} wypełnia AI",
+    "empty": "Brak pól: {entity}",
+    "emptyBody": "Dodaj pole, aby każdy rekord miał to, co ważne dla zespołu.",
+    "add": "Dodaj pole",
+    "addTitle": "Nowe pole: {entity}",
+    "editTitle": "Edytuj {label}",
+    "dialogIntro": "Pola widać w formularzach i na stronach tego rodzaju rekordów, w kolejności z listy.",
+    "edit": "Edytuj",
+    "editNamed": "Edytuj {label}",
+    "save": "Zapisz pole",
+    "label": "Nazwa",
+    "type": "Typ",
+    "typeFixed": "Typu nie można zmienić.",
+    "options": "Opcje",
+    "noOptionsYet": "Brak opcji.",
+    "optionN": "Opcja {n}",
+    "optionUp": "Przesuń opcję w górę: {label}",
+    "optionDown": "Przesuń opcję w dół: {label}",
+    "optionArchive": "Archiwizuj opcję {label}",
+    "optionRemove": "Usuń opcję {label}",
+    "addOption": "Dodaj opcję",
+    "archivedOptions": "Opcje w archiwum",
+    "optionArchived": "Opcja {label} w archiwum. Rekordy ją zachowują.",
+    "optionRestored": "Przywrócono opcję {label}.",
+    "optionCount": "{count, plural, one {# opcja} few {# opcje} many {# opcji} other {# opcji}}",
+    "aiFill": "AI może wypełniać to pole",
+    "aiCount": "AI wypełnia {count} z {max} pól tego rodzaju rekordów.",
+    "aiHint": "Wskazówka dla AI",
+    "aiHintHelp": "Czego szukać w notatce głosowej, np. „branża klienta”.",
+    "aiBadge": "Wypełnia AI",
+    "created": "Dodano pole {label}.",
+    "saved": "Zapisano pole {label}.",
+    "moveUp": "Przesuń w górę: {label}",
+    "moveDown": "Przesuń w dół: {label}",
+    "archive": "Archiwizuj",
+    "archiveNamed": "Archiwizuj {label}",
+    "archived": "Pole {label} w archiwum. Wartości zostają.",
+    "archivedTitle": "Archiwum",
+    "archivedIntro": "Pola w archiwum zachowują wartości. Przywróć pole, aby znów je pokazać.",
+    "records": "{count, plural, =0 {Żaden rekord nie ma wartości} one {# rekord ma wartość} few {# rekordy mają wartość} many {# rekordów ma wartość} other {# rekordu ma wartość}}",
+    "restore": "Przywróć",
+    "restoreNamed": "Przywróć {label}",
+    "restored": "Przywrócono {label}.",
+    "restoredAiOff": "Przywrócono {label} z wyłączonym wypełnianiem przez AI: AI wypełnia już 15 pól.",
+    "purge": "Usuń trwale",
+    "purgeNamed": "Usuń trwale: {label}",
+    "purgeTitle": {
+      "field": "Usunąć trwale pole {label}?",
+      "option": "Usunąć trwale opcję {label}?"
+    },
+    "purgeBody": {
+      "field": "{count, plural, =0 {Żaden rekord nie ma wartości.} one {# rekord straci wartość.} few {# rekordy stracą wartość.} many {# rekordów straci wartość.} other {# rekordu straci wartość.}} Historia zmian z notatek głosowych dla tego pola też zniknie. Tego nie można cofnąć.",
+      "option": "{count, plural, =0 {Żaden rekord nie używa tej opcji.} one {# rekord straci tę opcję.} few {# rekordy stracą tę opcję.} many {# rekordów straci tę opcję.} other {# rekordu straci tę opcję.}} Tego nie można cofnąć."
+    },
+    "purgeType": "Wpisz {label}, aby potwierdzić",
+    "purged": {
+      "field": "Pole {label} usunięte trwale.",
+      "option": "Opcja {label} usunięta trwale."
+    },
+    "noValue": "Nie ustawiono",
+    "noOptions": "Brak opcji do wyboru.",
+    "archivedOption": "{label} (w archiwum)",
+    "currencyOf": "{label}: waluta",
+    "yes": "Tak",
+    "deleted": "Usunięte pole",
+    "deletedOption": "Usunięta opcja",
+    "goneFromProposal": "Pole niestandardowe tej propozycji trafiło w międzyczasie do archiwum lub zostało usunięte; jego wartość zostanie pominięta."
   }
 }

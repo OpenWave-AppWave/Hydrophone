@@ -2,6 +2,7 @@ import { and, count, desc, eq, gt, ilike, inArray, or, sql, type SQL } from "dri
 import { company, deal, dealStageChange, person, user, voiceChange } from "@/db/schema";
 import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
 import type { DealInput } from "@/lib/crm-input";
+import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
@@ -78,7 +79,7 @@ export type DealRow = Awaited<ReturnType<typeof boardDeals>>[number];
 
 export async function getDeal(id: string) {
   const [row] = await db
-    .select({ ...columns, lostReason: deal.lostReason, createdAt: deal.createdAt })
+    .select({ ...columns, lostReason: deal.lostReason, custom: deal.custom, createdAt: deal.createdAt })
     .from(deal)
     .leftJoin(company, eq(company.id, deal.companyId))
     .leftJoin(person, eq(person.id, deal.personId))
@@ -147,7 +148,8 @@ async function saved(work: () => Promise<DealResult>): Promise<DealResult> {
   }
 }
 
-export function createDeal(actorId: string, input: DealInput, conn: Conn = db) {
+/** `custom`: the form's custom values; without it the stored ones stay untouched. */
+export function createDeal(actorId: string, input: DealInput, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
       const problem = await checkLinks(tx, input, null);
@@ -157,6 +159,7 @@ export function createDeal(actorId: string, input: DealInput, conn: Conn = db) {
         .values({ ...fields(input), ...closing(input.stage, input.lostReason), createdById: actorId })
         .returning({ id: deal.id });
       await tx.insert(dealStageChange).values({ dealId: row.id, fromStage: null, toStage: input.stage, actorId });
+      if (custom) await saveCustom(tx, "deal", row.id, custom);
       return { ok: true, id: row.id };
     }),
   );
@@ -164,7 +167,7 @@ export function createDeal(actorId: string, input: DealInput, conn: Conn = db) {
 
 /** Saves the form; a different stage is recorded like a move. `loadedStage`: the stage the form was opened with, so a
  * save cannot silently revert someone else's move. */
-export function updateDeal(id: string, actorId: string, input: DealInput, loadedStage: Stage, conn: Conn = db) {
+export function updateDeal(id: string, actorId: string, input: DealInput, loadedStage: Stage, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
       const [current] = await tx.select({ stage: deal.stage, ownerId: deal.ownerId, closedAt: deal.closedAt }).from(deal).where(eq(deal.id, id)).for("update");
@@ -179,6 +182,7 @@ export function updateDeal(id: string, actorId: string, input: DealInput, loaded
         .set({ ...fields(input), lostReason: close.lostReason, closedAt: moved ? close.closedAt : current.closedAt, updatedAt: new Date() })
         .where(eq(deal.id, id));
       if (moved) await tx.insert(dealStageChange).values({ dealId: id, fromStage: current.stage, toStage: input.stage, actorId, createdAt: afterLock });
+      if (custom) await saveCustom(tx, "deal", id, custom);
       return { ok: true, id };
     }),
   );

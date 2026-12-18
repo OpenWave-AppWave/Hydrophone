@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, check, date, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
-import { CURRENCIES, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
+import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
 
 export * from "./auth-schema";
 
@@ -81,6 +81,10 @@ export const accountEvent = pgTable(
   ],
 );
 
+// 007: a record's custom field values keyed by field id (custom-fields.ts); an object of at most 64 KiB.
+const custom = () => jsonb("custom").$type<Record<string, unknown>>().notNull().default({});
+const customCheck = (name: string, column: unknown) => check(name, sql`jsonb_typeof(${column}) = 'object' and octet_length(${column}::text) <= 65536`);
+
 export const company = pgTable(
   "company",
   {
@@ -89,11 +93,12 @@ export const company = pgTable(
     website: text("website"),
     phone: text("phone"),
     city: text("city"),
+    custom: custom(),
     createdById: text("created_by_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [index("company_updated_at_idx").on(table.updatedAt.desc())],
+  (table) => [index("company_updated_at_idx").on(table.updatedAt.desc()), customCheck("company_custom_check", table.custom)],
 );
 
 export const person = pgTable(
@@ -107,11 +112,13 @@ export const person = pgTable(
     phone: text("phone"),
     title: text("title"),
     companyId: uuid("company_id").references(() => company.id, { onDelete: "set null" }),
+    custom: custom(),
     createdById: text("created_by_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
+    customCheck("person_custom_check", table.custom),
     uniqueIndex("person_email_idx").on(table.email).where(sql`email is not null`),
     index("person_company_idx").on(table.companyId),
     index("person_updated_at_idx").on(table.updatedAt.desc()),
@@ -135,6 +142,7 @@ export const deal = pgTable(
     expectedClose: date("expected_close"),
     closedAt: timestamp("closed_at"),
     lostReason: text("lost_reason"),
+    custom: custom(),
     createdById: text("created_by_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -142,11 +150,45 @@ export const deal = pgTable(
   (table) => [
     check("deal_currency_check", inList(table.currency, CURRENCIES)),
     check("deal_stage_check", inList(table.stage, DEAL_STAGES)),
+    customCheck("deal_custom_check", table.custom),
     check("deal_amount_check", sql`${table.amountMinor} between 0 and ${sql.raw(String(MAX_AMOUNT_MINOR))}`),
     index("deal_stage_updated_idx").on(table.stage, table.updatedAt.desc()),
     index("deal_owner_idx").on(table.ownerId),
     index("deal_company_idx").on(table.companyId),
     index("deal_person_idx").on(table.personId),
+  ],
+);
+
+/**
+ * 007: a custom field of one record type. Archived fields keep their values in the records (`custom`); only an
+ * explicit purge removes them. `options`: select choices in display order, never removed while values may use them.
+ */
+export const customField = pgTable(
+  "custom_field",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entity: text("entity", { enum: CUSTOM_ENTITIES }).notNull(),
+    label: text("label").notNull(),
+    type: text("type", { enum: CUSTOM_TYPES }).notNull(),
+    options: jsonb("options").$type<CustomOption[]>().notNull().default([]),
+    position: integer("position").notNull(),
+    aiFill: boolean("ai_fill").notNull().default(false),
+    aiHint: text("ai_hint"),
+    archivedAt: timestamp("archived_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("custom_field_entity_check", inList(table.entity, CUSTOM_ENTITIES)),
+    check("custom_field_type_check", inList(table.type, CUSTOM_TYPES)),
+    check("custom_field_label_check", sql`char_length(${table.label}) between 1 and ${sql.raw(String(CUSTOM_MAX.label))}`),
+    check("custom_field_hint_check", sql`char_length(${table.aiHint}) <= ${sql.raw(String(CUSTOM_MAX.hint))}`),
+    check("custom_field_options_check", sql`jsonb_typeof(${table.options}) = 'array' and (${table.type} in ('select', 'multi_select') or ${table.options} = '[]'::jsonb)`),
+    // Case-insensitive among the active fields of a record type; archived ones may share a label.
+    uniqueIndex("custom_field_label_idx").on(table.entity, sql`lower(${table.label})`).where(sql`archived_at is null`),
+    index("custom_field_entity_idx").on(table.entity, table.position),
   ],
 );
 
@@ -236,11 +278,13 @@ export const task = pgTable(
     dealId: uuid("deal_id").references(() => deal.id, { onDelete: "set null" }),
     doneAt: timestamp("done_at"),
     doneById: text("done_by_id").references(() => user.id, { onDelete: "set null" }),
+    custom: custom(),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
+    customCheck("task_custom_check", table.custom),
     check("task_link_check", sql`num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) <= 1`),
     check("task_time_check", sql`${table.dueTime} is null or ${table.dueDate} is not null`),
     index("task_assignee_idx").on(table.assigneeId, table.doneAt, table.dueDate),

@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, useState, useTransition } from "react";
+import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
@@ -11,7 +12,7 @@ import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
+import { CURRENCIES, type CustomFieldDef, DEAL_STAGES } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { amountInput } from "@/lib/money";
 import { type DealFormState, saveDealAction } from "./actions";
@@ -35,12 +36,16 @@ export function DealForm({
   companies,
   people,
   owners,
+  fields,
+  custom,
 }: {
   dealId: string | null;
   initial: DealValues;
   companies: Option[];
   people: (Option & { companyId: string | null })[];
   owners: Option[];
+  fields: CustomFieldDef[];
+  custom: Record<string, string>;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -209,6 +214,7 @@ export function DealForm({
         error={error("expectedClose") || undefined}
         className="w-full max-md:h-11 sm:w-48"
       />
+      <CustomFields prefix="deal" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" pending={pending} className="max-md:h-11">

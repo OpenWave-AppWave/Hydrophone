@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { company, deal, note, person, task, user, voiceChange } from "@/db/schema";
 import type { TaskInput } from "@/lib/crm-input";
+import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
@@ -85,7 +86,15 @@ export async function dueCount(userId: string, today: string) {
 }
 
 export async function getTask(id: string) {
-  const [row] = await joined(eq(task.id, id));
+  // As `joined`, with the custom values the task page's form needs.
+  const [row] = await db
+    .select({ ...columns, custom: task.custom })
+    .from(task)
+    .leftJoin(user, eq(user.id, task.assigneeId))
+    .leftJoin(person, eq(person.id, task.personId))
+    .leftJoin(company, eq(company.id, task.companyId))
+    .leftJoin(deal, eq(deal.id, task.dealId))
+    .where(eq(task.id, id));
   return row ?? null;
 }
 
@@ -104,7 +113,8 @@ async function saved(work: () => Promise<TaskResult>): Promise<TaskResult> {
   }
 }
 
-export function createTask(actorId: string, input: TaskInput, conn: Conn = db) {
+/** `custom`: the form's custom values; without it the stored ones stay untouched. */
+export function createTask(actorId: string, input: TaskInput, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<TaskResult> => {
       const problem = await assigneeProblem(tx, input.assigneeId, null);
@@ -113,12 +123,13 @@ export function createTask(actorId: string, input: TaskInput, conn: Conn = db) {
         .insert(task)
         .values({ ...input, createdById: actorId })
         .returning({ id: task.id });
+      if (custom) await saveCustom(tx, "task", row.id, custom);
       return { ok: true, id: row.id };
     }),
   );
 }
 
-export function updateTask(id: string, input: TaskInput) {
+export function updateTask(id: string, input: TaskInput, custom?: CustomValues) {
   return saved(() =>
     db.transaction(async (tx): Promise<TaskResult> => {
       const [current] = await tx.select({ assigneeId: task.assigneeId }).from(task).where(eq(task.id, id)).for("update");
@@ -129,6 +140,7 @@ export function updateTask(id: string, input: TaskInput) {
         .update(task)
         .set({ ...input, updatedAt: new Date() })
         .where(eq(task.id, id));
+      if (custom) await saveCustom(tx, "task", id, custom);
       return { ok: true, id };
     }),
   );

@@ -6,14 +6,14 @@ import { parseAmount } from "@/lib/money";
 export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300 } as const;
 
 const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
-const optional = (max: number) =>
+export const optional = (max: number) =>
   z
     .string()
     .trim()
     .max(max, "too_long")
     .transform((s) => s || null);
 
-const email = z
+export const email = z
   .string()
   .trim()
   .toLowerCase()
@@ -22,7 +22,7 @@ const email = z
   .transform((s) => s || null);
 
 /** "acme.pl" becomes "https://acme.pl"; any other scheme (javascript:, ftp:) is refused. */
-const website = optional(MAX.website).transform((value, ctx) => {
+export const website = optional(MAX.website).transform((value, ctx) => {
   if (!value) return null;
   const href = /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
   const url = URL.parse(href);

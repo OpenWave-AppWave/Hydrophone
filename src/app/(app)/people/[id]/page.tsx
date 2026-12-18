@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { z } from "zod";
+import { customDetails } from "@/components/custom-values";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
@@ -11,6 +12,7 @@ import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
+import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getPerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
@@ -36,6 +38,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
     [t("people.fields.phone"), found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className="tabular-nums underline-offset-4 hover:underline">{found.phone}</a>],
     [t("people.fields.title"), found.title],
     [t("people.fields.company"), found.companyId && <Link href={`/companies/${found.companyId}`} className="font-medium text-brand-ink underline-offset-4 hover:underline">{found.companyName}</Link>],
+    ...(await customDetails(await activeFields("person"), found.custom)),
   ];
 
   return (
@@ -76,8 +79,8 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
             {t("people.details")}
           </h2>
           <dl className="grid gap-3 text-sm">
-            {details.map(([label, value]) => (
-              <div key={label} className="grid gap-0.5">
+            {details.map(([label, value], i) => (
+              <div key={i} className="grid gap-0.5">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
                 <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("people.none")}</span>}</dd>
               </div>

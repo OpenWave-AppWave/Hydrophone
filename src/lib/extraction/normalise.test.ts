@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { ExtractionContext } from "@/lib/extraction/context";
 import { type Lookups, normalise } from "@/lib/extraction/normalise";
 import { extractionMessages } from "@/lib/extraction/prompt";
 import { score, stems } from "@/lib/extraction/context";
-import type { Answer } from "@/lib/extraction/schema";
+import { type AiFields, type Answer, answerSchema, NO_AI_FIELDS } from "@/lib/extraction/schema";
 
 const ids = { acme: "11111111-1111-4111-8111-111111111111", lukasz: "22222222-2222-4222-8222-222222222222", deal: "33333333-3333-4333-8333-333333333333", k1: "44444444-4444-4444-8444-444444444444", k2: "55555555-5555-4555-8555-555555555555" };
 const context: ExtractionContext = {
@@ -144,5 +145,64 @@ describe("stems and score", () => {
     const list = stems("Spotkanie z Markiem Nowakiem");
     expect(score("Marek Nowak", list)).toBeGreaterThan(score("Marcin Nowicki", list));
     expect(score("Oferta dla Beta", stems("chcą ofertę na 24 tysiące"))).toBe(0);
+  });
+});
+
+describe("custom fields (007)", () => {
+  const f = { branza: "66666666-6666-4666-8666-666666666666", staff: "77777777-7777-4777-8777-777777777777", vip: "88888888-8888-4888-8888-888888888888" };
+  const o = { it: "99999999-9999-4999-8999-999999999991", prod: "99999999-9999-4999-8999-999999999992" };
+  const ai: AiFields = {
+    ...NO_AI_FIELDS,
+    company: [
+      { id: f.branza, label: "Branża", type: "select", hint: "Sektor <klienta>", options: [{ id: o.it, label: "IT", archived: false }, { id: o.prod, label: "Produkcja", archived: false }] },
+      { id: f.staff, label: "Pracownicy", type: "number", hint: null, options: [] },
+      { id: f.vip, label: "VIP", type: "checkbox", hint: null, options: [] },
+    ],
+  };
+  type Json = { anyOf?: Json[]; type?: string | string[]; enum?: string[]; description?: string; required?: string[]; additionalProperties?: boolean; properties?: Record<string, Json>; items?: Json };
+  const json = (schema: z.ZodType) => z.toJSONSchema(schema, { io: "input" }) as Json;
+
+  it("without AI-fillable fields the request schema is 006's, with no custom property", () => {
+    const plainSchema = JSON.stringify(json(answerSchema()));
+    expect(plainSchema).not.toContain("custom");
+    expect(JSON.stringify(json(answerSchema(NO_AI_FIELDS)))).toBe(plainSchema);
+  });
+
+  it("adds a strict object of required, nullable properties under aliases to the kinds of that record type", () => {
+    const variants = json(answerSchema(ai)).properties!.proposals.items!.anyOf!;
+    expect(variants.filter((v) => v.properties!.custom).map((v) => v.properties!.kind.enum![0])).toEqual(["create_company", "update_company"]);
+    const custom = variants[0].properties!.custom;
+    expect(custom).toMatchObject({ type: "object", required: ["F1", "F2", "F3"], additionalProperties: false });
+    const nullable = (s: Json): boolean => [s.type].flat().includes("null") || Boolean(s.anyOf?.some(nullable));
+    for (const property of Object.values(custom.properties!)) expect(nullable(property)).toBe(true);
+    expect(custom.properties!.F1.description).toBe("Branża: Sektor klienta.");
+    expect(custom.properties!.F1.anyOf![0].enum).toEqual(["IT", "Produkcja"]);
+  });
+
+  it("maps aliases to field ids and labels to option ids, drops what fails the field's rules, keeps only real changes", async () => {
+    const acme = { name: "Acme", website: "", phone: "", city: "", [`cf:${f.branza}`]: "", [`cf:${f.staff}`]: "12", [`cf:${f.vip}`]: "" };
+    const custom: Lookups = { current: async (_type, id) => (id === ids.acme ? { form: acme } : null), duplicates: async () => ({ options: [], exact: null }) };
+    const out = await normalise(
+      {
+        proposals: [
+          { kind: "create_company", ref: "N1", name: "Beta", website: null, phone: null, city: null, custom: { F1: "produkcja", F2: "120,5", F3: true } },
+          { kind: "update_company", company: ["C1"], name: null, website: null, phone: null, city: null, custom: { F1: "Rolnictwo", F2: "12", F3: true, F9: "x" } },
+          { kind: "create_task", title: "Zadzwonić", dueDate: null, dueTime: null, about: [], custom: { F1: "IT" } },
+        ],
+      },
+      context,
+      custom,
+      ai,
+    );
+    expect(out[0].payload.values).toMatchObject({ [`cf:${f.branza}`]: o.prod, [`cf:${f.staff}`]: "120,5", [`cf:${f.vip}`]: "true" });
+    // "Rolnictwo" is no option: dropped, never added; 12 employees is no change.
+    expect(out[1].payload).toMatchObject({ values: { [`cf:${f.vip}`]: "true" }, before: { [`cf:${f.vip}`]: "" }, dropped: [`cf:${f.branza}`] });
+    // Tasks have no AI-fillable fields here: nothing custom.
+    expect(Object.keys(out[2].payload.values).some((k) => k.startsWith("cf:"))).toBe(false);
+  });
+
+  it("adds the custom rule to the prompt only when some field is AI-fillable", () => {
+    expect(extractionMessages("x", context, new Date())[0].content).not.toContain("custom:");
+    expect(extractionMessages("x", context, new Date(), true)[0].content).toContain("custom: fill a property only when the transcript says it");
   });
 });

@@ -1,7 +1,23 @@
 import type { z } from "zod";
 import { companyInput, dealInput, noteInput, personInput, taskInput } from "@/lib/crm-input";
+import { customSchema } from "@/lib/custom-fields";
 import type { ExtractionContext } from "@/lib/extraction/context";
-import { type Answer, type Candidates, type Option, type Payload, type ProposalKind, type RecordType, type StoredProposal, TARGET_TYPE } from "@/lib/extraction/schema";
+import {
+  type AiField,
+  type AiFields,
+  type Answer,
+  type AnswerProposal,
+  type Candidates,
+  ENTITY_OF,
+  NO_AI_FIELDS,
+  type Option,
+  type Payload,
+  plain,
+  type ProposalKind,
+  type RecordType,
+  type StoredProposal,
+  TARGET_TYPE,
+} from "@/lib/extraction/schema";
 
 /**
  * Turns the model's answer (already zod-checked) into stored proposals (SR-001): aliases mapped back to ids (unknown
@@ -29,7 +45,32 @@ const REQUIRED: Partial<Record<ProposalKind, string>> = { create_person: "firstN
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export async function normalise(answer: Answer, context: ExtractionContext, lookups: Lookups): Promise<StoredProposal[]> {
+/**
+ * 007: the model's custom values (by alias F1…) as form strings keyed `cf:<id>`; option labels back to ids
+ * (case-insensitive, active options only). A label that is no option stays as said and fails validation (dropped).
+ * Creates keep only what was said; updates also say "clear" (empty, false).
+ */
+function customValues(p: AnswerProposal, fields: AiField[], update: boolean) {
+  const values: Record<string, string> = {};
+  const id = (f: AiField, label: unknown) => f.options.find((o) => plain(o.label).toLowerCase() === String(label).trim().toLowerCase())?.id ?? String(label);
+  for (const [alias, said] of Object.entries(p.custom ?? {})) {
+    const f = /^F\d+$/.test(alias) ? fields[Number(alias.slice(1)) - 1] : undefined;
+    if (!f || said === null || said === undefined) continue;
+    const key = `cf:${f.id}`;
+    if (f.type === "money") {
+      const money = said as { amount?: unknown; currency?: unknown };
+      values[key] = String(money.amount ?? "").trim();
+      values[`${key}:currency`] = String(money.currency ?? "");
+    } else if (f.type === "select") values[key] = id(f, said);
+    else if (f.type === "multi_select") values[key] = (Array.isArray(said) ? said : [said]).map((label) => id(f, label)).join(",");
+    else if (f.type === "checkbox") values[key] = said === true ? "true" : "";
+    else values[key] = String(said).trim();
+    if (!update && !values[key]) delete values[key];
+  }
+  return values;
+}
+
+export async function normalise(answer: Answer, context: ExtractionContext, lookups: Lookups, ai: AiFields = NO_AI_FIELDS): Promise<StoredProposal[]> {
   const byAlias = new Map(context.records.map((r) => [r.alias.toUpperCase(), r]));
   // New records by their ref: position in the answer, type and name.
   const created = new Map<string, { position: number; type: RecordType; label: string }>();
@@ -111,8 +152,12 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
       }
     }
 
-    // Field by field through the manual forms' schemas: a value they refuse is dropped, not guessed.
-    const shape = SCHEMA_OF[p.kind].shape;
+    const entity = ENTITY_OF[p.kind];
+    const fields = entity ? ai[entity] : [];
+    Object.assign(values, customValues(p, fields, p.kind.startsWith("update")));
+    // Field by field through the manual forms' schemas (custom ones: the forms' runtime schema): a value they refuse is
+    // dropped, not guessed.
+    const shape: Record<string, z.ZodType> = { ...SCHEMA_OF[p.kind].shape, ...customSchema(fields).shape };
     const dropped: string[] = [];
     for (const [field, value] of Object.entries(values)) {
       if (REF_FIELDS.has(field) || shape[field]?.safeParse(value).success) continue;

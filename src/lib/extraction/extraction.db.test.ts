@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { appSetting, company, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
+import { appSetting, company, customField, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
 import { saveKey } from "@/lib/ai/settings";
 import { createCompany } from "@/lib/companies";
 import { dealInput } from "@/lib/crm-input";
+import { aiFields, archiveField, createField, currentCustom, type FieldInput, saveCustom } from "@/lib/custom-fields";
 import { createDeal, moveDeal } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { type ConfirmItem, confirmProposals, dismissProposals, rerunExtraction, undoConfirm } from "@/lib/extraction/apply";
@@ -271,5 +272,61 @@ describe("extraction job and confirm", () => {
     expect(await confirmProposals(id, 1, [], actor)).toEqual({ ok: false, error: "changed" });
     // A job run twice stores nothing the second time.
     expect(await extractVoiceNote(id)).toEqual({ outcome: "skipped" });
+  });
+});
+
+describe("custom fields (007)", () => {
+  it("proposes AI-fillable values only, writes them on Confirm with one history row per field; Undo removes them; a field archived since is skipped", async () => {
+    const field = async (fields: Partial<FieldInput>) => {
+      const r = await createField(actor, { entity: "company", label: `Pole ${t}`, type: "text", options: [], aiFill: false, aiHint: null, ...fields });
+      if (!r.ok) throw new Error(r.error);
+      return r.id;
+    };
+    const branza = await field({ label: `Branża ${t}`, type: "select", options: [{ label: "IT" }, { label: "Produkcja" }], aiFill: true, aiHint: "Sektor <klienta>" });
+    const budget = await field({ label: `Budżet ${t}`, type: "money", aiFill: true });
+    const hidden = await field({ label: `Wewnętrzne ${t}` });
+    try {
+      await saveCustom(db, "company", acmeId, { [hidden]: `tajne-${t}` });
+      const [, produkcja] = (await db.select().from(customField).where(eq(customField.id, branza)))[0].options;
+      const ai = await aiFields();
+      const alias = (id: string) => `F${ai.company.findIndex((f) => f.id === id) + 1}`;
+      const custom: Record<string, unknown> = Object.fromEntries(ai.company.map((_, i) => [`F${i + 1}`, null]));
+      custom[alias(branza)] = "produkcja";
+      custom[alias(budget)] = { amount: "dużo", currency: "PLN" };
+      const id = await extract(`${ACME} z branży produkcyjnej`, [
+        { kind: "update_company", company: ["C1"], name: null, website: null, phone: null, city: null, custom },
+        { kind: "add_note", body: "Klient z produkcji.", about: ["C1"] },
+      ], { companyId: acmeId });
+
+      // Labels and hints go to the model (stripped of angle brackets), stored values and other fields never (SR-008).
+      const request = JSON.stringify(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)));
+      expect(request).toContain(`Branża ${t}: Sektor klienta.`);
+      expect(request).not.toContain(`Wewnętrzne ${t}`);
+      expect(request).not.toContain(`tajne-${t}`);
+
+      const rows = await proposals(id);
+      expect(rows[0].payload).toMatchObject({ values: { [`cf:${branza}`]: produkcja.id }, before: { [`cf:${branza}`]: "" }, dropped: [`cf:${budget}`] });
+      // Nothing written before Confirm (SC-005).
+      expect(await currentCustom("company", acmeId)).toEqual({ [hidden]: `tajne-${t}` });
+
+      const result = await confirmProposals(id, 1, include(rows), actor);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      expect(await currentCustom("company", acmeId)).toEqual({ [hidden]: `tajne-${t}`, [branza]: produkcja.id });
+      const changes = await db.select().from(voiceChange).where(and(eq(voiceChange.noteId, id), eq(voiceChange.recordId, acmeId)));
+      expect(changes.map((c) => [c.field, c.before, c.after])).toEqual([[`cf:${branza}`, null, produkcja.id]]);
+
+      expect(await undoConfirm(result.undo, actor)).toEqual({ ok: true });
+      expect(await currentCustom("company", acmeId)).toEqual({ [hidden]: `tajne-${t}` });
+
+      // Archived before the next confirm: its value is skipped, the rest applies.
+      await archiveField(branza, actor);
+      const again = await confirmProposals(id, 3, include(await proposals(id)), actor);
+      if (!again.ok) throw new Error(JSON.stringify(again));
+      expect(again.applied).toBe(2);
+      expect(await currentCustom("company", acmeId)).toEqual({ [hidden]: `tajne-${t}` });
+    } finally {
+      await db.delete(customField).where(inArray(customField.id, [branza, budget, hidden]));
+      await db.update(company).set({ custom: {} }).where(eq(company.id, acmeId));
+    }
   });
 });

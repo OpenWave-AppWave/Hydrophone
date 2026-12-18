@@ -19,7 +19,8 @@ const items = z
     z.strictObject({
       id: z.uuid(),
       include: z.boolean(),
-      values: z.record(z.string().max(40), z.string().max(10_000)),
+      // Custom fields: `cf:<uuid>:currency` is 48 characters.
+      values: z.record(z.string().max(60), z.string().max(10_000)),
       choices: z.record(z.string().max(40), z.string().max(100)),
     }),
   )

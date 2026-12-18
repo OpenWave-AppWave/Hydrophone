@@ -4,19 +4,33 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { type PersonFormState, savePersonAction } from "./actions";
 
 type Values = { firstName: string; lastName: string | null; email: string | null; phone: string | null; title: string | null; companyId: string | null };
 const LIMITS: Partial<Record<keyof Values, number>> = { firstName: MAX.name, lastName: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title };
 
-export function PersonForm({ personId, initial, companies }: { personId: string | null; initial?: Values; companies: { id: string; name: string }[] }) {
+export function PersonForm({
+  personId,
+  initial,
+  companies,
+  fields,
+  custom,
+}: {
+  personId: string | null;
+  initial?: Values;
+  companies: { id: string; name: string }[];
+  fields: CustomFieldDef[];
+  custom: Record<string, string>;
+}) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -96,6 +110,7 @@ export function PersonForm({ personId, initial, companies }: { personId: string 
           )}
         </div>
       </div>
+      <CustomFields prefix="person" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" pending={pending} className="max-md:h-11">
