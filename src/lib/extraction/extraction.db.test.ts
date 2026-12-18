@@ -13,7 +13,9 @@ import { buildContext, MAX_RECORDS } from "@/lib/extraction/context";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import type { Answer } from "@/lib/extraction/schema";
 import { createPerson } from "@/lib/people";
+import { activePipelines, addStage, archivePipeline, createPipeline, deleteStage } from "@/lib/pipelines";
 import { createMember } from "@/lib/team";
+import { type Sales, sales } from "@/test/sales";
 
 const NAMES = ["openrouter", "elevenlabs", "ai_functions"] as const;
 let saved: { name: (typeof NAMES)[number]; value: string }[] = [];
@@ -25,11 +27,15 @@ const NOWAK = `Qnowak${t}`;
 let acmeId = "";
 let nowakId = "";
 let dealId = "";
+let st: Sales;
 const notes: string[] = [];
+// The alias extraction gives a stage: S1… over the active stages in board order.
+const stageAlias = async (id: string) => `S${(await activePipelines()).flatMap((p) => p.stages).findIndex((s) => s.id === id) + 1}`;
+const stageOf = async (id: string) => (await db.select({ stageId: deal.stageId }).from(deal).where(eq(deal.id, id)))[0].stageId;
 
 const reply = (content: unknown, cost = 0.0042) =>
   new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }], usage: { cost } }), { status: 200, headers: { "Content-Type": "application/json" } });
-async function voiceNote(body: string, parent: { companyId?: string; personId?: string } = {}) {
+async function voiceNote(body: string, parent: { companyId?: string; personId?: string; dealId?: string } = {}) {
   const [row] = await db
     .insert(note)
     .values({ kind: "voice", body, authorId: actor, transcriptStatus: "done", extractionStatus: "pending", ...parent })
@@ -41,7 +47,7 @@ const noteRow = async (id: string) => (await db.select().from(note).where(eq(not
 const proposals = (id: string) => db.select().from(voiceProposal).where(eq(voiceProposal.noteId, id)).orderBy(voiceProposal.position);
 const include = (rows: { id: string }[], edits: Record<string, Partial<ConfirmItem>> = {}): ConfirmItem[] => rows.map((r) => ({ id: r.id, include: true, values: {}, choices: {}, ...edits[r.id] }));
 
-async function extract(transcript: string, answer: Answer["proposals"], parent?: { companyId?: string; personId?: string }) {
+async function extract(transcript: string, answer: Answer["proposals"], parent?: { companyId?: string; personId?: string; dealId?: string }) {
   const id = await voiceNote(transcript, parent);
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(reply({ proposals: answer }));
   expect((await extractVoiceNote(id)).outcome).toBe("proposed");
@@ -61,7 +67,11 @@ beforeAll(async () => {
   const p = await createPerson(actor, { firstName: "Łukasz", lastName: NOWAK, email: `lukasz.${t}@acme.example`, phone: "+48 600 700 800", title: null, companyId: acmeId });
   if (!p.ok) throw new Error(p.error);
   nowakId = p.id;
-  const d = await createDeal(actor, dealInput.parse({ title: `Wdrożenie ${t}`, amount: "10000", currency: "PLN", stage: "lead", ownerId: "", companyId: acmeId, personId: "", expectedClose: "", lostReason: "" }));
+  st = await sales();
+  const d = await createDeal(
+    actor,
+    dealInput.parse({ title: `Wdrożenie ${t}`, amount: "10000", currency: "PLN", pipelineId: st.id, stageId: st.lead, ownerId: "", companyId: acmeId, personId: "", expectedClose: "", lostReason: "" }),
+  );
   if (!d.ok) throw new Error(d.error);
   dealId = d.id;
 });
@@ -108,7 +118,7 @@ describe("extraction job and confirm", () => {
   it("stores proposals without touching the CRM; confirm writes the ticked ones in one go with history, Undo puts it back", async () => {
     const before = await db.$count(task, eq(task.createdById, actor));
     const id = await extract(`Rozmawiałem z Łukaszem ${NOWAK}em z ${ACME}, chcą ofertę na 24 tysiące, wyślę do piątku`, [
-      { kind: "update_deal", deal: ["D1"], title: null, amount: "24000", currency: "PLN", stage: "proposal", expectedClose: null },
+      { kind: "update_deal", deal: ["D1"], title: null, amount: "24000", currency: "PLN", stage: await stageAlias(st.proposal), expectedClose: null },
       { kind: "create_task", title: "Wyślij ofertę", dueDate: "2026-12-18", dueTime: null, about: ["D1"] },
       { kind: "add_note", body: "Acme chce ofertę na 24 000 zł.", about: ["P1"] },
     ], { companyId: acmeId });
@@ -122,25 +132,25 @@ describe("extraction job and confirm", () => {
     const rows = await proposals(id);
     expect(rows.map((r) => [r.kind, r.status])).toEqual([["update_deal", "proposed"], ["create_task", "proposed"], ["add_note", "proposed"]]);
     expect(await db.$count(task, eq(task.createdById, actor))).toBe(before);
-    expect((await db.select({ stage: deal.stage }).from(deal).where(eq(deal.id, dealId)))[0].stage).toBe("lead");
+    expect(await stageOf(dealId)).toBe(st.lead);
 
     // Untick the task, change the amount.
     const items = include(rows, { [rows[1].id]: { include: false }, [rows[0].id]: { values: { amount: "25 000" } } });
     const result = await confirmProposals(id, 1, items, actor);
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(result.applied).toBe(2);
-    expect((await db.select().from(deal).where(eq(deal.id, dealId)))[0]).toMatchObject({ stage: "proposal", amountMinor: 2_500_000 });
+    expect((await db.select().from(deal).where(eq(deal.id, dealId)))[0]).toMatchObject({ stageId: st.proposal, amountMinor: 2_500_000 });
     expect(await db.$count(task, eq(task.createdById, actor))).toBe(before);
     const history = () => db.select().from(dealStageChange).where(eq(dealStageChange.dealId, dealId)).orderBy(dealStageChange.createdAt);
     const stage = await history();
-    expect(stage.at(-1)).toMatchObject({ fromStage: "lead", toStage: "proposal", actorId: actor });
+    expect(stage.at(-1)).toMatchObject({ fromStageId: st.lead, toStageId: st.proposal, actorId: actor });
     const summary = await db.select().from(note).where(and(eq(note.personId, nowakId), eq(note.kind, "note")));
     expect(summary.map((s) => [s.body, s.authorId])).toEqual([["Acme chce ofertę na 24 000 zł.", actor]]);
     const changes = await db.select().from(voiceChange).where(eq(voiceChange.noteId, id));
     expect(changes.map((c) => [c.recordType, c.field, c.before, c.after, c.actorId]).sort()).toEqual(
       [
         ["deal", "amountMinor", 1_000_000, 2_500_000, actor],
-        ["deal", "stage", "lead", "proposal", actor],
+        ["deal", "stageId", st.lead, st.proposal, actor],
         // A created record's row holds no values: the record has them (and takes them along when it is deleted).
         ["note", null, null, null, actor],
       ].sort(),
@@ -153,9 +163,9 @@ describe("extraction job and confirm", () => {
 
     // Undo: the deal goes back (with a stage change on record), the note is deleted, the proposals wait again.
     expect(await undoConfirm(result.undo, actor)).toEqual({ ok: true });
-    expect((await db.select().from(deal).where(eq(deal.id, dealId)))[0]).toMatchObject({ stage: "lead", amountMinor: 1_000_000 });
+    expect((await db.select().from(deal).where(eq(deal.id, dealId)))[0]).toMatchObject({ stageId: st.lead, amountMinor: 1_000_000 });
     expect(await db.$count(note, and(eq(note.personId, nowakId), eq(note.kind, "note")))).toBe(0);
-    expect((await history()).at(-1)).toMatchObject({ fromStage: "proposal", toStage: "lead" });
+    expect((await history()).at(-1)).toMatchObject({ fromStageId: st.proposal, toStageId: st.lead });
     expect(await noteRow(id)).toMatchObject({ extractionStatus: "proposed", extractionVersion: 3 });
     expect((await proposals(id)).map((r) => r.status)).toEqual(["proposed", "proposed", "proposed"]);
     // The deal's two rows and their reverse; the deleted note's row went with it.
@@ -185,7 +195,8 @@ describe("extraction job and confirm", () => {
     expect(beta.website).toBe("https://beta.example");
     expect(ewa.companyId).toBe(beta.id);
     const [demo] = await db.select().from(deal).where(eq(deal.companyId, beta.id));
-    expect(demo).toMatchObject({ personId: ewa.id, stage: "lead", ownerId: actor });
+    // No stage said: the first open stage of the first pipeline (FR-008).
+    expect(demo).toMatchObject({ personId: ewa.id, pipelineId: st.id, stageId: st.lead, ownerId: actor });
     // The note had no record: it moves to the new person, and so does the summary.
     expect(await noteRow(id)).toMatchObject({ personId: ewa.id });
     expect(await db.$count(note, and(eq(note.personId, ewa.id), eq(note.kind, "note")))).toBe(1);
@@ -238,13 +249,49 @@ describe("extraction job and confirm", () => {
   });
 
   it("refuses a stage change when the deal moved after the proposal", async () => {
-    const id = await extract(`${ACME} chce negocjować`, [{ kind: "update_deal", deal: ["D1"], title: null, amount: null, currency: null, stage: "negotiation", expectedClose: null }], { companyId: acmeId });
+    const id = await extract(`${ACME} chce negocjować`, [{ kind: "update_deal", deal: ["D1"], title: null, amount: null, currency: null, stage: await stageAlias(st.negotiation), expectedClose: null }], {
+      companyId: acmeId,
+    });
     const rows = await proposals(id);
-    expect(rows[0].payload).toMatchObject({ before: { stage: "lead" } });
-    await moveDeal(dealId, "qualified", actor);
+    expect(rows[0].payload).toMatchObject({ values: { stageId: st.negotiation }, before: { stageId: st.lead } });
+    await moveDeal(dealId, st.qualified, actor);
     expect(await confirmProposals(id, 1, include(rows), actor)).toEqual({ ok: false, error: "invalid", fields: {}, failed: { [rows[0].id]: "changed" } });
-    expect((await db.select({ stage: deal.stage }).from(deal).where(eq(deal.id, dealId)))[0].stage).toBe("qualified");
-    await moveDeal(dealId, "lead", actor);
+    expect(await stageOf(dealId)).toBe(st.qualified);
+    await moveDeal(dealId, st.lead, actor);
+  });
+
+  it("lists only active stages with stripped names; Undo is refused once the stage it would restore is archived (US6)", async () => {
+    const created = await createPipeline(actor, `<b>Partnerzy</b> ${t}`, { open: "Nowy", won: "Wygrana", lost: "Przegrana" });
+    if (!created.ok) throw new Error(created.error);
+    try {
+      await addStage(created.id, "Demo", actor);
+      await addStage(created.id, `Stary ${t}`, actor);
+      const ids = Object.fromEntries((await activePipelines()).find((p) => p.id === created.id)!.stages.map((s) => [s.name, s.id]));
+      const make = async (stageId: string) => {
+        const r = await createDeal(actor, dealInput.parse({ title: `Partner ${t}`, amount: "", currency: "PLN", pipelineId: created.id, stageId, ownerId: "", companyId: "", personId: "", expectedClose: "", lostReason: "" }));
+        if (!r.ok) throw new Error(r.error);
+        return r.id;
+      };
+      await make(ids[`Stary ${t}`]);
+      expect(await deleteStage(ids[`Stary ${t}`], ids.Nowy, actor)).toMatchObject({ ok: true, archived: true });
+      const partner = await make(ids.Demo);
+      const id = await extract(`Partnerzy ${t}: przesuń do nowych`, [{ kind: "update_deal", deal: ["D1"], title: null, amount: null, currency: null, stage: await stageAlias(ids.Nowy), expectedClose: null }], {
+        dealId: partner,
+      });
+      const request = JSON.stringify(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).messages);
+      expect(request).toContain(`${await stageAlias(ids.Demo)}: b Partnerzy /b ${t} / Demo (open)`);
+      expect(request).not.toContain(`Stary ${t}`);
+      expect(request).not.toContain("<b>");
+
+      const result = await confirmProposals(id, 1, include(await proposals(id)), actor);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      expect(await stageOf(partner)).toBe(ids.Nowy);
+      expect(await deleteStage(ids.Demo, ids.Nowy, actor)).toMatchObject({ ok: true, moved: 0, archived: true });
+      expect(await undoConfirm(result.undo, actor)).toEqual({ ok: false, error: "changed" });
+      expect(await stageOf(partner)).toBe(ids.Nowy);
+    } finally {
+      await archivePipeline(created.id, { pipelineId: st.id, stageId: st.lead }, actor);
+    }
   });
 
   it("a model answer that stays invalid fails the note with a code; dismiss and re-run", async () => {

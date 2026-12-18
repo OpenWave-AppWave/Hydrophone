@@ -1,8 +1,13 @@
 // Dependency-free, so client components can import them without pulling in the database schema.
 
-/** Fixed pipeline in board order; the last two close a deal. */
-export const DEAL_STAGES = ["lead", "qualified", "proposal", "negotiation", "won", "lost"] as const;
-export type Stage = (typeof DEAL_STAGES)[number];
+/** 008: a stage's kind decides closing (won/lost set the closed date) and its badge; names are team data. */
+export const STAGE_KINDS = ["open", "won", "lost"] as const;
+export type StageKind = (typeof STAGE_KINDS)[number];
+/** An active stage as forms, the board and the proposals panel need it. */
+export type StageOption = { id: string; name: string; kind: StageKind; pipelineId: string };
+/** Active pipelines, and active stages per pipeline (SR-005: also bound the extraction prompt). */
+export const MAX_PIPELINES = 20;
+export const MAX_STAGES = 30;
 export const CURRENCIES = ["PLN", "EUR", "USD"] as const;
 /** One billion in major units (zł, €, $), stored in minor units. */
 export const MAX_AMOUNT_MINOR = 100_000_000_000;

@@ -17,7 +17,7 @@ export function SectionTabs({ label, tabs, current }: { label: string; tabs: { h
               href={tab.href}
               aria-current={tab.href === match ? "page" : undefined}
               className={cn(
-                "-mb-px inline-flex h-9 items-center border-b-2 border-transparent px-3 text-sm font-medium text-text-secondary hover:text-foreground",
+                "-mb-px inline-flex h-9 items-center border-b-2 border-transparent px-3 text-sm font-medium text-text-secondary hover:text-foreground max-md:h-11",
                 tab.href === match && "border-brand-ink text-foreground",
               )}
             >

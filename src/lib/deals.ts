@@ -1,21 +1,20 @@
-import { and, count, desc, eq, gt, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { company, deal, dealStageChange, person, user, voiceChange } from "@/db/schema";
-import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
+import { and, count, desc, eq, gt, ilike, or, sql, type SQL } from "drizzle-orm";
+import { company, deal, dealStageChange, person, pipeline, pipelineStage, user, voiceChange } from "@/db/schema";
+import type { StageKind } from "@/lib/crm-constants";
 import type { DealInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
 import { PAGE_SIZE } from "@/lib/people";
+import { lockStage } from "@/lib/pipelines";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { deleteDoneTasks } from "@/lib/tasks";
 
-const CLOSED_STAGES: readonly Stage[] = ["won", "lost"];
-const OPEN_STAGES = DEAL_STAGES.filter((s) => !CLOSED_STAGES.includes(s));
 /** Won and Lost columns of the board show deals closed this recently; older ones are in the list. */
 const BOARD_CLOSED_DAYS = 30;
 
-type DealError = "not_found" | "changed" | "company_missing" | "person_missing" | "person_not_in_company" | "owner_inactive";
+type DealError = "not_found" | "changed" | "company_missing" | "person_missing" | "person_not_in_company" | "owner_inactive" | "stage_missing";
 export type DealResult = { ok: true; id: string } | { ok: false; error: DealError };
 
 const columns = {
@@ -23,7 +22,11 @@ const columns = {
   title: deal.title,
   amountMinor: deal.amountMinor,
   currency: deal.currency,
-  stage: deal.stage,
+  pipelineId: deal.pipelineId,
+  pipelineName: pipeline.name,
+  stageId: deal.stageId,
+  stageName: pipelineStage.name,
+  stageKind: pipelineStage.kind,
   ownerId: deal.ownerId,
   ownerName: user.name,
   companyId: deal.companyId,
@@ -40,19 +43,17 @@ const joined = (where: SQL | undefined) =>
   db
     .select(columns)
     .from(deal)
+    .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+    .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
     .leftJoin(company, eq(company.id, deal.companyId))
     .leftJoin(person, eq(person.id, deal.personId))
     .leftJoin(user, eq(user.id, deal.ownerId))
     .where(where);
 
-/** Newest changes first; `q` matches the title or the company name; `ownerId` narrows to one member's deals. */
-export async function listDeals({ q, stage, ownerId, page = 1 }: { q?: string; stage?: Stage; ownerId?: string; page?: number }) {
+/** Every pipeline, newest changes first; `q` matches the title or the company name; `ownerId` narrows to one member's deals. */
+export async function listDeals({ q, ownerId, page = 1 }: { q?: string; ownerId?: string; page?: number }) {
   const pattern = q && escapeLike(q);
-  const where = and(
-    pattern ? or(ilike(deal.title, pattern), ilike(company.name, pattern)) : undefined,
-    stage ? eq(deal.stage, stage) : undefined,
-    ownerId ? eq(deal.ownerId, ownerId) : undefined,
-  );
+  const where = and(pattern ? or(ilike(deal.title, pattern), ilike(company.name, pattern)) : undefined, ownerId ? eq(deal.ownerId, ownerId) : undefined);
   const [rows, [{ total }]] = await Promise.all([
     joined(where)
       .orderBy(desc(deal.updatedAt), desc(deal.id))
@@ -64,12 +65,12 @@ export async function listDeals({ q, stage, ownerId, page = 1 }: { q?: string; s
 }
 
 /**
- * Every open deal plus those closed in the last 30 days, newest changes first; the board sums the cards per stage and
- * currency. shortcut: no limit (fine for a small team's few hundred open deals); page columns if that grows.
+ * One pipeline's open deals plus those closed in the last 30 days, newest changes first; the board sums the cards per
+ * stage and currency. shortcut: no limit (fine for a small team's few hundred open deals); page columns if that grows.
  */
-export function boardDeals({ ownerId }: { ownerId?: string }) {
+export function boardDeals({ pipelineId, ownerId }: { pipelineId: string; ownerId?: string }) {
   const recent = sql`now() - make_interval(days => ${BOARD_CLOSED_DAYS})`;
-  return joined(and(or(inArray(deal.stage, OPEN_STAGES), gt(deal.closedAt, recent)), ownerId ? eq(deal.ownerId, ownerId) : undefined)).orderBy(
+  return joined(and(eq(deal.pipelineId, pipelineId), or(eq(pipelineStage.kind, "open"), gt(deal.closedAt, recent)), ownerId ? eq(deal.ownerId, ownerId) : undefined)).orderBy(
     desc(deal.updatedAt),
     desc(deal.id),
   );
@@ -81,6 +82,8 @@ export async function getDeal(id: string) {
   const [row] = await db
     .select({ ...columns, lostReason: deal.lostReason, custom: deal.custom, createdAt: deal.createdAt })
     .from(deal)
+    .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+    .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
     .leftJoin(company, eq(company.id, deal.companyId))
     .leftJoin(person, eq(person.id, deal.personId))
     .leftJoin(user, eq(user.id, deal.ownerId))
@@ -91,16 +94,18 @@ export async function getDeal(id: string) {
 /** For the person and company pages, newest changes first. */
 export function dealsFor(parent: { personId: string } | { companyId: string }) {
   return db
-    .select({ id: deal.id, title: deal.title, stage: deal.stage, amountMinor: deal.amountMinor, currency: deal.currency })
+    .select({ id: deal.id, title: deal.title, pipelineName: pipeline.name, stageName: pipelineStage.name, stageKind: pipelineStage.kind, amountMinor: deal.amountMinor, currency: deal.currency })
     .from(deal)
+    .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+    .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
     .where("personId" in parent ? eq(deal.personId, parent.personId) : eq(deal.companyId, parent.companyId))
     .orderBy(desc(deal.updatedAt), desc(deal.id));
 }
 
-/** Stage changes with who made them, newest first. */
+/** Stage changes with who made them, newest first; names come from `stageLabels()` (archived stages too). */
 export function stageChanges(dealId: string) {
   return db
-    .select({ id: dealStageChange.id, fromStage: dealStageChange.fromStage, toStage: dealStageChange.toStage, actorId: dealStageChange.actorId, actorName: user.name, createdAt: dealStageChange.createdAt })
+    .select({ id: dealStageChange.id, fromStageId: dealStageChange.fromStageId, toStageId: dealStageChange.toStageId, actorId: dealStageChange.actorId, actorName: user.name, createdAt: dealStageChange.createdAt })
     .from(dealStageChange)
     .leftJoin(user, eq(user.id, dealStageChange.actorId))
     .where(eq(dealStageChange.dealId, dealId))
@@ -118,10 +123,10 @@ export async function dealTimeline(dealId: string) {
 // Taken after the row lock, so the history orders as the moves really happened (now() is the transaction start).
 const afterLock = sql<Date>`clock_timestamp()`;
 
-/** Won/Lost set the closed date (and Lost its reason), an open stage clears both. */
-const closing = (stage: Stage, lostReason: string | null) => ({
-  closedAt: CLOSED_STAGES.includes(stage) ? new Date() : null,
-  lostReason: stage === "lost" ? lostReason : null,
+/** Won/Lost set the closed date (and Lost its reason), an open stage clears both (FR-004: by kind, never by name). */
+const closing = (kind: StageKind, lostReason: string | null) => ({
+  closedAt: kind === "open" ? null : new Date(),
+  lostReason: kind === "lost" ? lostReason : null,
 });
 
 // The person must work at the picked company; locked so a concurrent move to another company cannot slip past.
@@ -152,63 +157,73 @@ async function saved(work: () => Promise<DealResult>): Promise<DealResult> {
 export function createDeal(actorId: string, input: DealInput, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
+      const stage = await lockStage(tx, input.stageId, input.pipelineId);
+      if (!stage) return { ok: false, error: "stage_missing" };
       const problem = await checkLinks(tx, input, null);
       if (problem) return { ok: false, error: problem };
       const [row] = await tx
         .insert(deal)
-        .values({ ...fields(input), ...closing(input.stage, input.lostReason), createdById: actorId })
+        .values({ ...fields(input), ...closing(stage.kind, input.lostReason), createdById: actorId })
         .returning({ id: deal.id });
-      await tx.insert(dealStageChange).values({ dealId: row.id, fromStage: null, toStage: input.stage, actorId });
+      await tx.insert(dealStageChange).values({ dealId: row.id, fromStageId: null, toStageId: input.stageId, actorId });
       if (custom) await saveCustom(tx, "deal", row.id, custom);
       return { ok: true, id: row.id };
     }),
   );
 }
 
-/** Saves the form; a different stage is recorded like a move. `loadedStage`: the stage the form was opened with, so a
- * save cannot silently revert someone else's move. */
-export function updateDeal(id: string, actorId: string, input: DealInput, loadedStage: Stage, conn: Conn = db, custom?: CustomValues) {
+/**
+ * Saves the form; a different stage, of this or another pipeline (FR-007), is recorded like a move. `loadedStageId`:
+ * the stage the form was opened with, so a save cannot silently revert someone else's move.
+ */
+export function updateDeal(id: string, actorId: string, input: DealInput, loadedStageId: string, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
-      const [current] = await tx.select({ stage: deal.stage, ownerId: deal.ownerId, closedAt: deal.closedAt }).from(deal).where(eq(deal.id, id)).for("update");
+      // The stage before the deal, in the order a stage deletion takes them (no deadlock).
+      const stage = await lockStage(tx, input.stageId, input.pipelineId);
+      const [current] = await tx.select({ stageId: deal.stageId, ownerId: deal.ownerId, closedAt: deal.closedAt }).from(deal).where(eq(deal.id, id)).for("update");
       if (!current) return { ok: false, error: "not_found" };
-      if (current.stage !== loadedStage) return { ok: false, error: "changed" };
+      if (current.stageId !== loadedStageId) return { ok: false, error: "changed" };
+      if (!stage) return { ok: false, error: "stage_missing" };
       const problem = await checkLinks(tx, input, current.ownerId);
       if (problem) return { ok: false, error: problem };
-      const moved = current.stage !== input.stage;
-      const close = closing(input.stage, input.lostReason);
+      const moved = current.stageId !== input.stageId;
+      const close = closing(stage.kind, input.lostReason);
       await tx
         .update(deal)
         .set({ ...fields(input), lostReason: close.lostReason, closedAt: moved ? close.closedAt : current.closedAt, updatedAt: new Date() })
         .where(eq(deal.id, id));
-      if (moved) await tx.insert(dealStageChange).values({ dealId: id, fromStage: current.stage, toStage: input.stage, actorId, createdAt: afterLock });
+      if (moved) await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: input.stageId, actorId, createdAt: afterLock });
       if (custom) await saveCustom(tx, "deal", id, custom);
       return { ok: true, id };
     }),
   );
 }
 
-/** What a move replaced, so Undo can put it back exactly (closed date, lost reason). */
-export type MoveUndo = { from: Stage; to: Stage; closedAt: string | null; lostReason: string | null };
+/** What a move replaced (stage ids), so Undo can put it back exactly (closed date, lost reason). */
+export type MoveUndo = { from: string; to: string; closedAt: string | null; lostReason: string | null };
 
 /**
- * Moves a deal and records the change, in one transaction with the row locked, so concurrent moves serialize and each
- * records its own from-stage. Same stage: nothing happens. `undo`: refuse unless the deal is still in `undo.to`, then
- * restore `undo.from` with its old closed date and lost reason.
+ * Moves a deal within its pipeline (FR-005) and records the change, in one transaction with the row locked, so
+ * concurrent moves serialize and each records its own from-stage. Same stage: nothing happens. A stage of another
+ * pipeline or an archived one is `stage_missing`. `undo`: refuse unless the deal is still in `undo.to` and `undo.from`
+ * is still active in its pipeline (SR-009), then restore `undo.from` with its old closed date and lost reason.
  */
-export async function moveDeal(id: string, stage: Stage, actorId: string, { lostReason = null, undo }: { lostReason?: string | null; undo?: MoveUndo } = {}) {
+export async function moveDeal(id: string, stageId: string, actorId: string, { lostReason = null, undo }: { lostReason?: string | null; undo?: MoveUndo } = {}) {
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ stage: deal.stage, closedAt: deal.closedAt, lostReason: deal.lostReason }).from(deal).where(eq(deal.id, id)).for("update");
+    const stage = await lockStage(tx, stageId);
+    const [current] = await tx.select({ stageId: deal.stageId, pipelineId: deal.pipelineId, closedAt: deal.closedAt, lostReason: deal.lostReason }).from(deal).where(eq(deal.id, id)).for("update");
     if (!current) return { ok: false, error: "not_found" } as const;
-    if (undo && (current.stage !== undo.to || stage !== undo.from)) return { ok: false, error: "changed" } as const;
-    const replaced: MoveUndo = { from: current.stage, to: stage, closedAt: current.closedAt?.toISOString() ?? null, lostReason: current.lostReason };
-    if (current.stage === stage) return { ok: true, undo: replaced } as const;
-    const values = undo ? { closedAt: undo.closedAt ? new Date(undo.closedAt) : null, lostReason: undo.lostReason } : closing(stage, lostReason);
+    if (undo && (current.stageId !== undo.to || stageId !== undo.from)) return { ok: false, error: "changed" } as const;
+    if (!stage || stage.pipelineId !== current.pipelineId) return { ok: false, error: undo ? "changed" : "stage_missing" } as const;
+    const replaced: MoveUndo = { from: current.stageId, to: stageId, closedAt: current.closedAt?.toISOString() ?? null, lostReason: current.lostReason };
+    if (current.stageId === stageId) return { ok: true, undo: replaced } as const;
+    const values = undo ? { closedAt: undo.closedAt ? new Date(undo.closedAt) : null, lostReason: undo.lostReason } : closing(stage.kind, lostReason);
     await tx
       .update(deal)
-      .set({ stage, ...values, updatedAt: new Date() })
+      .set({ stageId, ...values, updatedAt: new Date() })
       .where(eq(deal.id, id));
-    await tx.insert(dealStageChange).values({ dealId: id, fromStage: current.stage, toStage: stage, actorId, createdAt: afterLock });
+    await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: stageId, actorId, createdAt: afterLock });
     return { ok: true, undo: replaced } as const;
   });
 }

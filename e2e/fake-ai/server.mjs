@@ -50,8 +50,10 @@ function extraction(prompt, schema) {
   } else if (transcript.includes("Acme")) {
     const person = records.find((r) => r.alias.startsWith("P") && r.label.startsWith("Łukasz Nowak") && (!homeCompany || r.extra.includes(`company ${homeCompany}`)));
     const friday = prompt.match(/(\d{4}-\d\d-\d\d) Friday/)?.[1] ?? null;
+    // The stage by its alias in the stage list ("S3: Sprzedaż / Oferta (open)").
+    const offer = prompt.match(/^(S\d+): Sprzedaż \/ Oferta \(open\)$/m)?.[1] ?? null;
     proposals = [
-      { kind: "create_deal", title: "Oferta dla Acme", amount: "24000", currency: "PLN", stage: "proposal", expectedClose: null, company: homeCompany ? [homeCompany] : [], person: person ? [person.alias] : [] },
+      { kind: "create_deal", title: "Oferta dla Acme", amount: "24000", currency: "PLN", stage: offer, expectedClose: null, company: homeCompany ? [homeCompany] : [], person: person ? [person.alias] : [] },
       { kind: "create_task", title: "Wyślij ofertę", dueDate: friday, dueTime: null, about },
       { kind: "add_note", body: "Acme chce ofertę na 24 000 zł; wyślę ją do piątku.", about: person ? [person.alias] : about },
     ];

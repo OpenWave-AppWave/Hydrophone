@@ -13,8 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listParams, MAX } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
-import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
 import { boardDeals, dealCount, listDeals } from "@/lib/deals";
+import { activePipelines } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
 import { Board } from "./board";
 import { StageBadge } from "./stage-badge";
@@ -25,18 +25,19 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
 
-/** Board (default) or `?view=list`; `?owner=me` on both, `?stage=` and `?q=` on the list. */
+/** Board (default) of `?pipeline=` (else the first) or `?view=list` of every pipeline; `?owner=me` on both, `?q=` on the list. */
 export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
   const { user } = await requireMember();
   const params = await searchParams;
   const list = one(params.view) === "list";
   const mine = one(params.owner) === "me";
-  const stage: Stage | undefined = DEAL_STAGES.find((s) => s === one(params.stage));
   const { q, page } = listParams(params);
   const ownerId = mine ? user.id : undefined;
-  const [count, t, format] = await Promise.all([dealCount(), getTranslations(), getFormatter()]);
+  const [count, pipelines, t, format] = await Promise.all([dealCount(), withoutQueryValues(activePipelines()), getTranslations(), getFormatter()]);
+  // An archived or unknown id falls back to the first pipeline (no error page).
+  const shown = pipelines.find((p) => p.id === one(params.pipeline)) ?? pipelines[0];
   const add = (
-    <Link href="/deals/new" className={buttonVariants({ className: "max-md:h-11" })}>
+    <Link href={list ? "/deals/new" : `/deals/new?pipeline=${shown.id}`} className={buttonVariants({ className: "max-md:h-11" })}>
       {t("deals.add")}
     </Link>
   );
@@ -54,7 +55,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
   const tab = "inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-120 hover:text-foreground max-md:h-11";
   const views = (
     <nav aria-label={t("deals.views.label")} className="glass-dense flex gap-1 self-end rounded-lg p-1">
-      <Link href={`/deals${mine ? "?owner=me" : ""}`} aria-current={list ? undefined : "page"} className={cn(tab, !list && "bg-accent text-foreground")}>
+      <Link href={`/deals?pipeline=${shown.id}${ownerQuery}`} aria-current={list ? undefined : "page"} className={cn(tab, !list && "bg-accent text-foreground")}>
         {t("deals.views.board")}
       </Link>
       <Link href={`/deals?view=list${ownerQuery}`} aria-current={list ? "page" : undefined} className={cn(tab, list && "bg-accent text-foreground")}>
@@ -62,8 +63,31 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
       </Link>
     </nav>
   );
+  // FR-005: the board's pipeline; a few as link tabs, more in a select; nothing to switch with one.
+  const many = pipelines.length > 4;
+  const switcher = !list && pipelines.length > 1 && !many && (
+    <nav aria-label={t("deals.pipelineSwitcher")} className="glass-dense flex max-w-full gap-1 self-end overflow-x-auto rounded-lg p-1">
+      {pipelines.map((p) => (
+        <Link key={p.id} href={`/deals?pipeline=${p.id}${ownerQuery}`} aria-current={p.id === shown.id ? "page" : undefined} className={cn(tab, "shrink-0", p.id === shown.id && "bg-accent text-foreground")}>
+          {p.name}
+        </Link>
+      ))}
+    </nav>
+  );
   const filters = (
-    <LiveFilterForm keep={["view"]} aria-label={t("deals.search")} className="flex flex-wrap items-end gap-3">
+    <LiveFilterForm keep={["view", "pipeline"]} aria-label={t("deals.search")} className="flex flex-wrap items-end gap-3">
+      {!list && many && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="deals-pipeline">{t("deals.fields.pipeline")}</Label>
+          <NativeSelect id="deals-pipeline" name="pipeline" defaultValue={shown.id} className="w-48 max-md:h-11">
+            {pipelines.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
       <div className="grid gap-1.5">
         <Label htmlFor="deals-owner">{t("deals.filters.owner")}</Label>
         <NativeSelect id="deals-owner" name="owner" defaultValue={mine ? "me" : ""} className="w-40 max-md:h-11">
@@ -72,51 +96,42 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
         </NativeSelect>
       </div>
       {list && (
-        <>
-          <div className="grid gap-1.5">
-            <Label htmlFor="deals-stage">{t("deals.filters.stage")}</Label>
-            <NativeSelect id="deals-stage" name="stage" defaultValue={stage ?? ""} className="w-44 max-md:h-11">
-              <option value="">{t("deals.filters.allStages")}</option>
-              {DEAL_STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {t(`deals.stages.${s}`)}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="grid gap-1.5 max-sm:w-full">
-            <Label htmlFor="list-q">{t("deals.search")}</Label>
-            <Input id="list-q" name="q" type="search" defaultValue={q} maxLength={MAX.name} aria-describedby="list-q-help" aria-keyshortcuts="/" className="w-full max-md:h-11 sm:w-72" />
-            <p id="list-q-help" className="sr-only">
-              {t("deals.searchHelp")}
-            </p>
-          </div>
-        </>
+        <div className="grid gap-1.5 max-sm:w-full">
+          <Label htmlFor="list-q">{t("deals.search")}</Label>
+          <Input id="list-q" name="q" type="search" defaultValue={q} maxLength={MAX.name} aria-describedby="list-q-help" aria-keyshortcuts="/" className="w-full max-md:h-11 sm:w-72" />
+          <p id="list-q-help" className="sr-only">
+            {t("deals.searchHelp")}
+          </p>
+        </div>
       )}
     </LiveFilterForm>
   );
   const toolbar = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       {filters}
-      {views}
+      <div className="flex max-w-full flex-wrap items-end gap-3">
+        {switcher}
+        {views}
+      </div>
     </div>
   );
 
   if (!list) {
-    const deals = await withoutQueryValues(boardDeals({ ownerId }));
+    const deals = await withoutQueryValues(boardDeals({ pipelineId: shown.id, ownerId }));
     return (
       <div className="group/live grid min-w-0 grid-cols-1 gap-6">
         {header}
         {toolbar}
         <div className="min-w-0 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
-          <Board deals={deals} />
+          {/* Remounted per pipeline: optimistic state of one board never shows on another. */}
+          <Board key={shown.id} deals={deals} stages={shown.stages} />
         </div>
       </div>
     );
   }
 
-  const result = await withoutQueryValues(listDeals({ q, stage, ownerId, page }));
-  const filtered = Boolean(q || stage || mine);
+  const result = await withoutQueryValues(listDeals({ q, ownerId, page }));
+  const filtered = Boolean(q || mine);
   return (
     <div className="group/live grid gap-6">
       {header}
@@ -143,6 +158,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("deals.columns.title")}</TableHead>
+                <TableHead className="max-md:hidden">{t("deals.columns.pipeline")}</TableHead>
                 <TableHead className="max-sm:hidden">{t("deals.columns.stage")}</TableHead>
                 <TableHead className="text-right">{t("deals.columns.amount")}</TableHead>
                 <TableHead className="max-md:hidden">{t("deals.columns.company")}</TableHead>
@@ -158,11 +174,12 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
                       {d.title}
                     </Link>
                     <div className="mt-1 sm:hidden">
-                      <StageBadge stage={d.stage} label={t(`deals.stages.${d.stage}`)} />
+                      <StageBadge kind={d.stageKind} label={`${d.pipelineName} · ${d.stageName}`} />
                     </div>
                   </TableCell>
+                  <TableCell className="max-w-40 truncate text-text-secondary max-md:hidden">{d.pipelineName}</TableCell>
                   <TableCell className="max-sm:hidden">
-                    <StageBadge stage={d.stage} label={t(`deals.stages.${d.stage}`)} />
+                    <StageBadge kind={d.stageKind} label={d.stageName} />
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">
                     {d.amountMinor !== null && format.number(d.amountMinor / 100, { style: "currency", currency: d.currency })}
@@ -183,7 +200,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
             </TableBody>
           </Table>
         )}
-        <Pager path="/deals" q={q} params={{ view: "list", ...(mine && { owner: "me" }), ...(stage && { stage }) }} page={result.page} pages={result.pages} />
+        <Pager path="/deals" q={q} params={{ view: "list", ...(mine && { owner: "me" }) }} page={result.page} pages={result.pages} />
       </section>
     </div>
   );

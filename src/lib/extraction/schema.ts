@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CURRENCIES, type CustomEntity, type CustomOption, type CustomType, DEAL_STAGES, MAX_OPTIONS } from "@/lib/crm-constants";
+import { CURRENCIES, type CustomEntity, type CustomOption, type CustomType, MAX_OPTIONS } from "@/lib/crm-constants";
 
 /**
  * 006: what the LLM may answer (`answerSchema`, sent as the strict JSON schema of the request) and the stored shape of
@@ -14,7 +14,6 @@ const refs = (description: string) => z.array(z.string().max(12)).max(10).descri
 const ref = z.string().max(12).describe("A new alias (N1, N2, …) later proposals use to refer to this new record.");
 const amount = value('Amount as digits with an optional decimal point, without currency or spaces, e.g. "24000".');
 const currency = z.enum(CURRENCIES).nullable().describe("Currency; PLN unless another is said.");
-const stage = z.enum(DEAL_STAGES).nullable();
 const date = value("A calendar date YYYY-MM-DD resolved from the recording time in Europe/Warsaw.");
 const unchanged = " null when unchanged.";
 // A one-value enum rather than a literal: `const` in a JSON schema is not supported by every provider.
@@ -71,8 +70,10 @@ function customProperty(f: AiField) {
 const customOf = (fields: AiField[]) =>
   fields.length ? { custom: z.strictObject(Object.fromEntries(fields.map((f, i) => [`F${i + 1}`, customProperty(f)]))).describe("Custom fields; null when not said.") } : {};
 
-// Without AI-fillable fields the schema is exactly 006's: no `custom` property at all.
-function build(custom: (entity: CustomEntity) => Record<never, never>) {
+// Without AI-fillable fields the schema has no `custom` property at all.
+function build(custom: (entity: CustomEntity) => Record<never, never>, stages: [string, ...string[]]) {
+  // 008: the team's active stages under aliases (S1…), never their names: renamed or odd names cannot break the schema.
+  const stage = z.enum(stages).nullable().describe("A stage alias from the stage list; null when not said.");
   return z.strictObject({
     proposals: z
       .array(
@@ -104,8 +105,11 @@ function build(custom: (entity: CustomEntity) => Record<never, never>) {
 export type AnswerProposal = z.infer<ReturnType<typeof build>>["proposals"][number] & { custom?: Record<string, unknown> | null };
 export type Answer = { proposals: AnswerProposal[] };
 
-/** What the LLM may answer, sent as the strict JSON schema of the request; `ai`: the AI-fillable fields per record type. */
-export const answerSchema = (ai: AiFields = NO_AI_FIELDS) => build((entity) => customOf(ai[entity])) as unknown as z.ZodType<Answer>;
+/**
+ * What the LLM may answer, sent as the strict JSON schema of the request; `stages`: the aliases of the active stages
+ * (there is always one: the last pipeline keeps an open stage); `ai`: the AI-fillable fields per record type.
+ */
+export const answerSchema = (stages: [string, ...string[]], ai: AiFields = NO_AI_FIELDS) => build((entity) => customOf(ai[entity]), stages) as unknown as z.ZodType<Answer>;
 
 /**
  * The fields of each kind, as the manual forms name them. `companyId`/`personId` and `link` (a task's or note's record,
@@ -116,8 +120,8 @@ export const FIELDS: Record<ProposalKind, readonly string[]> = {
   update_person: ["firstName", "lastName", "email", "phone", "title", "companyId"],
   create_company: ["name", "website", "phone", "city"],
   update_company: ["name", "website", "phone", "city"],
-  create_deal: ["title", "amount", "currency", "stage", "expectedClose", "companyId", "personId"],
-  update_deal: ["title", "amount", "currency", "stage", "expectedClose"],
+  create_deal: ["title", "amount", "currency", "stageId", "expectedClose", "companyId", "personId"],
+  update_deal: ["title", "amount", "currency", "stageId", "expectedClose"],
   create_task: ["title", "dueDate", "dueTime", "link"],
   add_note: ["body", "link"],
 };

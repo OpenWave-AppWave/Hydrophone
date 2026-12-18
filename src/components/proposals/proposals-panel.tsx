@@ -4,7 +4,7 @@ import { Check, RotateCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
-import { ProposalRow, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
+import { ProposalRow, type ProposalStage, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
 import { useToast } from "@/components/toast";
 import type { CustomEntity, CustomFieldDef } from "@/lib/crm-constants";
 import { Button } from "@/components/ui/button";
@@ -19,12 +19,14 @@ export function ProposalsPanel({
   proposals,
   options,
   customFields,
+  stages,
 }: {
   noteId: string;
   version: number;
   proposals: ProposalView[];
   options: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
+  stages: ProposalStage[];
 }) {
   const t = useTranslations();
   const toast = useToast();
@@ -90,6 +92,7 @@ export function ProposalsPanel({
             newRecords={newRecords.filter((n) => n.ref !== `#${p.position}`)}
             options={options}
             customFields={customFields}
+            stages={stages}
           />
         ))}
       </ul>

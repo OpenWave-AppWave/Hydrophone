@@ -4,6 +4,7 @@ import { z } from "zod";
 import { PageHeader } from "@/components/page-header";
 import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
+import { defaultStage } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
 import { DealForm } from "../deal-form";
 import { dealFormOptions } from "../options";
@@ -14,11 +15,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const prefill = z.uuid().catch("");
 
-/** `?company=` and `?person=` prefill the links (from a company or person page). */
+/** `?company=` and `?person=` prefill the links (from a company or person page), `?pipeline=` the pipeline (from its board). */
 export default async function NewDealPage({ searchParams }: PageProps<"/deals/new">) {
   const { user } = await requireMember();
   const params = await searchParams;
-  const [options, fields, t] = await Promise.all([withoutQueryValues(dealFormOptions()), activeFields("deal"), getTranslations("deals")]);
+  const [options, fields, stage, t] = await Promise.all([
+    withoutQueryValues(dealFormOptions()),
+    activeFields("deal"),
+    withoutQueryValues(defaultStage(prefill.parse(params.pipeline))),
+    getTranslations("deals"),
+  ]);
   const person = options.people.find((p) => p.id === prefill.parse(params.person));
   const companyId = prefill.parse(params.company) || person?.companyId || "";
   return (
@@ -31,7 +37,8 @@ export default async function NewDealPage({ searchParams }: PageProps<"/deals/ne
             title: "",
             amountMinor: null,
             currency: "PLN",
-            stage: "lead",
+            pipelineId: stage.pipelineId,
+            stageId: stage.id,
             ownerId: user.id,
             companyId: options.companies.some((c) => c.id === companyId) ? companyId : null,
             personId: person?.id ?? null,

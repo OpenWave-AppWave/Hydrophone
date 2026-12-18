@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { CURRENCIES, DEAL_STAGES } from "@/lib/crm-constants";
+import { CURRENCIES } from "@/lib/crm-constants";
 import { parseAmount } from "@/lib/money";
 
 /** Field limits, shared by the schemas and the forms' `maxLength`. */
-export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300 } as const;
+export const MAX = { name: 200, email: 254, phone: 50, title: 200, city: 200, website: 2048, note: 10_000, lostReason: 500, task: 300, stageName: 60 } as const;
 
 const required = (max: number) => z.string().trim().min(1, "required").max(max, "too_long");
+/** 008: a pipeline or stage name (SR-005); uniqueness among active siblings is the database's partial index. */
+export const stageNameInput = required(MAX.stageName);
 export const optional = (max: number) =>
   z
     .string()
@@ -66,7 +68,9 @@ export const dealInput = z.object({
     return z.NEVER;
   }),
   currency: z.enum(CURRENCIES, "invalid_currency"),
-  stage: z.enum(DEAL_STAGES, "not_found"),
+  // The stage must be active and in this pipeline: deals.ts checks under a lock (SR-001); an empty select is "choose a stage".
+  pipelineId: z.uuid("pipeline_missing"),
+  stageId: z.uuid("stage_required"),
   // better-auth ids are opaque strings; the foreign key and the active check in deals.ts decide.
   ownerId: z
     .string()

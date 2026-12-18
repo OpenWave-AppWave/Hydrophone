@@ -6,7 +6,7 @@ import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
 import { Label } from "@/components/ui/label";
-import { CURRENCIES, type CustomEntity, type CustomFieldDef, DEAL_STAGES } from "@/lib/crm-constants";
+import { CURRENCIES, type CustomEntity, type CustomFieldDef, type StageOption } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { type Candidates, ENTITY_OF, fieldsOf, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
 
@@ -21,6 +21,8 @@ export type ProposalView = {
   error: string | null;
 };
 export type RecordOptions = { person: Option[]; company: Option[]; deal: Option[] };
+/** 008: every stage, archived ones too (a value before may name one); only active ones are offered. */
+export type ProposalStage = StageOption & { pipelineName: string; archived: boolean };
 export type RowState = { include: boolean; values: Record<string, string>; target: string };
 
 const AREA: Record<ProposalKind, string> = {
@@ -34,7 +36,17 @@ const AREA: Record<ProposalKind, string> = {
   add_note: "notes",
 };
 const labelKey = (kind: ProposalKind, field: string) =>
-  field === "companyId" ? `${AREA[kind]}.fields.company` : field === "personId" ? "deals.fields.person" : field === "link" ? "voice.proposals.about" : field === "body" ? "voice.proposals.noteBody" : `${AREA[kind]}.fields.${field}`;
+  field === "companyId"
+    ? `${AREA[kind]}.fields.company`
+    : field === "personId"
+      ? "deals.fields.person"
+      : field === "stageId"
+        ? "deals.fields.stage"
+        : field === "link"
+          ? "voice.proposals.about"
+          : field === "body"
+            ? "voice.proposals.noteBody"
+            : `${AREA[kind]}.fields.${field}`;
 const INPUT_TYPE: Record<string, string> = { email: "email", phone: "tel", expectedClose: "date", dueDate: "date", dueTime: "time" };
 const MAX_LENGTH: Record<string, number> = { firstName: MAX.name, lastName: MAX.name, name: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title, city: MAX.city, website: MAX.website };
 
@@ -60,6 +72,7 @@ export function ProposalRow({
   newRecords,
   options,
   customFields,
+  stages,
 }: {
   p: ProposalView;
   state: RowState;
@@ -69,6 +82,7 @@ export function ProposalRow({
   newRecords: { ref: string; type: "person" | "company"; label: string }[];
   options: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
+  stages: ProposalStage[];
 }) {
   const t = useTranslations();
   const id = `proposal-${p.id}`;
@@ -94,11 +108,22 @@ export function ProposalRow({
   const errorText = (field: string) => (errors?.[field] ? t(`errors.${errors[field]}`) : undefined);
   const name = subject(p, state.values);
   const labels = p.payload.labels ?? {};
+  const stageName = (id: string) => {
+    const s = stages.find((x) => x.id === id);
+    return !s ? id : s.archived ? t("deals.archivedSuffix", { name: s.name }) : s.name;
+  };
   const shown = (value: string | undefined, field: string) => {
     if (!value) return t("voice.proposals.empty");
-    if (field === "stage") return t(`deals.stages.${value}`);
+    if (field === "stageId") return stageName(value);
     return labels[value] ?? value;
   };
+  // An update stays in its deal's pipeline (FR-014); a new deal may start in any pipeline, grouped by pipeline.
+  const dealPipeline = update ? stages.find((s) => s.id === (p.payload.before?.stageId ?? state.values.stageId))?.pipelineId : undefined;
+  const stageGroups = [...new Set(stages.filter((s) => !s.archived && (!update || s.pipelineId === dealPipeline)).map((s) => s.pipelineId))].map((id) => ({
+    id,
+    name: stages.find((s) => s.pipelineId === id)!.pipelineName,
+    stages: stages.filter((s) => s.pipelineId === id && !s.archived),
+  }));
   const target = p.candidates?.target;
   const targetType = p.kind.includes("person") ? "person" : p.kind.includes("company") ? "company" : "deal";
 
@@ -212,20 +237,48 @@ export function ProposalRow({
             const fieldId = `${id}-${field}`;
             const label = t(labelKey(p.kind, field));
             const help = update ? t("voice.proposals.before", { value: shown(p.payload.before?.[field], field) }) : undefined;
-            if (field === "currency" || field === "stage") {
+            if (field === "currency" || field === "stageId") {
+              const value = state.values[field] ?? "";
               return (
                 <div key={field} className="grid gap-1.5">
                   <Label htmlFor={fieldId}>{label}</Label>
-                  <NativeSelect id={fieldId} value={state.values[field] ?? ""} onChange={(e) => set(field, e.target.value)} aria-describedby={help ? `${fieldId}-help` : undefined} className="w-full max-md:h-11">
-                    {(field === "currency" ? CURRENCIES : DEAL_STAGES).map((v) => (
-                      <option key={v} value={v}>
-                        {field === "stage" ? t(`deals.stages.${v}`) : v}
-                      </option>
-                    ))}
+                  <NativeSelect
+                    id={fieldId}
+                    value={value}
+                    onChange={(e) => set(field, e.target.value)}
+                    aria-invalid={errors?.[field] ? true : undefined}
+                    aria-describedby={[help && `${fieldId}-help`, errors?.[field] && `${fieldId}-error`].filter(Boolean).join(" ") || undefined}
+                    className="w-full max-md:h-11"
+                  >
+                    {field === "currency"
+                      ? CURRENCIES.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))
+                      : (
+                          <>
+                            {!stageGroups.some((g) => g.stages.some((s) => s.id === value)) && <option value="">{t("deals.fields.chooseStage")}</option>}
+                            {stageGroups.map((g) => (
+                              <optgroup key={g.id} label={g.name}>
+                                {g.stages.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </>
+                        )}
                   </NativeSelect>
                   {help && (
                     <p id={`${fieldId}-help`} className="text-xs text-muted-foreground">
                       {help}
+                    </p>
+                  )}
+                  {errors?.[field] && (
+                    <p id={`${fieldId}-error`} className="text-xs text-destructive">
+                      {errorText(field)}
                     </p>
                   )}
                 </div>

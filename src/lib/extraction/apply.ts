@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { company, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
+import { company, deal, dealStageChange, note, person, pipelineStage, task, voiceChange, voiceProposal } from "@/db/schema";
 import { createCompany, updateCompany } from "@/lib/companies";
 import { type CompanyInput, companyInput, dealInput, noteInput, type PersonInput, personInput, taskInput } from "@/lib/crm-input";
-import type { CustomEntity, Stage } from "@/lib/crm-constants";
+import type { CustomEntity } from "@/lib/crm-constants";
 import { activeFields, checkCustom, type CustomValues } from "@/lib/custom-fields";
 import { createDeal, updateDeal } from "@/lib/deals";
 import { db } from "@/lib/db";
@@ -12,6 +12,7 @@ import { REF_FIELDS } from "@/lib/extraction/normalise";
 import { type Candidates, fieldsOf, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
 import type { NoteParent } from "@/lib/notes";
 import { createPerson, updatePerson } from "@/lib/people";
+import { lockStage } from "@/lib/pipelines";
 import { createTask } from "@/lib/tasks";
 import { isForeignKeyViolation, type Tx } from "@/lib/team";
 
@@ -74,6 +75,13 @@ export async function confirmProposals(noteId: string, version: number, items: C
       const chosen = new Map(items.filter((i) => i.include).map((i) => [i.id, i]));
       const included = rows.filter((r) => chosen.has(r.id)).sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.position - b.position);
       const positions = new Map(included.map((r) => [`#${r.position}`, r]));
+      // Every stage this confirm may put a deal in, share-locked before any deal row and in id order: a stage deletion
+      // (stage, then its deals) can then never wait on this transaction while it waits on that one.
+      const stageIds = included
+        .filter((r) => r.kind === "create_deal" || r.kind === "update_deal")
+        .map((r) => chosen.get(r.id)!.values.stageId ?? (r.payload as Payload).values.stageId)
+        .filter((s): s is string => z.uuid().safeParse(s).success);
+      for (const stageId of [...new Set(stageIds)].sort()) await lockStage(tx, stageId);
 
       const fields: Record<string, Record<string, string>> = {};
       const failed: Record<string, string> = {};
@@ -236,7 +244,11 @@ async function applyOne(
     case "create_deal": {
       const custom = await customOf("deal", values);
       if (custom.errors) return { errors: custom.errors };
-      const parsed = check(dealInput, { ...values, ownerId: actorId, lostReason: "" });
+      // The pipeline is the picked stage's (FR-014); createDeal checks again that the stage is active.
+      const valid = z.uuid().safeParse(values.stageId).success;
+      const [stage] = valid ? await tx.select({ pipelineId: pipelineStage.pipelineId }).from(pipelineStage).where(eq(pipelineStage.id, values.stageId)) : [];
+      if (!stage) return { errors: { stageId: values.stageId ? "stage_missing" : "stage_required" } };
+      const parsed = check(dealInput, { ...values, pipelineId: stage.pipelineId, ownerId: actorId, lostReason: "" });
       if (parsed.errors) return { errors: parsed.errors };
       const saved = await createDeal(actorId, parsed.data, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
@@ -251,8 +263,9 @@ async function applyOne(
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(dealInput, { ...before.form, ...values });
       if (parsed.errors) return { errors: parsed.errors };
-      // The stage the member saw: a deal moved since then is refused (`changed`), not moved back.
-      const saved = await updateDeal(target!, actorId, parsed.data, (proposedBefore?.stage ?? before.form.stage) as Stage, tx, custom.values);
+      // The stage the member saw: a deal moved since then is refused (`changed`), not moved back. The pipeline stays the
+      // deal's, so a stage of another pipeline is refused (`stage_missing`).
+      const saved = await updateDeal(target!, actorId, parsed.data, proposedBefore?.stageId ?? before.form.stageId, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       await diff(tx, "deal", target!, before.raw, sink);
       return { id: target! };
@@ -318,14 +331,21 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
       .where(eq(note.id, undo.noteId))
       .for("update");
     if (!current || current.status !== "applied" || current.version !== undo.version) return { ok: false, error: "changed" } as const;
+    const found = undo.changes.length ? await tx.select().from(voiceChange).where(and(inArray(voiceChange.id, undo.changes), eq(voiceChange.noteId, undo.noteId))) : [];
+    // In the order they were written: a field two proposals changed goes back to its first value before.
+    const rows = undo.changes.map((id) => found.find((r) => r.id === id)).filter((r) => r !== undefined);
+    // A deal goes back only to a stage still active in its pipeline (SR-009). Locked before any deal row and in id
+    // order, as a confirm does; the stamps below then refuse a deal that changed (pipeline too) meanwhile.
+    const restores = rows.filter((r) => r.recordType === "deal" && r.field === "stageId").sort((a, b) => (String(a.before) < String(b.before) ? -1 : 1));
+    for (const r of restores) {
+      const [d] = await tx.select({ pipelineId: deal.pipelineId }).from(deal).where(eq(deal.id, r.recordId));
+      if (!d || typeof r.before !== "string" || !(await lockStage(tx, r.before, d.pipelineId))) return { ok: false, error: "changed" } as const;
+    }
     for (const stamp of undo.stamps) {
       const table = TABLES[stamp.type as keyof typeof TABLES];
       const [row] = await tx.select({ at: table.updatedAt }).from(table).where(eq(table.id, stamp.id)).for("update");
       if (!row || row.at.toISOString() !== stamp.at) return { ok: false, error: "changed" } as const;
     }
-    const found = undo.changes.length ? await tx.select().from(voiceChange).where(and(inArray(voiceChange.id, undo.changes), eq(voiceChange.noteId, undo.noteId))) : [];
-    // In the order they were written: a field two proposals changed goes back to its first value before.
-    const rows = undo.changes.map((id) => found.find((r) => r.id === id)).filter((r) => r !== undefined);
     const created = (type: ChangeType) => rows.filter((r) => !r.field && r.recordType === type).map((r) => r.recordId);
     const [people, companies, deals] = [created("person"), created("company"), created("deal")];
     if (people.length || companies.length || deals.length) {
@@ -357,7 +377,7 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
     }
     for (const [id, { type, values, custom }] of updates) {
       const table = TABLES[type];
-      const stage = type === "deal" && values.stage ? (await tx.select({ stage: deal.stage }).from(deal).where(eq(deal.id, id)))[0]?.stage : undefined;
+      const stage = type === "deal" && values.stageId ? (await tx.select({ stageId: deal.stageId }).from(deal).where(eq(deal.id, id)))[0]?.stageId : undefined;
       // A custom value that was not there before goes again; the others get their value back.
       const keys = Object.keys(custom);
       const restored = Object.fromEntries(keys.filter((k) => custom[k] !== null).map((k) => [k, custom[k]]));
@@ -366,7 +386,7 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
         .update(table)
         .set({ ...values, ...(keys.length && { custom: sql`(${table.custom} - ${sql.param(removed)}::text[]) || ${JSON.stringify(restored)}::jsonb` }), updatedAt: new Date() })
         .where(eq(table.id, id));
-      if (stage) await tx.insert(dealStageChange).values({ dealId: id, fromStage: stage, toStage: values.stage as typeof stage, actorId });
+      if (stage) await tx.insert(dealStageChange).values({ dealId: id, fromStageId: stage, toStageId: values.stageId as string, actorId });
     }
     // Created records, the dependent ones first (a new deal's summary note before the deal).
     const order: ChangeType[] = ["note", "task", "deal", "person", "company"];

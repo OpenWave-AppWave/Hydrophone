@@ -16,12 +16,13 @@ import { dealOptions, dealTimeline } from "@/lib/deals";
 import { voiceChangesFor } from "@/lib/extraction/read";
 import { listNotes, type NoteParent } from "@/lib/notes";
 import { personOptions } from "@/lib/people";
+import { stageLabels } from "@/lib/pipelines";
 
 // Fields a voice note can change, by record page; the others it touches (closed date, lost reason) follow the stage.
 const FIELD_LABELS = {
   person: { firstName: "people.fields.firstName", lastName: "people.fields.lastName", email: "people.fields.email", phone: "people.fields.phone", title: "people.fields.title", companyId: "people.fields.company" },
   company: { name: "companies.fields.name", website: "companies.fields.website", phone: "companies.fields.phone", city: "companies.fields.city" },
-  deal: { title: "deals.fields.title", amountMinor: "deals.fields.amount", currency: "deals.fields.currency", stage: "deals.fields.stage", expectedClose: "deals.fields.expectedClose", companyId: "deals.fields.company", personId: "deals.fields.person" },
+  deal: { title: "deals.fields.title", amountMinor: "deals.fields.amount", currency: "deals.fields.currency", stageId: "deals.fields.stage", expectedClose: "deals.fields.expectedClose", companyId: "deals.fields.company", personId: "deals.fields.person" },
 } as Record<string, Record<string, string>>;
 
 /**
@@ -64,9 +65,16 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     return t("voice.changes.field", { field: def?.label ?? t("fields.deleted"), before: show(r.before), after: show(r.after) });
   };
   const canSuggest = notes.some((e) => e.kind === "voice" && e.extractionStatus === "none" && e.body) && Boolean((await aiConfig()).llm.key);
+  // 008: stage names as stored now, archived ones too (FR-011).
+  const stages = type === "deal" ? await withoutQueryValues(stageLabels()) : new Map();
+  const stageName = (id: unknown) => {
+    const found = stages.get(String(id));
+    if (!found) return "—";
+    return found.archived ? t("deals.archivedSuffix", { name: found.name }) : found.name;
+  };
   const shown = (field: string, value: unknown, currency: string | null) => {
     if (value === null || value === undefined || value === "") return "—";
-    if (field === "stage") return t(`deals.stages.${value}`);
+    if (field === "stageId") return stageName(value);
     if (field === "amountMinor") return format.number(Number(value) / 100, { style: "currency", currency: currency ?? "PLN" });
     if (field === "expectedClose") return format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium" });
     return String(value);
@@ -140,16 +148,22 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             }
             if (entry.kind === "stage") {
               const actor = entry.actorName ?? t("notes.unknownAuthor");
-              const to = t(`deals.stages.${entry.toStage}`);
+              const to = stageName(entry.toStageId);
+              const from = entry.fromStageId && stages.get(entry.fromStageId);
+              const toLabel = stages.get(entry.toStageId);
+              // A pipeline move names both pipelines (FR-007).
+              const text = !entry.fromStageId
+                ? t("deals.timelineCreated", { stage: to })
+                : from && toLabel && from.pipelineId !== toLabel.pipelineId
+                  ? t("deals.timelineMovedPipeline", { fromPipeline: from.pipelineName, from: stageName(entry.fromStageId), toPipeline: toLabel.pipelineName, to })
+                  : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
               return (
                 <li key={entry.id} className="flex items-center gap-3 px-3 py-1">
                   <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
                     <ArrowRight className="size-3.5" />
                   </span>
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-medium">
-                      {entry.fromStage ? t("deals.timelineMoved", { from: t(`deals.stages.${entry.fromStage}`), to }) : t("deals.timelineCreated", { stage: to })}
-                    </span>
+                    <span className="font-medium [overflow-wrap:anywhere]">{text}</span>
                     <span className="text-text-secondary">{actor}</span>
                     {when(entry.createdAt).node}
                   </p>

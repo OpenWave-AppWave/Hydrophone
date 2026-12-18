@@ -35,7 +35,8 @@ export async function extractVoiceNote(id: string, canRetry = false): Promise<{ 
   try {
     const [context, ai] = await Promise.all([buildContext(row.body, row), aiFields()]);
     const custom = Object.values(ai).some((fields) => fields.length);
-    const answer = await chatJson({ provider: "openrouter", key: llm.key }, llm.model, answerSchema(ai), extractionMessages(row.body, context, row.recordedAt ?? row.createdAt, custom));
+    const stages = context.stages.map((s) => s.alias) as [string, ...string[]];
+    const answer = await chatJson({ provider: "openrouter", key: llm.key }, llm.model, answerSchema(stages, ai), extractionMessages(row.body, context, row.recordedAt ?? row.createdAt, custom));
     cost = answer.cost;
     proposals = await normalise(answer.data, context, { current: (type, recordId) => currentValues(db, type, recordId), duplicates }, ai);
   } catch (error) {

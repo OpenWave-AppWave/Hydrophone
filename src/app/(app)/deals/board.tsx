@@ -6,19 +6,22 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { type DragEvent, type PointerEvent, useOptimistic, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
+import type { StageOption } from "@/lib/crm-constants";
 import type { DealRow } from "@/lib/deals";
 import { StageSelect, useDealMove } from "./deal-move";
 
-type BoardDeal = Pick<DealRow, "id" | "title" | "stage" | "amountMinor" | "currency" | "companyName" | "ownerName">;
+type BoardDeal = Pick<DealRow, "id" | "title" | "stageId" | "amountMinor" | "currency" | "companyName" | "ownerName">;
 
-/** The stage column at a screen point (touch drags have no drop events); short columns count down to the bottom. */
-function stageAt(x: number, y: number): Stage | undefined {
+/**
+ * The stage column at a screen point (touch drags have no drop events); short columns count down to the bottom. Only
+ * a stage of the shown pipeline counts (the server checks again).
+ */
+function stageAt(stages: StageOption[], x: number, y: number): string | undefined {
   const column = [...document.querySelectorAll<HTMLElement>("[data-stage]")].find((el) => {
     const box = el.getBoundingClientRect();
     return x >= box.left && x <= box.right && y >= box.top;
   });
-  return DEAL_STAGES.find((s) => s === column?.dataset.stage);
+  return stages.find((s) => s.id === column?.dataset.stage)?.id;
 }
 
 const initials = (name: string) =>
@@ -37,20 +40,20 @@ function totals(deals: BoardDeal[]) {
 }
 
 /**
- * The pipeline, adapted from MailOcean's CRM board: one column per stage. Cards move by drag and drop (HTML5 with a
- * mouse, the grip with touch or pen) or with each card's stage select (the keyboard and screen-reader path). Every
- * move shows at once, rolls back when the server refuses it and offers Undo.
+ * One pipeline, adapted from MailOcean's CRM board: one column per active stage. Cards move by drag and drop (HTML5
+ * with a mouse, the grip with touch or pen) or with each card's stage select (the keyboard and screen-reader path).
+ * Every move shows at once, rolls back when the server refuses it and offers Undo.
  */
-export function Board({ deals }: { deals: BoardDeal[] }) {
+export function Board({ deals, stages }: { deals: BoardDeal[]; stages: StageOption[] }) {
   const t = useTranslations("deals");
   const format = useFormatter();
-  const [items, moveOptimistic] = useOptimistic(deals, (state, moved: { id: string; stage: Stage }) => state.map((d) => (d.id === moved.id ? { ...d, stage: moved.stage } : d)));
+  const [items, moveOptimistic] = useOptimistic(deals, (state, moved: { id: string; stageId: string }) => state.map((d) => (d.id === moved.id ? { ...d, stageId: moved.stageId } : d)));
   const [moved, setMoved] = useState<string | null>(null);
-  const { move, dialog } = useDealMove((id, stage) => {
+  const { move, dialog } = useDealMove(stages, (id, stageId) => {
     setMoved(id);
-    moveOptimistic({ id, stage });
+    moveOptimistic({ id, stageId });
   });
-  const [over, setOver] = useState<Stage | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   // Touch drag: the finger's position for the floating label; the ref blocks a parallel HTML5 drag.
   const [ghost, setGhost] = useState<{ title: string; x: number; y: number } | null>(null);
@@ -59,7 +62,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
   const lastStep = useRef(0);
 
   const money = (minor: number, currency: string) => format.number(minor / 100, { style: "currency", currency });
-  const dropOn = (stage: Stage, id: string) => {
+  const dropOn = (stage: string, id: string) => {
     // Only cards from this board: dropped text that happens to be some deal's id moves nothing.
     const found = items.find((d) => d.id === id);
     if (found) move(found, stage);
@@ -70,7 +73,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
     setGhost(null);
     setOver(null);
   };
-  const drop = (stage: Stage) => (e: DragEvent) => {
+  const drop = (stage: string) => (e: DragEvent) => {
     e.preventDefault();
     // The moved card remounts in its new column, so its own dragend never reaches React: reset here.
     endDrag();
@@ -88,7 +91,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       if (touchDrag.current !== deal.id) return;
       setGhost({ title: deal.title, x: e.clientX, y: e.clientY });
-      setOver(stageAt(e.clientX, e.clientY) ?? null);
+      setOver(stageAt(stages, e.clientX, e.clientY) ?? null);
       // Near an edge the board steps one column (it snaps per column), at most every 500 ms.
       // shortcut: steps only while the finger moves; a timer-driven scroll if members ask for it.
       const box = scroller.current?.getBoundingClientRect();
@@ -100,7 +103,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
     },
     onPointerUp: (e: PointerEvent<HTMLElement>) => {
       if (touchDrag.current !== deal.id) return;
-      const stage = stageAt(e.clientX, e.clientY);
+      const stage = stageAt(stages, e.clientX, e.clientY);
       endDrag();
       if (stage) dropOn(stage, deal.id);
     },
@@ -109,11 +112,17 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
 
   return (
     <>
-      <div ref={scroller} role="group" aria-label={t("stageBoard")} className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:snap-proximity md:px-0">
-        {DEAL_STAGES.map((stage) => {
-          const inStage = items.filter((d) => d.stage === stage);
-          const target = over === stage && dragging !== null && items.find((d) => d.id === dragging)?.stage !== stage;
-          const closed = stage === "won" || stage === "lost";
+      {/* Edge to edge on a phone, but columns snap to the page padding (scroll-px), at the start and at the end. */}
+      <div
+        ref={scroller}
+        role="group"
+        aria-label={t("stageBoard")}
+        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:snap-proximity md:scroll-px-0 md:px-0"
+      >
+        {stages.map(({ id: stage, name, kind }) => {
+          const inStage = items.filter((d) => d.stageId === stage);
+          const target = over === stage && dragging !== null && items.find((d) => d.id === dragging)?.stageId !== stage;
+          const closed = kind !== "open";
           return (
             <section
               key={stage}
@@ -132,7 +141,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
             >
               <header className="grid gap-0.5 px-1">
                 <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-semibold">
-                  {t(`stages.${stage}`)}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                   <span className="font-normal text-muted-foreground tabular-nums">{inStage.length}</span>
                   {closed && <span className="ml-auto text-xs font-normal text-muted-foreground">{t("recentClosed")}</span>}
                 </h2>
@@ -181,6 +190,7 @@ export function Board({ deals }: { deals: BoardDeal[] }) {
                     <div className="flex items-center gap-2">
                       <StageSelect
                         deal={deal}
+                        stages={stages}
                         label={t("stageFor", { name: deal.title })}
                         onMove={(next) => move(deal, next)}
                         className="h-7 min-w-0 border-transparent bg-transparent px-2 text-xs text-text-secondary shadow-none hover:border-input focus-visible:border-ring max-md:h-11"

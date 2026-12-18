@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, signIn, sql, tag, test, toast } from "./fixtures";
+import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
 const column = (page: Page, stage: string) => page.getByRole("region", { name: new RegExp(`^${stage}`) });
@@ -38,7 +38,7 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   const details = page.getByRole("region", { name: "Details" });
   await expect(details).toContainText("PLN 24,000.50");
   await expect(details).toContainText("Jan 31, 2027");
-  await expect(details.getByLabel("Stage")).toHaveValue("lead");
+  await expect(details.getByLabel("Stage")).toHaveValue(stageId("Lead"));
   await expect(page.getByRole("region", { name: "Timeline" }).getByText("Created in Lead")).toBeVisible();
   const dealUrl = page.url();
 
@@ -70,7 +70,7 @@ test("a title alone: Lead, mine, no amount; bad amounts and a contact from anoth
   await page.getByRole("button", { name: "Add deal" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Solo ${t}` })).toBeVisible();
   const details = page.getByRole("region", { name: "Details" });
-  await expect(details.getByLabel("Stage")).toHaveValue("lead");
+  await expect(details.getByLabel("Stage")).toHaveValue(stageId("Lead"));
   await expect(details).toContainText(member.name);
   await expect(details).toContainText("AmountNot given");
 
@@ -98,54 +98,54 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await expect(column(page, "Lead")).toContainText("€1,000.00");
   await expect(column(page, "Lead")).toContainText("PLN 500.00");
 
-  // Keyboard path: the card's stage select.
-  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("proposal");
-  await expect(column(page, "Proposal").getByRole("link", { name: title })).toBeVisible();
-  await expect(toast(page, `${title} moved to Proposal`)).toBeVisible();
-  await expect(column(page, "Proposal")).toContainText("€1,000.00");
+  // Keyboard path: the card's stage select. Stage names are the seeded Polish ones in every language (008).
+  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("Oferta");
+  await expect(column(page, "Oferta").getByRole("link", { name: title })).toBeVisible();
+  await expect(toast(page, `${title} moved to Oferta`)).toBeVisible();
+  await expect(column(page, "Oferta")).toContainText("€1,000.00");
   await expect(column(page, "Lead")).not.toContainText("€");
-  await page.getByRole("listitem").filter({ hasText: `${title} moved to Proposal` }).getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("listitem").filter({ hasText: `${title} moved to Oferta` }).getByRole("button", { name: "Undo" }).click();
   await expect(column(page, "Lead").getByRole("link", { name: title })).toBeVisible();
   await expect(toast(page, `${title} moved back to Lead`)).toBeVisible();
 
   // Mouse drag.
   // Near its left edge: the column sits partly beyond a 1280 px viewport, and scrolling mid-drag would lose the drop.
-  await card(page, title).dragTo(column(page, "Negotiation"), { targetPosition: { x: 40, y: 20 } });
-  await expect(column(page, "Negotiation").getByRole("link", { name: title })).toBeVisible();
-  await expect(toast(page, `${title} moved to Negotiation`)).toBeVisible();
+  await card(page, title).dragTo(column(page, "Negocjacje"), { targetPosition: { x: 40, y: 20 } });
+  await expect(column(page, "Negocjacje").getByRole("link", { name: title })).toBeVisible();
+  await expect(toast(page, `${title} moved to Negocjacje`)).toBeVisible();
   await page.reload();
-  await expect(column(page, "Negotiation").getByRole("link", { name: title })).toBeVisible();
+  await expect(column(page, "Negocjacje").getByRole("link", { name: title })).toBeVisible();
 
   // Won closes the deal; Lost asks for a reason.
-  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("won");
-  await expect(column(page, "Won").getByRole("link", { name: title })).toBeVisible();
-  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("lost");
+  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("Wygrana");
+  await expect(column(page, "Wygrana").getByRole("link", { name: title })).toBeVisible();
+  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Przegrana");
   const dialog = page.getByRole("alertdialog", { name: `Mark ${other} as lost?` });
   await dialog.getByLabel("Reason lost").fill("Budget cut");
   await dialog.getByRole("button", { name: "Mark as lost" }).click();
-  await expect(column(page, "Lost").getByRole("link", { name: other })).toBeVisible();
+  await expect(column(page, "Przegrana").getByRole("link", { name: other })).toBeVisible();
 
   await page.goto(`/deals/${id}`);
   const details = page.getByRole("region", { name: "Details" });
   await expect(details).toContainText("Closed");
   const timeline = page.getByRole("region", { name: "Timeline" });
-  for (const line of ["Lead → Proposal", "Proposal → Lead", "Lead → Negotiation", "Negotiation → Won"]) await expect(timeline).toContainText(line);
+  for (const line of ["Lead → Oferta", "Oferta → Lead", "Lead → Negocjacje", "Negocjacje → Wygrana"]) await expect(timeline).toContainText(line);
   await expect(timeline).toContainText(member.name);
 
   // Deleted meanwhile: the move is refused and the card returns.
   await page.goto("/deals?owner=me");
   const otherId = sql(`select id from deal where title = '${other}';`).trim();
   sql(`delete from deal where id = '${otherId}';`);
-  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("lead");
+  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Lead");
   await expect(toast(page, "Not found. Reload the page.")).toBeVisible();
   await expect(card(page, other)).toHaveCount(0);
 
   // Back to an open stage reopens the deal.
   await page.goto(`/deals/${id}`);
-  await page.getByRole("region", { name: "Details" }).getByLabel("Stage").selectOption("lead");
+  await page.getByRole("region", { name: "Details" }).getByLabel("Stage").selectOption("Lead");
   await expect(toast(page, `${title} moved to Lead`)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("region", { name: "Timeline" }).getByText("Won → Lead")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Timeline" }).getByText("Wygrana → Lead")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Details" })).not.toContainText("Closed");
 });
 
@@ -157,9 +157,11 @@ test("Mine filters board and list; the list searches title or company, live and 
   await addDeal(page, `Mój ${t}`);
   const colleagueId = sql(`select id from "user" where email = '${colleague.email}';`).trim();
   const companyId = sql(`insert into company (name) values ('ACME ${t}') returning id;`).trim();
-  sql(`insert into deal (title, owner_id, company_id, stage) values ('Cudzy ${t}', '${colleagueId}', '${companyId}', 'qualified');`);
+  sql(`insert into deal (title, owner_id, company_id, pipeline_id, stage_id) values ('Cudzy ${t}', '${colleagueId}', '${companyId}', '${pipelineId()}', '${stageId("Kwalifikacja")}');`);
 
   await page.goto("/deals");
+  // The board opens on the first pipeline, "Sprzedaż", and new deals from it start there.
+  await expect(page.getByRole("link", { name: "Add deal" })).toHaveAttribute("href", `/deals/new?pipeline=${pipelineId()}`);
   await expect(page.getByRole("link", { name: `Cudzy ${t}` })).toBeVisible();
   await page.getByLabel("Owner").selectOption("me");
   await expect(page).toHaveURL(/owner=me/);
@@ -173,9 +175,11 @@ test("Mine filters board and list; the list searches title or company, live and 
   await page.getByRole("searchbox", { name: "Search deals" }).fill(`acme ${t}`);
   await expect(page).toHaveURL(/q=acme/);
   await expect(page.getByText("1 deal", { exact: true })).toBeVisible();
-  await expect(page.getByRole("row", { name: new RegExp(`Cudzy ${t}`) })).toContainText("Qualified");
-  await page.getByLabel("Stage").selectOption("lead");
-  await expect(page).toHaveURL(/stage=lead/);
+  const row = page.getByRole("row", { name: new RegExp(`Cudzy ${t}`) });
+  await expect(row).toContainText("Kwalifikacja");
+  await expect(row).toContainText("Sprzedaż");
+  await page.getByRole("searchbox", { name: "Search deals" }).fill(`nothing ${t}`);
+  await expect(page).toHaveURL(/q=nothing/);
   await expect(page.getByText("No deals match these filters")).toBeVisible();
 });
 

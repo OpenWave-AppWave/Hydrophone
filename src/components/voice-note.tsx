@@ -12,6 +12,7 @@ import { activeFieldsByEntity } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { noteProposals } from "@/lib/extraction/read";
 import type { Payload } from "@/lib/extraction/schema";
+import { stageLabels } from "@/lib/pipelines";
 
 export type VoiceNoteData = {
   id: string;
@@ -166,6 +167,7 @@ export async function VoiceNote({
           proposals={proposals}
           options={options ?? { person: [], company: [], deal: [] }}
           customFields={await activeFieldsByEntity()}
+          stages={[...(await stageLabels())].map(([id, s]) => ({ id, name: s.name, kind: s.kind, pipelineId: s.pipelineId, pipelineName: s.pipelineName, archived: s.archived }))}
         />
       )}
     </li>

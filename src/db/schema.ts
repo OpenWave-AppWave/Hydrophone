@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
-import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, DEAL_STAGES, MAX_AMOUNT_MINOR } from "../lib/crm-constants";
+import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
 
 export * from "./auth-schema";
 
@@ -127,6 +127,54 @@ export const person = pgTable(
 
 const inList = (column: unknown, values: readonly string[]) => sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
 
+// 008: who created and last changed a pipeline or stage (SR-003), and when.
+const audit = () => ({
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+const nameCheck = (name: string, column: unknown) => check(name, sql`char_length(${column}) between 1 and 60`);
+
+/** 008: an ordered set of stages; archived ones stay for history (FR-001, FR-011). */
+export const pipeline = pgTable(
+  "pipeline",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    archivedAt: timestamp("archived_at"),
+    ...audit(),
+  },
+  (table) => [nameCheck("pipeline_name_check", table.name), uniqueIndex("pipeline_name_idx").on(sql`lower(${table.name})`).where(sql`archived_at is null`)],
+);
+
+/**
+ * 008: a stage of one pipeline; `kind` decides closing (FR-004). Never deleted while history names it (archived
+ * instead, `on delete restrict` everywhere: SR-002/004). `unique(id, pipeline_id)` is the target of deal's composite key.
+ */
+export const pipelineStage = pgTable(
+  "pipeline_stage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pipelineId: uuid("pipeline_id")
+      .notNull()
+      .references(() => pipeline.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: STAGE_KINDS }).notNull(),
+    archivedAt: timestamp("archived_at"),
+    ...audit(),
+  },
+  (table) => [
+    check("pipeline_stage_kind_check", inList(table.kind, STAGE_KINDS)),
+    nameCheck("pipeline_stage_name_check", table.name),
+    unique("pipeline_stage_id_pipeline_key").on(table.id, table.pipelineId),
+    uniqueIndex("pipeline_stage_name_idx").on(table.pipelineId, sql`lower(${table.name})`).where(sql`archived_at is null`),
+    index("pipeline_stage_pipeline_idx").on(table.pipelineId, table.position),
+  ],
+);
+
 export const deal = pgTable(
   "deal",
   {
@@ -135,7 +183,11 @@ export const deal = pgTable(
     // Minor units (grosze, cents): never floats.
     amountMinor: bigint("amount_minor", { mode: "number" }),
     currency: text("currency").notNull().default("PLN"),
-    stage: text("stage", { enum: DEAL_STAGES }).notNull().default("lead"),
+    pipelineId: uuid("pipeline_id")
+      .notNull()
+      .references(() => pipeline.id, { onDelete: "restrict" }),
+    // Always a stage of `pipelineId` (composite key below: FR-003, SR-002).
+    stageId: uuid("stage_id").notNull(),
     ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
     companyId: uuid("company_id").references(() => company.id, { onDelete: "set null" }),
     personId: uuid("person_id").references(() => person.id, { onDelete: "set null" }),
@@ -149,10 +201,10 @@ export const deal = pgTable(
   },
   (table) => [
     check("deal_currency_check", inList(table.currency, CURRENCIES)),
-    check("deal_stage_check", inList(table.stage, DEAL_STAGES)),
     customCheck("deal_custom_check", table.custom),
     check("deal_amount_check", sql`${table.amountMinor} between 0 and ${sql.raw(String(MAX_AMOUNT_MINOR))}`),
-    index("deal_stage_updated_idx").on(table.stage, table.updatedAt.desc()),
+    foreignKey({ name: "deal_stage_fk", columns: [table.stageId, table.pipelineId], foreignColumns: [pipelineStage.id, pipelineStage.pipelineId] }).onDelete("restrict"),
+    index("deal_pipeline_stage_idx").on(table.pipelineId, table.stageId, table.updatedAt.desc()),
     index("deal_owner_idx").on(table.ownerId),
     index("deal_company_idx").on(table.companyId),
     index("deal_person_idx").on(table.personId),
@@ -192,7 +244,10 @@ export const customField = pgTable(
   ],
 );
 
-/** Append-only history of a deal's stage (written with the deal update, gone with the deal). */
+/**
+ * Append-only history of a deal's stage (written with the deal update, gone with the deal). A pipeline move is a row
+ * whose stages belong to different pipelines.
+ */
 export const dealStageChange = pgTable(
   "deal_stage_change",
   {
@@ -200,8 +255,10 @@ export const dealStageChange = pgTable(
     dealId: uuid("deal_id")
       .notNull()
       .references(() => deal.id, { onDelete: "cascade" }),
-    fromStage: text("from_stage", { enum: DEAL_STAGES }),
-    toStage: text("to_stage", { enum: DEAL_STAGES }).notNull(),
+    fromStageId: uuid("from_stage_id").references(() => pipelineStage.id, { onDelete: "restrict" }),
+    toStageId: uuid("to_stage_id")
+      .notNull()
+      .references(() => pipelineStage.id, { onDelete: "restrict" }),
     actorId: text("actor_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

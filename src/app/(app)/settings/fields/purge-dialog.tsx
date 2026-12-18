@@ -66,6 +66,8 @@ export function PurgeDialog({
             disabled={pending || typed.trim() !== label}
             onClick={(event) => {
               event.preventDefault();
+              // Its trigger has the same name: a closing dialog must not take a second click.
+              if (!open) return;
               startTransition(async () => {
                 const result = await action(typed);
                 if (!result.ok) return toast({ variant: "error", title: t(`errors.${result.error ?? "generic"}`) });

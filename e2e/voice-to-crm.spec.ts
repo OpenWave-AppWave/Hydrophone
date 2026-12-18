@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, sql, signIn, tag, test, toast } from "./fixtures";
+import { createMember, expect, sql, signIn, stageId, tag, test, toast } from "./fixtures";
 
 // Runs in the "voice-crm" project (playwright.config.ts): after the voice notes spec, with Chromium's fake microphone,
 // because it changes the instance-wide speech and AI settings. The fake STT model id picks the transcript and the fake
@@ -65,7 +65,7 @@ test("a note on a company page proposes a deal, a task and a note; the member un
   const note = proposals.locator('[data-proposal="add_note"]');
   await expect(deal.getByLabel("Title")).toHaveValue("Oferta dla Acme");
   await expect(deal.getByLabel("Amount")).toHaveValue("24000");
-  await expect(deal.getByLabel("Stage")).toHaveValue("proposal");
+  await expect(deal.getByLabel("Stage")).toHaveValue(stageId("Oferta"));
   await expect(deal.getByLabel("Company")).toHaveValue(companyId);
   await expect(deal.getByLabel("Contact person")).toHaveValue(personId);
   // "do piątku": a Friday, resolved and shown as a date.
@@ -80,7 +80,9 @@ test("a note on a company page proposes a deal, a task and a note; the member un
   await deal.getByLabel("Amount").fill("25 000");
   await proposals.getByRole("button", { name: "Confirm 2 changes" }).click();
   await expect(toast(page, "2 changes saved")).toBeVisible();
-  expect(sql(`select title, amount_minor, stage, person_id, owner_id = ${memberId(member.email)} from deal where company_id = '${companyId}';`).trim()).toBe(`Oferta dla Acme|2500000|proposal|${personId}|t`);
+  expect(
+    sql(`select d.title, d.amount_minor, p.name || ' / ' || s.name, d.person_id, d.owner_id = ${memberId(member.email)} from deal d join pipeline_stage s on s.id = d.stage_id join pipeline p on p.id = d.pipeline_id where d.company_id = '${companyId}';`).trim(),
+  ).toBe(`Oferta dla Acme|2500000|Sprzedaż / Oferta|${personId}|t`);
   expect(sql(`select count(*) from task where company_id = '${companyId}' or title = 'Wyślij ofertę' and created_by_id = ${memberId(member.email)};`).trim()).toBe("0");
 
   // Undo within the toast's 8 s: the deal and the note are gone, the proposals are back.

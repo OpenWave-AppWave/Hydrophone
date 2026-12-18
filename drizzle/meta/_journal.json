@@ -78,6 +78,13 @@
       "when": 1797575496816,
       "tag": "0010_custom_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797579291601,
+      "tag": "0011_custom_pipelines",
+      "breakpoints": true
     }
   ]
 }

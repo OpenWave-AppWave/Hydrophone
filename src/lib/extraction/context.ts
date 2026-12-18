@@ -1,23 +1,24 @@
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { company, deal, person } from "@/db/schema";
-import { DEAL_STAGES, type Stage } from "@/lib/crm-constants";
+import { company, deal, person, pipelineStage } from "@/db/schema";
+import type { StageKind } from "@/lib/crm-constants";
 import { fullName } from "@/lib/crm-input";
 import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import type { Option, RecordType } from "@/lib/extraction/schema";
 import { amountInput } from "@/lib/money";
+import { activePipelines } from "@/lib/pipelines";
 import type { Conn } from "@/lib/team";
 
 /**
  * The CRM context sent with a transcript (SR-002): the note's own record, records whose names the transcript mentions
  * and the open deals of those, at most 50, each under a short alias. Only names, company names and open deal titles,
- * stages and amounts; a person's email or phone only when the transcript itself contains it.
+ * stages and amounts; a person's email or phone only when the transcript itself contains it. 008: the active stages
+ * under aliases (S1…), with their pipeline's name and kind (at most 20 × 30, SR-005).
  */
 export const MAX_RECORDS = 50;
 // Per type and query: enough to rank, never the whole table.
 const MATCH_ROWS = 200;
 const MAX_STEMS = 300;
-const OPEN = DEAL_STAGES.filter((s) => s !== "won" && s !== "lost");
 
 export type ContextRecord = {
   alias: string;
@@ -28,11 +29,13 @@ export type ContextRecord = {
   personId?: string | null;
   email?: string;
   phone?: string;
-  stage?: Stage;
+  stageId?: string;
+  pipelineId?: string;
   amountMinor?: number | null;
   currency?: string;
 };
-export type ExtractionContext = { records: ContextRecord[]; home: string | null };
+export type ContextStage = { alias: string; id: string; pipelineId: string; pipelineName: string; name: string; kind: StageKind };
+export type ExtractionContext = { records: ContextRecord[]; home: string | null; stages: ContextStage[] };
 export type NoteParentIds = { personId: string | null; companyId: string | null; dealId: string | null };
 
 // Capitalised words that are rarely names: sentence starts, days and months.
@@ -82,9 +85,10 @@ export function score(name: string, list: string[]) {
 
 const nameSql = sql<string>`concat_ws(' ', ${person.firstName}, ${person.lastName})`;
 const personColumns = { id: person.id, firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone, companyId: person.companyId };
-const dealColumns = { id: deal.id, title: deal.title, stage: deal.stage, amountMinor: deal.amountMinor, currency: deal.currency, companyId: deal.companyId, personId: deal.personId };
+const dealColumns = { id: deal.id, title: deal.title, pipelineId: deal.pipelineId, stageId: deal.stageId, amountMinor: deal.amountMinor, currency: deal.currency, companyId: deal.companyId, personId: deal.personId };
 type PersonRow = { id: string; firstName: string; lastName: string | null; email: string | null; phone: string | null; companyId: string | null };
-type DealRow = { id: string; title: string; stage: Stage; amountMinor: number | null; currency: string; companyId: string | null; personId: string | null };
+type DealRow = { id: string; title: string; pipelineId: string; stageId: string; amountMinor: number | null; currency: string; companyId: string | null; personId: string | null };
+const OPEN = eq(pipelineStage.kind, "open");
 
 export async function buildContext(transcript: string, parent: NoteParentIds): Promise<ExtractionContext> {
   const list = stems(transcript);
@@ -105,22 +109,24 @@ export async function buildContext(transcript: string, parent: NoteParentIds): P
     };
   };
   const toCompany = (c: { id: string; name: string }): Seed => ({ type: "company", id: c.id, label: c.name });
-  const toDeal = (d: DealRow): Seed => ({ type: "deal", id: d.id, label: d.title, stage: d.stage, amountMinor: d.amountMinor, currency: d.currency, companyId: d.companyId, personId: d.personId });
+  const toDeal = (d: DealRow): Seed => ({ type: "deal", id: d.id, label: d.title, pipelineId: d.pipelineId, stageId: d.stageId, amountMinor: d.amountMinor, currency: d.currency, companyId: d.companyId, personId: d.personId });
   // Recently changed records first when a common name matches more rows than are ranked.
   const people = (where: SQL | undefined) => db.select(personColumns).from(person).where(where).orderBy(desc(person.updatedAt)).limit(MATCH_ROWS);
   const companies = (where: SQL | undefined) => db.select({ id: company.id, name: company.name }).from(company).where(where).orderBy(desc(company.updatedAt)).limit(MATCH_ROWS);
-  const deals = (where: SQL | undefined) => db.select(dealColumns).from(deal).where(where).orderBy(desc(deal.updatedAt)).limit(MATCH_ROWS);
+  const deals = (where: SQL | undefined) =>
+    db.select(dealColumns).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(where).orderBy(desc(deal.updatedAt)).limit(MATCH_ROWS);
 
   // The note's own record first, then the name matches, best first.
-  const [own, matched] = await Promise.all([
+  const [own, matched, pipelines] = await Promise.all([
     Promise.all([
       parent.dealId ? deals(eq(deal.id, parent.dealId)).then((rows) => rows.map(toDeal)) : [],
       parent.personId ? people(eq(person.id, parent.personId)).then((rows) => rows.map(toPerson)) : [],
       parent.companyId ? companies(eq(company.id, parent.companyId)).then((rows) => rows.map(toCompany)) : [],
     ]),
     list.length
-      ? Promise.all([people(matching(nameSql, list)), companies(matching(company.name, list)), deals(and(inArray(deal.stage, OPEN), matching(sql`${deal.title}`, list)))])
+      ? Promise.all([people(matching(nameSql, list)), companies(matching(company.name, list)), deals(and(OPEN, matching(sql`${deal.title}`, list)))])
       : [[], [], []],
+    activePipelines(),
   ]);
   // Matches that belong to the note's company (its people, its deals) come before namesakes elsewhere.
   const homeCompany = parent.companyId ?? own.flat().find((s) => s.companyId)?.companyId;
@@ -136,7 +142,7 @@ export async function buildContext(transcript: string, parent: NoteParentIds): P
   const [linkedCompanies, linkedDeals] = await Promise.all([
     companyIds.length ? companies(inArray(company.id, companyIds)).then((rows) => rows.map(toCompany)) : [],
     companyIds.length || personIds.length
-      ? deals(and(inArray(deal.stage, OPEN), or(companyIds.length ? inArray(deal.companyId, companyIds) : undefined, personIds.length ? inArray(deal.personId, personIds) : undefined))).then((rows) => rows.map(toDeal))
+      ? deals(and(OPEN, or(companyIds.length ? inArray(deal.companyId, companyIds) : undefined, personIds.length ? inArray(deal.personId, personIds) : undefined))).then((rows) => rows.map(toDeal))
       : [],
   ]);
   const picked = new Map<string, Seed>();
@@ -154,7 +160,8 @@ export async function buildContext(transcript: string, parent: NoteParentIds): P
   const counters = { person: 0, company: 0, deal: 0 };
   const prefix = { person: "P", company: "C", deal: "D" };
   const records = [...picked.values()].map((r) => ({ ...r, alias: `${prefix[r.type]}${++counters[r.type]}` }));
-  return { records, home: records.find((r) => r.id === home)?.alias ?? null };
+  const stages = pipelines.flatMap((p) => p.stages.map((s) => ({ id: s.id, pipelineId: p.id, pipelineName: p.name, name: s.name, kind: s.kind })));
+  return { records, home: records.find((r) => r.id === home)?.alias ?? null, stages: stages.map((s, i) => ({ ...s, alias: `S${i + 1}` })) };
 }
 
 /**
@@ -193,7 +200,8 @@ export async function currentValues(conn: Conn, type: RecordType, id: string, lo
     title: raw.title,
     amount: amountInput(raw.amountMinor),
     currency: raw.currency,
-    stage: raw.stage,
+    pipelineId: raw.pipelineId,
+    stageId: raw.stageId,
     ownerId: raw.ownerId ?? "",
     companyId: raw.companyId ?? "",
     personId: raw.personId ?? "",

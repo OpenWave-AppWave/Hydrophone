@@ -17,7 +17,7 @@ Rules:
 - Write names of new people and companies in their base (nominative) form, not as inflected in the sentence: "z Łukaszem Nowakiem" is Łukasz Nowak, "Markiem" is Marek, "z Anną Kowalską" is Anna Kowalska, "dla Acme'u" is Acme.
 - Update proposals contain only what the transcript changes; null means unchanged.
 - If an open deal of the company or person is in the list, propose update_deal on it (stage, amount, close date) instead of a new deal.
-- Stages: lead, qualified, proposal (an offer is being prepared or was sent), negotiation, won, lost.
+- Stages only by the aliases in the stage list (S1, S2, …), matched by their names. update_deal may only use a stage of the deal's own pipeline. A new deal may use any listed stage; null puts it in the first open stage.
 - Amounts as digits ("dwadzieścia cztery tysiące" and "24 tys." are "24000"); currency PLN unless another is said.
 - Dates as YYYY-MM-DD, resolved from the recording time and the calendar below ("w piątek" is the next Friday, "za tydzień" seven days later); a time only when it is said.
 - Use emails and phone numbers only when they are spoken in the transcript.
@@ -39,11 +39,14 @@ export function extractionMessages(transcript: string, context: ExtractionContex
   const day = `${parts.year}-${parts.month}-${parts.day}`;
   const calendar = Array.from({ length: 14 }, (_, i) => addDays(day, i + 1)).map((d) => `${d} ${weekday(d)}`);
   const alias = new Map(context.records.map((r) => [r.id, r.alias]));
+  const stageAlias = new Map(context.stages.map((s) => [s.id, s.alias]));
+  // Member-written names, stripped like the rest of the data (SR-007).
+  const stages = context.stages.map((s) => `${s.alias}: ${plain(s.pipelineName)} / ${plain(s.name)} (${s.kind})`);
   const lines = context.records.map((r) => {
     const extra = [
       r.companyId && alias.has(r.companyId) && `company ${alias.get(r.companyId)}`,
       r.personId && alias.has(r.personId) && `person ${alias.get(r.personId)}`,
-      r.stage && `stage ${r.stage}`,
+      r.stageId && stageAlias.has(r.stageId) && `stage ${stageAlias.get(r.stageId)}`,
       r.amountMinor != null && `amount ${r.amountMinor / 100} ${r.currency}`,
       r.email && `email ${r.email}`,
       r.phone && `phone ${plain(r.phone)}`,
@@ -54,6 +57,8 @@ export function extractionMessages(transcript: string, context: ExtractionContex
     `Recorded: ${day} ${weekday(day)} ${parts.hour}:${parts.minute}, Europe/Warsaw.`,
     `Next days: ${calendar.join("; ")}.`,
     `The note was recorded on: ${context.home ?? "no record (choose the records from the transcript)"}.`,
+    "Stages (pipeline / stage, kind):",
+    ...stages,
     "Records:",
     ...(lines.length ? lines : ["(none)"]),
     "",

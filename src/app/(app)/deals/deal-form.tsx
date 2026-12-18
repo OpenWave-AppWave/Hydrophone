@@ -12,7 +12,7 @@ import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { CURRENCIES, type CustomFieldDef, DEAL_STAGES } from "@/lib/crm-constants";
+import { CURRENCIES, type CustomFieldDef, type StageOption } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { amountInput } from "@/lib/money";
 import { type DealFormState, saveDealAction } from "./actions";
@@ -21,7 +21,8 @@ export type DealValues = {
   title: string;
   amountMinor: number | null;
   currency: string;
-  stage: string;
+  pipelineId: string;
+  stageId: string;
   ownerId: string | null;
   companyId: string | null;
   personId: string | null;
@@ -36,6 +37,7 @@ export function DealForm({
   companies,
   people,
   owners,
+  pipelines,
   fields,
   custom,
 }: {
@@ -44,6 +46,7 @@ export function DealForm({
   companies: Option[];
   people: (Option & { companyId: string | null })[];
   owners: Option[];
+  pipelines: (Option & { stages: StageOption[] })[];
   fields: CustomFieldDef[];
   custom: Record<string, string>;
 }) {
@@ -55,7 +58,11 @@ export function DealForm({
   const [pending, startTransition] = useTransition();
   const [companyId, setCompanyId] = useState(initial.companyId ?? "");
   const [personId, setPersonId] = useState(initial.personId ?? "");
-  const [stage, setStage] = useState(initial.stage);
+  // FR-007: another pipeline clears the stage, and a stage is required to save.
+  const [pipelineId, setPipelineId] = useState(initial.pipelineId);
+  const [stageId, setStageId] = useState(initial.stageId);
+  const stages = pipelines.find((p) => p.id === pipelineId)?.stages ?? [];
+  const kind = stages.find((s) => s.id === stageId)?.kind;
   const error = (field: string) => state.errors?.[field] && t(`errors.${state.errors[field]}`, { max: field === "lostReason" ? MAX.lostReason : MAX.title });
   // A picked company narrows the people to its own; the picked person stays listed so the form says what is wrong.
   const shown = companyId ? people.filter((p) => p.companyId === companyId || p.id === personId) : people;
@@ -90,6 +97,8 @@ export function DealForm({
         startTransition(async () => {
           const result = await saveDealAction(dealId, form);
           setState(result);
+          // A stage archived meanwhile: fresh stage options.
+          if (result.errors?.stageId === "stage_missing") router.refresh();
           if (result.errors) document.getElementById(`deal-${Object.keys(result.errors)[0]}`)?.focus();
           if (!result.ok || !result.id) return;
           toast({ title: dealId ? t("deals.saved") : t("deals.created", { name: result.name ?? "" }) });
@@ -98,7 +107,7 @@ export function DealForm({
       }}
     >
       {/* The stage the form was opened with: saving refuses if someone moved the deal meanwhile. */}
-      <input type="hidden" name="loadedStage" value={initial.stage} />
+      <input type="hidden" name="loadedStageId" value={initial.stageId} />
       <Field id="deal-title" name="title" label={t("deals.fields.title")} defaultValue={initial.title} maxLength={MAX.title} required autoComplete="off" error={error("title") || undefined} className="max-md:h-11" />
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
         <Field
@@ -127,15 +136,35 @@ export function DealForm({
         )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {select("stage", t("deals.fields.stage"), {
-          value: stage,
-          onChange: (e) => setStage(e.target.value),
-          children: DEAL_STAGES.map((s) => (
-            <option key={s} value={s}>
-              {t(`deals.stages.${s}`)}
+        {select("pipelineId", t("deals.fields.pipeline"), {
+          value: pipelineId,
+          onChange: (e) => {
+            setPipelineId(e.target.value);
+            setStageId(e.target.value === initial.pipelineId ? initial.stageId : "");
+          },
+          children: pipelines.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
             </option>
           )),
         })}
+        {select("stageId", t("deals.fields.stage"), {
+          value: stageId,
+          required: true,
+          onChange: (e) => setStageId(e.target.value),
+          children: (
+            <>
+              {!stages.some((s) => s.id === stageId) && <option value="">{t("deals.fields.chooseStage")}</option>}
+              {stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </>
+          ),
+        })}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         {select("ownerId", t("deals.fields.owner"), {
           defaultValue: initial.ownerId ?? "",
           children: (
@@ -150,7 +179,7 @@ export function DealForm({
           ),
         })}
       </div>
-      {stage === "lost" && (
+      {kind === "lost" && (
         <Textarea
           id="deal-lostReason"
           name="lostReason"

@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { createDeal, deleteDeal } from "@/lib/deals";
 import { listNotes } from "@/lib/notes";
 import { createPerson, deletePerson } from "@/lib/people";
+import { defaultStage } from "@/lib/pipelines";
 import { completeTask, createTask, deleteTask, dueCount, getTask, listTasks, myAgenda, reopenTask, tasksFor, updateTask } from "@/lib/tasks";
 import { createMember, deactivateMember } from "@/lib/team";
 import { addDays } from "@/lib/warsaw";
@@ -22,6 +23,12 @@ const input = (fields: Record<string, string> = {}) =>
   taskInput.parse({ title: `Task ${tag()}`, dueDate: "", dueTime: "", assigneeId: me, personId: "", companyId: "", dealId: "", ...fields });
 async function newTask(fields: Record<string, string> = {}) {
   const result = await createTask(me, input(fields));
+  if (!result.ok) throw new Error(result.error);
+  return result.id;
+}
+async function newDeal() {
+  const stage = await defaultStage();
+  const result = await createDeal(me, dealInput.parse({ title: `Deal ${tag()}`, amount: "", currency: "PLN", pipelineId: stage.pipelineId, stageId: stage.id, ownerId: "", companyId: "", personId: "", expectedClose: "", lostReason: "" }));
   if (!result.ok) throw new Error(result.error);
   return result.id;
 }
@@ -82,20 +89,19 @@ describe("tasks", () => {
   });
 
   it("completing adds 'Task done' to the linked record's timeline; reopening removes it", async () => {
-    const dealResult = await createDeal(me, dealInput.parse({ title: `Deal ${tag()}`, amount: "", currency: "PLN", stage: "lead", ownerId: "", companyId: "", personId: "", expectedClose: "", lostReason: "" }));
-    if (!dealResult.ok) throw new Error(dealResult.error);
-    const id = await newTask({ title: "Wyślij ofertę", dealId: dealResult.id, dueDate: today });
-    expect((await tasksFor({ dealId: dealResult.id })).map((t) => t.id)).toEqual([id]);
+    const dealId = await newDeal();
+    const id = await newTask({ title: "Wyślij ofertę", dealId, dueDate: today });
+    expect((await tasksFor({ dealId })).map((t) => t.id)).toEqual([id]);
 
     expect(await completeTask(id, me)).toBe(true);
     expect(await completeTask(id, me)).toBe(false);
-    expect(await tasksFor({ dealId: dealResult.id })).toEqual([]);
-    const notes = await listNotes({ dealId: dealResult.id });
+    expect(await tasksFor({ dealId })).toEqual([]);
+    const notes = await listNotes({ dealId });
     expect(notes.map((n) => [n.kind, n.body, n.authorName])).toEqual([["task_done", "Wyślij ofertę", "Task owner"]]);
 
     expect(await reopenTask(id)).toBe(true);
     expect(await reopenTask(id)).toBe(false);
-    expect(await listNotes({ dealId: dealResult.id })).toEqual([]);
+    expect(await listNotes({ dealId })).toEqual([]);
     expect((await getTask(id))?.doneAt).toBeNull();
   });
 
@@ -115,10 +121,9 @@ describe("tasks", () => {
     await deleteCompany(companyId);
     expect(await getTask(companyTask)).toBeNull();
 
-    const dealResult = await createDeal(me, dealInput.parse({ title: `Deal ${tag()}`, amount: "", currency: "PLN", stage: "lead", ownerId: "", companyId: "", personId: "", expectedClose: "", lostReason: "" }));
-    if (!dealResult.ok) throw new Error(dealResult.error);
-    const dealTask = await newTask({ dealId: dealResult.id });
-    await deleteDeal(dealResult.id);
+    const dealId = await newDeal();
+    const dealTask = await newTask({ dealId });
+    await deleteDeal(dealId);
     expect((await getTask(dealTask))?.dealId).toBeNull();
   });
 

@@ -62,6 +62,11 @@ export function sql(query: string) {
 
 export const tag = () => randomBytes(3).toString("hex");
 
+/** 008: an active pipeline's id by name, and the id of one of its active stages ("Sprzedaż" is the seeded one). */
+export const pipelineId = (name = "Sprzedaż") => sql(`select id from pipeline where name = '${name}' and archived_at is null;`).trim();
+export const stageId = (name: string, pipeline = "Sprzedaż") =>
+  sql(`select s.id from pipeline_stage s join pipeline p on p.id = s.pipeline_id where p.name = '${pipeline}' and s.name = '${name}' and p.archived_at is null and s.archived_at is null;`).trim();
+
 /**
  * A toast by its text: the visible item in the notifications region. Radix's `role="status"` copy is only an
  * announcement that lives about a second, so a slow page can miss it.

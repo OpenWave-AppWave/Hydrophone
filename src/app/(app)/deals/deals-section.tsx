@@ -29,7 +29,7 @@ export async function DealsSection({ parent }: { parent: { personId: string } | 
               <Link href={`/deals/${d.id}`} className="-mx-2 grid min-h-10 gap-1 rounded-md px-2 py-1.5 transition-colors duration-120 hover:bg-accent max-md:min-h-11">
                 <span className="truncate text-sm font-medium">{d.title}</span>
                 <span className="flex flex-wrap items-center gap-x-2 text-xs text-text-secondary">
-                  <StageBadge stage={d.stage} label={t(`stages.${d.stage}`)} />
+                  <StageBadge kind={d.stageKind} label={`${d.pipelineName} · ${d.stageName}`} />
                   {d.amountMinor !== null && <span className="tabular-nums">{format.number(d.amountMinor / 100, { style: "currency", currency: d.currency })}</span>}
                 </span>
               </Link>

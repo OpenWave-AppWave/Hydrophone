@@ -370,7 +370,8 @@
     "people": "The people you sell to, newest changes first.",
     "companies": "The companies your people work for.",
     "deals": "What we are trying to sell, stage by stage.",
-    "tasks": "Everything to do, by due date."
+    "tasks": "Everything to do, by due date.",
+    "pipelines": "Each pipeline has its own stages; the deals board shows one pipeline at a time."
   },
   "errors": {
     "generic": "Something went wrong. Try again.",
@@ -429,7 +430,17 @@
     "field_changed": "Someone changed this field's options meanwhile. Reload the page.",
     "not_archived": "Archive it first.",
     "too_many_ai_options": "AI-filled selects of a record type can offer at most 300 options together. Turn AI fill off for this field or archive options.",
-    "purge_confirm_mismatch": "Type the name exactly as shown to confirm."
+    "purge_confirm_mismatch": "Type the name exactly as shown to confirm.",
+    "stage_missing": "This stage no longer exists or belongs to another pipeline. Pick another one.",
+    "stage_required": "Choose a stage.",
+    "pipeline_missing": "This pipeline no longer exists. Pick another one.",
+    "last_pipeline": "The only pipeline cannot be archived. Add another one first.",
+    "last_open_stage": "A pipeline needs at least one open stage.",
+    "closed_stage_fixed": "Won and lost stages cannot be deleted or moved.",
+    "target_required": "Choose where its deals go.",
+    "name_taken": "This name is already used.",
+    "too_many": "The limit is reached: at most 20 pipelines, and 30 stages per pipeline.",
+    "invalid": "The list changed meanwhile. Reload the page."
   },
   "offline": {
     "title": "You are offline",
@@ -547,9 +558,7 @@
     "filters": {
       "owner": "Owner",
       "anyone": "Anyone",
-      "mine": "Mine",
-      "stage": "Stage",
-      "allStages": "All stages"
+      "mine": "Mine"
     },
     "search": "Search deals",
     "searchHelp": "Title or company",
@@ -562,7 +571,8 @@
       "amount": "Amount",
       "company": "Company",
       "owner": "Owner",
-      "expectedClose": "Expected close"
+      "expectedClose": "Expected close",
+      "pipeline": "Pipeline"
     },
     "fields": {
       "title": "Title",
@@ -580,15 +590,9 @@
       "expectedClose": "Expected close",
       "closedAt": "Closed",
       "lostReason": "Reason lost",
-      "lostReasonHelp": "Optional, up to {max} characters."
-    },
-    "stages": {
-      "lead": "Lead",
-      "qualified": "Qualified",
-      "proposal": "Proposal",
-      "negotiation": "Negotiation",
-      "won": "Won",
-      "lost": "Lost"
+      "lostReasonHelp": "Optional, up to {max} characters.",
+      "pipeline": "Pipeline",
+      "chooseStage": "Choose a stage"
     },
     "stageBoard": "Pipeline board",
     "stageFor": "Stage of {name}",
@@ -615,7 +619,10 @@
     "deleteBody": "This deletes the deal with its notes and stage history. It cannot be undone.",
     "deleted": "{name} deleted",
     "section": "Deals",
-    "noDeals": "No deals yet"
+    "noDeals": "No deals yet",
+    "pipelineSwitcher": "Pipeline",
+    "timelineMovedPipeline": "{fromPipeline} · {from} → {toPipeline} · {to}",
+    "archivedSuffix": "{name} (archived)"
   },
   "tasks": {
     "title": "Tasks",
@@ -857,10 +864,67 @@
   },
   "settings": {
     "title": "CRM settings",
-    "description": "Shape the team's records: custom fields for people, companies, deals and tasks.",
+    "description": "Shape the team's records: custom fields for people, companies, deals and tasks, and the deal pipelines.",
     "sections": "Settings sections",
     "tabs": {
-      "fields": "Fields"
+      "fields": "Fields",
+      "pipelines": "Pipelines"
+    },
+    "pipelines": {
+      "title": "Pipelines",
+      "count": "{count} of {max} pipelines",
+      "add": "Add pipeline",
+      "addTitle": "Add a pipeline",
+      "addBody": "It starts with one open stage and the won and lost stages. Add and rename stages afterwards.",
+      "name": "Name",
+      "save": "Save",
+      "created": "{name} added",
+      "renamed": "Renamed to {name}",
+      "rename": "Rename",
+      "renameNamed": "Rename {name}",
+      "renameTitle": "Rename {name}",
+      "moveUp": "Move up: {name}",
+      "moveDown": "Move down: {name}",
+      "stageCount": "{count, plural, one {# stage} other {# stages}}",
+      "dealCount": "{count, plural, =0 {No deals} one {# deal} other {# deals}}",
+      "stages": "Stages",
+      "stagesNamed": "Stages of {name}",
+      "archive": "Archive",
+      "archiveNamed": "Archive {name}",
+      "archiveTitle": "Archive {name}?",
+      "archiveBody": "{count, plural, =0 {No deals are in {name}. It disappears from the board and the forms.} one {# deal is in {name}. Move it to:} other {# deals are in {name}. Move them to:}}",
+      "archiveHelp": "Open deals go to the stage you pick; won and lost deals go to that pipeline's won and lost stages and stay closed. Each move is recorded in the deal's history.",
+      "archiveConfirm": "Archive pipeline",
+      "archived": "{name} archived",
+      "targetPipeline": "Pipeline",
+      "targetStage": "Stage for open deals",
+      "choose": "Choose…",
+      "back": "All pipelines",
+      "stagesTitle": "Stages of {name}",
+      "stagesIntro": "Open stages in board order, then won and lost. Won and lost stages can be renamed but always close a deal.",
+      "stagesCount": "{count} of {max} stages",
+      "kinds": {
+        "open": "Open",
+        "won": "Won",
+        "lost": "Lost"
+      },
+      "addStage": "Add stage",
+      "addStageTitle": "Add a stage to {name}",
+      "addStageBody": "A new open stage comes after the other open ones.",
+      "stageAdded": "{name} added",
+      "delete": "Delete",
+      "deleteNamed": "Delete {name}",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "{count, plural, =0 {No deals are in {name}.} one {# deal is in {name}. Move it to:} other {# deals are in {name}. Move them to:}}",
+      "deleteHelp": "Each move is recorded in the deal's history. Past history keeps the stage's name.",
+      "deleteConfirm": "Delete stage",
+      "deleted": "{name} deleted",
+      "moveTo": "Move to",
+      "defaults": {
+        "open": "New",
+        "won": "Won",
+        "lost": "Lost"
+      }
     }
   },
   "fields": {

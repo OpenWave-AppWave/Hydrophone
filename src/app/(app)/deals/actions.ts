@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { DEAL_STAGES } from "@/lib/crm-constants";
 import { dealInput, MAX, parseForm } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
@@ -13,7 +12,7 @@ import { requireMember } from "@/lib/session";
 export type DealFormState = { ok?: boolean; id?: string; name?: string; error?: string; errors?: Record<string, string> };
 
 // Errors that belong to one field of the form.
-const FIELD_OF: Record<string, string> = { company_missing: "companyId", person_missing: "personId", person_not_in_company: "personId", owner_inactive: "ownerId" };
+const FIELD_OF: Record<string, string> = { company_missing: "companyId", person_missing: "personId", person_not_in_company: "personId", owner_inactive: "ownerId", stage_missing: "stageId" };
 const refresh = () => revalidatePath("/(app)", "layout");
 
 /** Creates a deal (`dealId` null) or saves its changes. */
@@ -24,7 +23,7 @@ export async function saveDealAction(dealId: string | null, form: FormData): Pro
   const parsed = parseForm(dealInput, form);
   const custom = parseCustom(await activeFields("deal"), form, id.data ? await currentCustom("deal", id.data) : {});
   if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
-  const loaded = z.enum(DEAL_STAGES).safeParse(form.get("loadedStage"));
+  const loaded = z.uuid().safeParse(form.get("loadedStageId"));
   if (id.data && !loaded.success) return { error: "changed" };
   const result = await withoutQueryValues(
     id.data && loaded.success ? updateDeal(id.data, user.id, parsed.data, loaded.data, undefined, custom.values) : createDeal(user.id, parsed.data, undefined, custom.values),
@@ -40,18 +39,18 @@ const UNDO_AAD = "deal:undo";
 const UNDO_MS = 15_000;
 const undoToken = z.object({
   dealId: z.uuid(),
-  from: z.enum(DEAL_STAGES),
-  to: z.enum(DEAL_STAGES),
+  from: z.uuid(),
+  to: z.uuid(),
   closedAt: z.iso.datetime().nullable(),
   lostReason: z.string().max(MAX.lostReason).nullable(),
   movedAt: z.number(),
 });
 
-/** Board and deal page; the answer carries a sealed token for Undo. */
-export async function moveDealAction(dealId: string, stage: string, lostReason?: string) {
+/** Board and deal page, within the deal's pipeline; the answer carries a sealed token for Undo. */
+export async function moveDealAction(dealId: string, stageId: string, lostReason?: string) {
   const { user } = await requireMember();
   const id = z.uuid().safeParse(dealId);
-  const to = z.enum(DEAL_STAGES).safeParse(stage);
+  const to = z.uuid().safeParse(stageId);
   const reason = z.string().trim().max(MAX.lostReason).optional().safeParse(lostReason);
   if (!id.success || !to.success || !reason.success) return { ok: false, error: "not_found" } as const;
   const result = await withoutQueryValues(moveDeal(id.data, to.data, user.id, { lostReason: reason.data || null }));

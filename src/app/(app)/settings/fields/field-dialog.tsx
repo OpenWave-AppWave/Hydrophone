@@ -124,7 +124,8 @@ export function FieldDialog({ entity, field, aiCount, optionCounts }: { entity: 
           className="grid gap-5 p-6 pt-4"
           onSubmit={(event) => {
             event.preventDefault();
-            save();
+            // A closing sheet (its exit animation) must not take a second submit with the same values.
+            if (open) save();
           }}
         >
           <Field

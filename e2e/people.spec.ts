@@ -111,6 +111,8 @@ test("notes: empty is refused, newest first with author, delete with Undo, any m
   await expect(otherNotes.first()).toContainText(author.name);
   await otherNotes.first().getByRole("button", { name: /^Delete note by/ }).click();
   await expect(otherNotes).toHaveCount(1);
+  // The note leaves the list at once; the toast comes when the server has deleted it. Reloading earlier races it.
+  await expect(toast(other, "Note deleted")).toBeVisible();
   await other.reload();
   await expect(otherNotes).toHaveCount(1);
 });

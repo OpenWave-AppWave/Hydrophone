@@ -370,7 +370,8 @@
     "people": "Osoby, którym sprzedajecie, od ostatnio zmienionych.",
     "companies": "Firmy, w których pracują wasze osoby.",
     "deals": "To, co próbujemy sprzedać, etap po etapie.",
-    "tasks": "Wszystko do zrobienia, według terminu."
+    "tasks": "Wszystko do zrobienia, według terminu.",
+    "pipelines": "Każdy lejek ma własne etapy; tablica szans pokazuje jeden lejek naraz."
   },
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -429,7 +430,17 @@
     "field_changed": "Ktoś w międzyczasie zmienił opcje tego pola. Odśwież stronę.",
     "not_archived": "Najpierw przenieś je do archiwum.",
     "too_many_ai_options": "Listy wypełniane przez AI mogą mieć razem najwyżej 300 opcji na rodzaj rekordów. Wyłącz wypełnianie przez AI dla tego pola lub przenieś opcje do archiwum.",
-    "purge_confirm_mismatch": "Wpisz nazwę dokładnie tak, jak jest pokazana, aby potwierdzić."
+    "purge_confirm_mismatch": "Wpisz nazwę dokładnie tak, jak jest pokazana, aby potwierdzić.",
+    "stage_missing": "Tego etapu już nie ma albo należy do innego lejka. Wybierz inny.",
+    "stage_required": "Wybierz etap.",
+    "pipeline_missing": "Tego lejka już nie ma. Wybierz inny.",
+    "last_pipeline": "Jedynego lejka nie można zarchiwizować. Najpierw dodaj kolejny.",
+    "last_open_stage": "Lejek potrzebuje co najmniej jednego otwartego etapu.",
+    "closed_stage_fixed": "Etapów wygranej i przegranej nie można usuwać ani przesuwać.",
+    "target_required": "Wybierz, dokąd trafią jego szanse.",
+    "name_taken": "Ta nazwa jest już zajęta.",
+    "too_many": "Osiągnięto limit: najwyżej 20 lejków i 30 etapów w lejku.",
+    "invalid": "Lista zmieniła się w międzyczasie. Odśwież stronę."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -547,9 +558,7 @@
     "filters": {
       "owner": "Opiekun",
       "anyone": "Wszyscy",
-      "mine": "Moje",
-      "stage": "Etap",
-      "allStages": "Wszystkie etapy"
+      "mine": "Moje"
     },
     "search": "Szukaj szans",
     "searchHelp": "Nazwa lub firma",
@@ -562,7 +571,8 @@
       "amount": "Kwota",
       "company": "Firma",
       "owner": "Opiekun",
-      "expectedClose": "Planowane zamknięcie"
+      "expectedClose": "Planowane zamknięcie",
+      "pipeline": "Lejek"
     },
     "fields": {
       "title": "Nazwa",
@@ -580,15 +590,9 @@
       "expectedClose": "Planowane zamknięcie",
       "closedAt": "Zamknięta",
       "lostReason": "Powód przegranej",
-      "lostReasonHelp": "Opcjonalnie, do {max} znaków."
-    },
-    "stages": {
-      "lead": "Lead",
-      "qualified": "Kwalifikacja",
-      "proposal": "Oferta",
-      "negotiation": "Negocjacje",
-      "won": "Wygrana",
-      "lost": "Przegrana"
+      "lostReasonHelp": "Opcjonalnie, do {max} znaków.",
+      "pipeline": "Lejek",
+      "chooseStage": "Wybierz etap"
     },
     "stageBoard": "Tablica lejka sprzedaży",
     "stageFor": "Etap: {name}",
@@ -615,7 +619,10 @@
     "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. Tego nie da się cofnąć.",
     "deleted": "Usunięto: {name}",
     "section": "Szanse",
-    "noDeals": "Nie ma jeszcze szans"
+    "noDeals": "Nie ma jeszcze szans",
+    "pipelineSwitcher": "Lejek",
+    "timelineMovedPipeline": "{fromPipeline} · {from} → {toPipeline} · {to}",
+    "archivedSuffix": "{name} (zarchiwizowany)"
   },
   "tasks": {
     "title": "Zadania",
@@ -857,10 +864,67 @@
   },
   "settings": {
     "title": "Ustawienia CRM",
-    "description": "Dopasuj rekordy zespołu: własne pola osób, firm, szans i zadań.",
+    "description": "Dopasuj rekordy zespołu: własne pola osób, firm, szans i zadań oraz lejki szans.",
     "sections": "Sekcje ustawień",
     "tabs": {
-      "fields": "Pola"
+      "fields": "Pola",
+      "pipelines": "Lejki"
+    },
+    "pipelines": {
+      "title": "Lejki",
+      "count": "{count} z {max} lejków",
+      "add": "Dodaj lejek",
+      "addTitle": "Dodaj lejek",
+      "addBody": "Na start ma jeden otwarty etap oraz etapy wygranej i przegranej. Etapy dodasz i nazwiesz później.",
+      "name": "Nazwa",
+      "save": "Zapisz",
+      "created": "Dodano: {name}",
+      "renamed": "Nowa nazwa: {name}",
+      "rename": "Zmień nazwę",
+      "renameNamed": "Zmień nazwę: {name}",
+      "renameTitle": "Zmień nazwę: {name}",
+      "moveUp": "Przesuń w górę: {name}",
+      "moveDown": "Przesuń w dół: {name}",
+      "stageCount": "{count, plural, one {# etap} few {# etapy} many {# etapów} other {# etapu}}",
+      "dealCount": "{count, plural, =0 {Brak szans} one {# szansa} few {# szanse} many {# szans} other {# szansy}}",
+      "stages": "Etapy",
+      "stagesNamed": "Etapy: {name}",
+      "archive": "Archiwizuj",
+      "archiveNamed": "Archiwizuj {name}",
+      "archiveTitle": "Zarchiwizować lejek {name}?",
+      "archiveBody": "{count, plural, =0 {W lejku {name} nie ma szans. Zniknie z tablicy i formularzy.} one {W lejku {name} jest # szansa. Przenieś ją do:} few {W lejku {name} są # szanse. Przenieś je do:} many {W lejku {name} jest # szans. Przenieś je do:} other {W lejku {name} jest # szansy. Przenieś je do:}}",
+      "archiveHelp": "Otwarte szanse trafią do wybranego etapu; wygrane i przegrane do etapów wygranej i przegranej tego lejka i pozostaną zamknięte. Każde przeniesienie trafi do historii szansy.",
+      "archiveConfirm": "Archiwizuj lejek",
+      "archived": "Zarchiwizowano: {name}",
+      "targetPipeline": "Lejek",
+      "targetStage": "Etap dla otwartych szans",
+      "choose": "Wybierz…",
+      "back": "Wszystkie lejki",
+      "stagesTitle": "Etapy: {name}",
+      "stagesIntro": "Otwarte etapy w kolejności tablicy, potem wygrana i przegrana. Etapom wygranej i przegranej zmienisz nazwę, ale zawsze zamykają szansę.",
+      "stagesCount": "{count} z {max} etapów",
+      "kinds": {
+        "open": "Otwarty",
+        "won": "Wygrana",
+        "lost": "Przegrana"
+      },
+      "addStage": "Dodaj etap",
+      "addStageTitle": "Dodaj etap do lejka {name}",
+      "addStageBody": "Nowy otwarty etap trafi za pozostałe otwarte.",
+      "stageAdded": "Dodano: {name}",
+      "delete": "Usuń",
+      "deleteNamed": "Usuń {name}",
+      "deleteTitle": "Usunąć etap {name}?",
+      "deleteBody": "{count, plural, =0 {W etapie {name} nie ma szans.} one {W etapie {name} jest # szansa. Przenieś ją do:} few {W etapie {name} są # szanse. Przenieś je do:} many {W etapie {name} jest # szans. Przenieś je do:} other {W etapie {name} jest # szansy. Przenieś je do:}}",
+      "deleteHelp": "Każde przeniesienie trafi do historii szansy. Dawna historia zachowa nazwę etapu.",
+      "deleteConfirm": "Usuń etap",
+      "deleted": "Usunięto: {name}",
+      "moveTo": "Przenieś do",
+      "defaults": {
+        "open": "Nowy",
+        "won": "Wygrana",
+        "lost": "Przegrana"
+      }
     }
   },
   "fields": {

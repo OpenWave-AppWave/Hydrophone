@@ -1,4 +1,4 @@
-import { createMember, expect, type Member, newUserPage, signIn, sql, tag, test, toast } from "./fixtures";
+import { createMember, expect, type Member, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 import { compose, decodedBody, inbox } from "./mail";
 
 // "Today" is a calendar day in Europe/Warsaw, as in the app.
@@ -12,8 +12,9 @@ test("a task from a deal page: listed there and under Today, ticked with Undo, t
   await signIn(page, member);
   await expect(page.getByRole("heading", { name: "Nothing due today" })).toBeVisible();
   const t = tag();
-  const dealId = sql(`insert into deal (title) values ('Acme ${t}') returning id;`).trim();
-  sql(`insert into deal_stage_change (deal_id, to_stage) values ('${dealId}', 'lead');`);
+  const lead = stageId("Lead");
+  const dealId = sql(`insert into deal (title, pipeline_id, stage_id) values ('Acme ${t}', '${pipelineId()}', '${lead}') returning id;`).trim();
+  sql(`insert into deal_stage_change (deal_id, to_stage_id) values ('${dealId}', '${lead}');`);
 
   await page.goto(`/deals/${dealId}`);
   const section = page.getByRole("region", { name: /^Tasks/ });

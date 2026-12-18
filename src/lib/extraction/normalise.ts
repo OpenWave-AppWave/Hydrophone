@@ -21,9 +21,10 @@ import {
 
 /**
  * Turns the model's answer (already zod-checked) into stored proposals (SR-001): aliases mapped back to ids (unknown
- * ones rejected), every value checked with the manual forms' field schemas (invalid ones dropped and named), updates
- * reduced to the fields that really change, several matches turned into a choice, and new people or companies that
- * already exist by email or full name offered as a choice instead of a silent duplicate.
+ * ones rejected; 008: a stage of another pipeline than the updated deal's too), every value checked with the manual
+ * forms' field schemas (invalid ones dropped and named), updates reduced to the fields that really change, several
+ * matches turned into a choice, and new people or companies that already exist by email or full name offered as a
+ * choice instead of a silent duplicate.
  */
 export type Lookups = {
   current: (type: RecordType, id: string) => Promise<{ form: Record<string, string> } | null>;
@@ -79,6 +80,9 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
     if (p.kind === "create_company") created.set(p.ref.toUpperCase(), { position, type: "company", label: p.name });
   });
   const home = context.home ? byAlias.get(context.home.toUpperCase()) : undefined;
+  const stageOf = new Map(context.stages.map((s) => [s.alias.toUpperCase(), s]));
+  // FR-008: no stage said, the first open stage of the first pipeline (the context lists them in board order).
+  const firstOpen = context.stages.find((s) => s.kind === "open")?.id ?? "";
 
   const out: StoredProposal[] = [];
   for (const [position, p] of answer.proposals.entries()) {
@@ -132,16 +136,22 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
           title: str(p.title),
           amount: str(p.amount),
           currency: p.currency ?? "PLN",
-          stage: p.stage ?? "lead",
+          // An unknown alias becomes empty, which the stage rule refuses: dropped and named.
+          stageId: p.stage ? (stageOf.get(p.stage.toUpperCase())?.id ?? "") : firstOpen,
           expectedClose: str(p.expectedClose),
           companyId: pick("companyId", resolve(p.company, ["company"])),
           personId: pick("personId", resolve(p.person, ["person"])),
         };
         break;
-      case "update_deal":
+      case "update_deal": {
         subject = resolve(p.deal, ["deal"]);
-        values = Object.fromEntries((["title", "amount", "currency", "stage", "expectedClose"] as const).filter((f) => p[f] !== null).map((f) => [f, str(p[f])]));
+        values = Object.fromEntries((["title", "amount", "currency", "expectedClose"] as const).filter((f) => p[f] !== null).map((f) => [f, str(p[f])]));
+        // A proposal never moves a deal into another pipeline (FR-014): a stage outside its pipeline is dropped.
+        const stage = p.stage ? stageOf.get(p.stage.toUpperCase()) : undefined;
+        const inPipeline = stage && subject.every((o) => context.records.find((r) => r.id === o.id)?.pipelineId === stage.pipelineId);
+        if (p.stage) values.stageId = inPipeline ? stage.id : "";
         break;
+      }
       case "create_task":
       case "add_note": {
         const link = pick("link", resolve(p.about, ["person", "company", "deal"], true));

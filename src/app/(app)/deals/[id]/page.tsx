@@ -14,6 +14,7 @@ import { fullName } from "@/lib/crm-input";
 import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getDeal } from "@/lib/deals";
+import { activePipelines } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
 import { deleteDealAction } from "../actions";
 import { DealStage } from "../deal-move";
@@ -30,8 +31,10 @@ export async function generateMetadata({ params }: PageProps<"/deals/[id]">): Pr
 
 export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const { user } = await requireMember();
-  const [found, t, format] = await Promise.all([load((await params).id), getTranslations(), getFormatter()]);
+  const [found, pipelines, t, format] = await Promise.all([load((await params).id), withoutQueryValues(activePipelines()), getTranslations(), getFormatter()]);
   if (!found) notFound();
+  // Moves stay within the deal's pipeline (FR-005); another pipeline is an edit (FR-007).
+  const stages = pipelines.find((p) => p.id === found.pipelineId)?.stages ?? [];
   const link = "font-medium text-brand-ink underline-offset-4 hover:underline";
   const amount = found.amountMinor !== null && format.number(found.amountMinor / 100, { style: "currency", currency: found.currency });
   const day = (value: string) => format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
@@ -42,7 +45,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
     [t("deals.fields.person"), found.personId && <Link href={`/people/${found.personId}`} className={link}>{fullName({ firstName: found.personFirstName ?? "", lastName: found.personLastName })}</Link>],
     [t("deals.fields.expectedClose"), found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span>],
     ...(found.closedAt ? ([[t("deals.fields.closedAt"), <span key="closed" className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span>]] as [string, ReactNode][]) : []),
-    ...(found.stage === "lost" ? ([[t("deals.fields.lostReason"), found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span>]] as [string, ReactNode][]) : []),
+    ...(found.stageKind === "lost" ? ([[t("deals.fields.lostReason"), found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span>]] as [string, ReactNode][]) : []),
     ...(await customDetails(await activeFields("deal"), found.custom)),
   ];
 
@@ -52,7 +55,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
         title={<span className="[overflow-wrap:anywhere]">{found.title}</span>}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StageBadge stage={found.stage} label={t(`deals.stages.${found.stage}`)} />
+            <StageBadge kind={found.stageKind} label={`${found.pipelineName} · ${found.stageName}`} />
             {amount && <span className="font-medium text-foreground tabular-nums">{amount}</span>}
             {found.companyId && (
               <Link href={`/companies/${found.companyId}`} className={link}>
@@ -80,7 +83,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
             <label htmlFor="deal-stage" className="text-xs text-muted-foreground">
               {t("deals.fields.stage")}
             </label>
-            <DealStage deal={found} label={t("deals.fields.stage")} />
+            <DealStage deal={found} stages={stages} label={t("deals.fields.stage")} />
           </div>
           <dl className="grid gap-3 text-sm">
             {details.map(([label, value], i) => (
