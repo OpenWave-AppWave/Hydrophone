@@ -16,10 +16,13 @@ import {
   queueAnalysis,
   queueExtraction,
   queueTranscription,
+  RESEARCH_OPTIONS,
+  RESEARCH_QUEUE,
   type Subject,
   TRANSCRIBE_OPTIONS,
   TRANSCRIBE_QUEUE,
 } from "@/lib/queue";
+import { failResearch, runResearch } from "@/lib/research/run";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
@@ -87,6 +90,19 @@ await boss.work("insights-sweep", async () => {
   if (due.length) console.log(`insights-sweep: ${due.length} queued`);
 });
 
+// Company research, the web part (013): logs the outcome code and cost only, never names, URLs or excerpts (SR-014).
+await boss.createQueue(RESEARCH_QUEUE, RESEARCH_OPTIONS);
+await boss.work<{ researchId: string }>(RESEARCH_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+  const canRetry = job.retryCount < RESEARCH_OPTIONS.retryLimit;
+  try {
+    const { outcome, error, cost } = await withoutQueryValues(runResearch(job.data.researchId, canRetry));
+    if (outcome !== "skipped") console.log(`research: ${error ?? outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
+  } catch (error) {
+    // The last attempt: the run must not stay pending for the panel.
+    if (!canRetry) await withoutQueryValues(failResearch(job.data.researchId, "worker"));
+    throw error;
+  }
+});
 const queueUntranscribed = async () => {
   await queueTranscription(await withoutQueryValues(resumeTranscriptions()), boss);
   for (const id of await withoutQueryValues(resumeExtractions())) await queueExtraction(id, boss);

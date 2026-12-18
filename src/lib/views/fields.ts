@@ -1,6 +1,6 @@
 import { isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { company, deal, person, pipeline, pipelineStage, task, user } from "@/db/schema";
+import { company, deal, person, pipeline, pipelineStage, REGISTRY_SOURCES, task, user, VAT_STATUSES } from "@/db/schema";
 import { peopleCount } from "@/lib/companies";
 import { STAGE_KINDS } from "@/lib/crm-constants";
 import type { CustomField } from "@/lib/custom-fields";
@@ -52,6 +52,19 @@ export const BUILT_INS = {
     website: { type: "url", expr: company.website, sort: [lower(company.website)] },
     phone: { type: "phone", expr: company.phone, sort: [company.phone] },
     people: { type: "number", expr: peopleCount, sort: [peopleCount] },
+    // 013: registry facts and the description.
+    nip: { type: "text", expr: company.nip, sort: [company.nip] },
+    regon: { type: "text", expr: company.regon, sort: [company.regon] },
+    krs: { type: "text", expr: company.krs, sort: [company.krs] },
+    legalName: { type: "text", expr: company.legalName, sort: [lower(company.legalName)] },
+    legalForm: { type: "text", expr: company.legalForm, sort: [lower(company.legalForm)] },
+    pkd: { type: "text", expr: company.pkd, sort: [company.pkd] },
+    registeredAddress: { type: "text", expr: company.registeredAddress, sort: [lower(company.registeredAddress)] },
+    vatStatus: { type: "enum", values: VAT_STATUSES, expr: company.vatStatus, sort: [company.vatStatus] },
+    // Who answered at the last check: any of the chosen registries (array overlap, values bound).
+    registrySources: { type: "enum", values: REGISTRY_SOURCES, expr: company.registrySources, match: (v) => sql`${company.registrySources} && ${sql.param(v)}::text[]` },
+    registryCheckedAt: { type: "timestamp", expr: company.registryCheckedAt, sort: [company.registryCheckedAt] },
+    description: { type: "text", expr: company.description, sort: [lower(company.description)] },
     createdAt: { type: "timestamp", expr: company.createdAt, sort: [company.createdAt] },
     updatedAt: { type: "timestamp", expr: company.updatedAt, sort: [company.updatedAt] },
   },

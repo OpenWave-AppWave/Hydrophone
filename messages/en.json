@@ -306,6 +306,26 @@
       "allowNonZdr": "Allow live voice through OpenRouter without confirmed zero data retention",
       "save": "Save",
       "saved": "{minutes, plural, =0 {Live voice is off.} one {Live voice: # minute per member per day.} other {Live voice: # minutes per member per day.}}"
+    },
+    "research": {
+      "title": "Company research",
+      "intro": "Facts about companies from public registers (VAT list, KRS) by NIP, and a short summary of what a company does from its website.",
+      "gus": {
+        "name": "GUS REGON",
+        "intro": "Optional. With a GUS key (free, from regon_bir@stat.gov.pl) research also finds sole traders and entities that are not in the VAT list.",
+        "removeBody": "Research then asks only the VAT list and KRS. GUS keeps the key itself.",
+        "errors": {
+          "invalid_key": "GUS refused the key",
+          "registry_unavailable": "GUS could not be reached"
+        }
+      },
+      "web": {
+        "label": "Read company websites with OpenRouter web search",
+        "notice": "The company's website domain (and, for companies in KRS, their name) goes to OpenRouter's search provider (Exa). That search is not covered by zero data retention: Exa keeps it under its own policy. About USD 0.007 per search plus model tokens; at most 3 searches per research. Uses the language model set above.",
+        "save": "Save",
+        "on": "Web research is on.",
+        "off": "Web research is off."
+      }
     }
   },
   "connection": {
@@ -500,7 +520,14 @@
     "recording_too_large": "The recording is over 100 MB.",
     "storage_full": "The server is almost out of space for recordings. Try again later.",
     "recording_quota": "You have reached today's limit of 500 MB of recordings. Try again tomorrow.",
-    "audio_unsupported": "This file type is not supported. Use M4A, MP3, WAV, OGG or WebM."
+    "audio_unsupported": "This file type is not supported. Use M4A, MP3, WAV, OGG or WebM.",
+    "nip_invalid": "Enter a valid NIP: 10 digits with a correct check digit.",
+    "nip_taken": "Another company already has this NIP.",
+    "registry_limit": "The VAT list's daily limit is used up. Try again tomorrow, or fill in the fields by hand.",
+    "registry_unavailable": "The registries did not answer. Try again later, or fill in the fields by hand.",
+    "registry_not_found": "No registry knows this NIP. You can still save the company by hand.",
+    "research_pending": "A research of this company is already running.",
+    "gus_key_invalid": "Enter the GUS key (10–300 characters, no spaces)."
   },
   "offline": {
     "title": "You are offline",
@@ -576,7 +603,11 @@
       "website": "Website",
       "websiteHelp": "For example acme.pl",
       "phone": "Phone",
-      "city": "City"
+      "city": "City",
+      "nip": "NIP",
+      "nipHelp": "10 digits; spaces, dashes and a PL prefix are fine",
+      "description": "What the company does",
+      "descriptionHelp": "Editing it here removes the website sources of a confirmed summary."
     },
     "details": "Details",
     "people": "People",
@@ -589,7 +620,89 @@
     "delete": "Delete company",
     "deleteTitle": "Delete {name}?",
     "deleteBody": "This deletes the company and its notes. Its people stay, without a company. It cannot be undone.",
-    "deleted": "{name} deleted"
+    "deleted": "{name} deleted",
+    "registry": {
+      "fetch": "Fetch from registries",
+      "found": "Found in: {sources}",
+      "failed": "Did not answer: {sources}",
+      "prefilled": "Empty fields were filled in. Check them before saving.",
+      "preview": "From the registries",
+      "open": "Open {name}",
+      "sources": {
+        "vat": "VAT list",
+        "gus": "GUS REGON",
+        "krs": "KRS"
+      }
+    },
+    "facts": {
+      "nip": "NIP",
+      "legalName": "Legal name",
+      "vatStatus": "VAT status",
+      "regon": "REGON",
+      "krs": "KRS",
+      "legalForm": "Legal form",
+      "pkd": "Main activity (PKD)",
+      "registeredAddress": "Registered address"
+    },
+    "vatStatus": {
+      "active": "Active",
+      "exempt": "Exempt",
+      "not_registered": "Not registered",
+      "not_found": "Not in the VAT list"
+    },
+    "research": {
+      "title": "Company research",
+      "intro": "Facts from public registers by NIP, and what the company does from its own website.",
+      "run": "Research company",
+      "retry": "Retry",
+      "checked": "Checked {date} · {sources}",
+      "never": "No registry check yet.",
+      "noNip": "Add the NIP to fetch the registry facts.",
+      "saveNip": "Save NIP and research",
+      "registryDone": "Registry facts updated.",
+      "registryFailed": "Did not answer: {sources}. Their facts keep the earlier values.",
+      "limit": "The VAT list's daily limit is used up: it can be asked again tomorrow.",
+      "notFound": "No registry knows this NIP.",
+      "reading": "Reading {domain}…",
+      "stillReading": "Still reading {domain}. Reload the page in a moment.",
+      "pending": "A research of this company is already running.",
+      "off": "Web research is off, so only the registries were asked.",
+      "offLink": "Turn it on in Integrations",
+      "noLlm": "Summaries of the website need an OpenRouter key and a language model.",
+      "noLlmLink": "Set them up in Integrations",
+      "noWebsite": "Add the company's website to summarise what it does.",
+      "about": "What the company does",
+      "confirmedBy": "Confirmed by {name}, {date}",
+      "sources": "Sources",
+      "zdr": "From web search, outside zero data retention.",
+      "zdrLong": "From web search, outside zero data retention: the company's website domain (and name, for companies in KRS) went to OpenRouter's search provider, Exa, which keeps it under its own policy.",
+      "proposal": "Proposed description",
+      "proposalFrom": "From {domain}. Check and edit it before confirming.",
+      "description": "Description",
+      "nipFound": "NIP on the site: {nip}",
+      "includeNip": "Also save NIP {nip} and fetch its registry facts",
+      "nipPage": "page with the NIP",
+      "confirm": "Confirm",
+      "dismiss": "Dismiss",
+      "confirmed": "Description saved.",
+      "dismissed": "Proposal dismissed.",
+      "changed": "This proposal was already confirmed or dismissed. Reload the page.",
+      "failed": "Research of {domain} failed: {reason}",
+      "reasons": {
+        "no_sources": "nothing usable was found on that site.",
+        "web_off": "web research was turned off.",
+        "no_llm": "no language model is set up.",
+        "timeout": "it took too long.",
+        "no_zdr_endpoint": "the model has no zero-data-retention endpoint with web search; choose another model in Integrations.",
+        "invalid_key": "OpenRouter refused the key.",
+        "quota_exceeded": "the OpenRouter credit is used up.",
+        "invalid_output": "the model's answer could not be used.",
+        "other": "the provider did not answer ({code}).",
+        "worker": "the background job did not run; try again."
+      },
+      "newTab": "(opens in a new tab)",
+      "nipChanged": "The company got a NIP in the meantime. Reload the page."
+    }
   },
   "notes": {
     "title": "Timeline",
@@ -1137,6 +1250,17 @@
       "status": {
         "open": "Open",
         "done": "Done"
+      },
+      "vatStatus": {
+        "active": "Active",
+        "exempt": "Exempt",
+        "not_registered": "Not registered",
+        "not_found": "Not in the VAT list"
+      },
+      "registrySources": {
+        "vat": "VAT list",
+        "gus": "GUS REGON",
+        "krs": "KRS"
       }
     },
     "fields": {
@@ -1156,7 +1280,18 @@
         "phone": "Phone",
         "people": "People",
         "createdAt": "Created",
-        "updatedAt": "Updated"
+        "updatedAt": "Updated",
+        "nip": "NIP",
+        "regon": "REGON",
+        "krs": "KRS",
+        "legalName": "Legal name",
+        "legalForm": "Legal form",
+        "pkd": "PKD",
+        "registeredAddress": "Registered address",
+        "vatStatus": "VAT status",
+        "registrySources": "Registries",
+        "registryCheckedAt": "Registry check",
+        "description": "Description"
       },
       "deal": {
         "title": "Deal",

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, sql, signIn, stageId, tag, test, toast } from "./fixtures";
+import { createMember, expect, FAKE_AI, sql, signIn, stageId, tag, test, toast } from "./fixtures";
 
 // Runs in the "voice-crm" project (playwright.config.ts): after the voice notes spec, with Chromium's fake microphone,
 // because it changes the instance-wide speech and AI settings. The fake STT model id picks the transcript and the fake
@@ -168,7 +168,7 @@ test("an answer cut off at the token limit fails at once, without a second reque
   await signIn(page, createMember("voicecrmcut"));
   await connect(page);
   useTranscript("cutoff");
-  const chats = async () => ((await (await page.request.get("http://localhost:3006/__log")).json()) as { path: string }[]).filter((c) => c.path.endsWith("/chat/completions")).length;
+  const chats = async () => ((await (await page.request.get(`${FAKE_AI}/__log`)).json()) as { path: string }[]).filter((c) => c.path.endsWith("/chat/completions")).length;
   await page.goto(`/people/${personId}`);
   const before = await chats();
   await record(page);

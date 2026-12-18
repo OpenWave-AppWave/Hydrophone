@@ -1,5 +1,6 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
+import { FAKE_AI } from "./fixtures";
 
 /** A device's push keys, as the browser would hold them; `private` decrypts what the server sent. */
 export type PushKeys = { p256dh: string; auth: string; private: Buffer };
@@ -61,7 +62,7 @@ export const stubState = (page: Page) =>
 
 /** What the fake push service received for `id` and the endpoints it got after re-subscribing (`<id>-k2`, …). */
 export async function pushes(id: string): Promise<Push[]> {
-  return (await fetch(`http://127.0.0.1:3006/__push/${id}`)).json();
+  return (await fetch(`${FAKE_AI}/__push/${id}`)).json();
 }
 
 const hkdf = (ikm: Buffer, salt: Buffer, info: Buffer | string, length: number) => Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from(info), length));

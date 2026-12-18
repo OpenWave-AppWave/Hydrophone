@@ -1,5 +1,6 @@
 import { sendTestPushAction } from "@/app/(app)/account/actions";
-import { saveAiKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction } from "@/app/(app)/integrations/actions";
+import { confirmResearchAction, lookupNipAction, researchCompanyAction } from "@/app/(app)/companies/actions";
+import { saveAiKeyAction, saveGusKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction } from "@/app/(app)/integrations/actions";
 
 /**
  * Server Actions that wait on the network (SMTP, speech and AI providers, push services). The browser calls them through
@@ -12,5 +13,10 @@ export const LONG_ACTIONS = {
   saveAiKey: saveAiKeyAction,
   testAi: testAiAction,
   sendTestPush: sendTestPushAction,
+  // 013: the public registers (and the research queue) answer in seconds.
+  lookupNip: lookupNipAction,
+  researchCompany: researchCompanyAction,
+  confirmResearch: confirmResearchAction,
+  saveGusKey: saveGusKeyAction,
 };
 export type LongActions = typeof LONG_ACTIONS;

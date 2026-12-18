@@ -68,6 +68,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - `src/relay`: the live voice relay (path b), its own process and compose service `relay`: browser WebSockets on
   `/live` (ticket in the first frame, exact Origin check, frame and rate limits) to OpenRouter Realtime with the stored
   key. `protocol.ts` (live protocol v1) is shared with the browser.
+- `src/lib/registry`: company facts from public registers by NIP (013): `clients.ts` (fixed hosts, VAT list and KRS),
+  `gus.ts` (GUS REGON BIR SOAP, optional key), `lookup.ts` (the chain, merge precedence, the VAT list's daily cap in
+  `registry_quota`, the sealed token the company form saves with). Facts are written straight into `company` columns.
+- `src/lib/research`: the web part of company research (013): settings (GUS key, web research switch), prompts, the
+  `company-research` job (`run.ts`: web search on the company's domain, then a tool-less summary) and
+  start/confirm/dismiss of the proposal (`apply.ts`, table `company_research`).
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md (copied from
   `../design-system/components`).
@@ -101,6 +107,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   the browser with `runLong("<name>", …)`: Next.js runs Server Actions one at a time per tab.
 - AI-proposed CRM changes are never written without the member confirming a preview; the note and transcript are saved
   at once.
+- Registry hosts (MF VAT list, KRS, GUS) are fixed constants; test overrides (`VAT_API_URL`, `KRS_API_URL`,
+  `GUS_API_URL`) only all together and only on the `AI_TEST_HOST` compose service. Member input reaches them only as a
+  checksum-valid NIP, a KRS or a REGON number.
+- Web research (OpenRouter's `openrouter:web_search`) leaves zero data retention (the search goes to Exa): it is off
+  by default, switched in Integrations, sends only the website domain (and a KRS-registered company's name), and every
+  result it produces says so and waits for a member's confirm.
 - The service worker never caches member data: pages, `/api` and auth always go to the network; only `/offline` and
   content-hashed `/_next/static` files are cached. Bump `VERSION` in `public/sw.js` when its caching changes.
 - UI: tokens and glass utilities (`glass-panel`, `glass-dense`, `glass-float`) from `src/app/globals.css`, which
@@ -132,7 +144,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 ## Gotchas
 
 - Local ports are 3003 (web), 5435 (Postgres), 3995 (GreenMail IMAPS), 3006 (fake AI) and 3008 (live voice relay; 3007
-  is the owner's demo), so the stack runs next to MailOcean and ADTsunami.
+  is the owner's demo), so the stack runs next to MailOcean and ADTsunami. A second Hydrophone stack (another worktree)
+  sets `COMPOSE_PROJECT_NAME`, publishes other ports through a gitignored `compose.local.yaml` (added to `COMPOSE_FILE`)
+  and runs e2e with `BASE_URL`, `FAKE_AI_URL` and `IMAPS_PORT`.
 - Live voice test hooks (compose.dev.yaml): `ELEVENLABS_REALTIME_URL` (the fake ElevenLabs realtime socket, accepted
   only with `AI_TEST_HOST` and a loopback host) and `LIVE_RELAY_URL` (the relay as the browser reaches it, default
   `wss://<BETTER_AUTH_URL host>/live`). Both also widen `connect-src` exactly (`src/proxy.ts`). The fake's realtime

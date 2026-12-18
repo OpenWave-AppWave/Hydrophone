@@ -1,5 +1,6 @@
-import { and, asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
-import { company, person, voiceChange } from "@/db/schema";
+import { and, asc, count, desc, eq, ilike, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { company, person, type RegistrySource, voiceChange } from "@/db/schema";
 import type { CompanyInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
@@ -8,7 +9,8 @@ import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
-import type { Conn } from "@/lib/team";
+import type { Facts } from "@/lib/registry/lookup";
+import { type Conn, isUniqueViolation } from "@/lib/team";
 
 // Names the outer table explicitly: Drizzle renders `${company.id}` unqualified, which `person.company_id`'s table would capture.
 export const peopleCount = sql<number>`(select count(*)::int from ${person} p where p.company_id = "company"."id")`;
@@ -19,7 +21,7 @@ export async function listCompanies({ q, page = 1, where: view, orderBy }: ListO
   const where = and(pattern ? or(ilike(company.name, pattern), ilike(company.website, pattern), ilike(company.phone, pattern), ilike(company.city, pattern)) : undefined, view);
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, people: peopleCount, custom: company.custom, createdAt: company.createdAt, updatedAt: company.updatedAt })
+      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, people: peopleCount, ...registryColumns, description: company.description, custom: company.custom, createdAt: company.createdAt, updatedAt: company.updatedAt })
       .from(company)
       .where(where)
       .orderBy(...(orderBy ?? [desc(company.updatedAt), desc(company.id)]))
@@ -30,10 +32,36 @@ export async function listCompanies({ q, page = 1, where: view, orderBy }: ListO
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
+/** 013: the registry facts (registry/lookup.ts); a NIP change empties them, they belong to the old number. */
+const registryColumns = {
+  nip: company.nip,
+  regon: company.regon,
+  krs: company.krs,
+  legalName: company.legalName,
+  legalForm: company.legalForm,
+  pkd: company.pkd,
+  registeredAddress: company.registeredAddress,
+  vatStatus: company.vatStatus,
+  registrySources: company.registrySources,
+  registryRequestId: company.registryRequestId,
+  registryCheckedAt: company.registryCheckedAt,
+};
+
 /** The company with the people linked to it. */
 export async function getCompany(id: string) {
   const [row] = await db
-    .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, custom: company.custom, updatedAt: company.updatedAt })
+    .select({
+      id: company.id,
+      name: company.name,
+      website: company.website,
+      phone: company.phone,
+      city: company.city,
+      ...registryColumns,
+      description: company.description,
+      descriptionSources: company.descriptionSources,
+      custom: company.custom,
+      updatedAt: company.updatedAt,
+    })
     .from(company)
     .where(eq(company.id, id));
   if (!row) return null;
@@ -72,7 +100,70 @@ export async function updateCompany(id: string, input: CompanyInput, conn: Conn 
       return true;
     });
   }
-  const rows = await conn.update(company).set({ ...input, updatedAt: new Date() }).where(eq(company.id, id)).returning({ id: company.id });
+  const set: Record<string, unknown> = { ...input, updatedAt: new Date() };
+  // A changed description is no longer the confirmed web summary (FR-011); facts of another NIP do not apply.
+  if (input.description !== undefined) set.descriptionSources = keepUnless(company.description, input.description, company.descriptionSources);
+  if (input.nip !== undefined) for (const [key, column] of Object.entries(registryColumns)) if (key !== "nip") set[key] = keepUnless(company.nip, input.nip, column);
+  const rows = await conn.update(company).set(set).where(eq(company.id, id)).returning({ id: company.id });
+  return rows.length > 0;
+}
+
+const keepUnless = (column: AnyPgColumn, value: string | null, kept: AnyPgColumn): SQL => sql`case when ${column} is not distinct from ${value}::text then ${kept} else null end`;
+
+/**
+ * The company that has this NIP when `error` is the NIP's unique violation (FR-002: `nip_taken` with a link);
+ * rethrows anything else.
+ */
+export async function nipTaken(error: unknown, nip: string | null | undefined) {
+  if (!isUniqueViolation(error) || !nip) throw error;
+  const owner = await nipOwner(nip);
+  return owner ? ({ error: "nip_taken", owner } as const) : ({ error: "not_found" } as const);
+}
+
+/** The company that has this NIP, other than `exceptId` (the one being edited). */
+export async function nipOwner(nip: string, exceptId?: string) {
+  const [owner] = await db
+    .select({ id: company.id, name: company.name })
+    .from(company)
+    .where(and(eq(company.nip, nip), exceptId ? ne(company.id, exceptId) : undefined));
+  return owner;
+}
+
+/** The company's NIP (null: none yet), undefined when the company does not exist. */
+export async function companyNip(id: string) {
+  const [row] = await db.select({ nip: company.nip }).from(company).where(eq(company.id, id));
+  return row?.nip;
+}
+
+/**
+ * Sets the NIP of a company that has none (the research panel's field); false when it got one (or was deleted)
+ * meanwhile. A taken NIP throws the unique violation.
+ */
+export async function addNip(id: string, nip: string) {
+  const rows = await db.update(company).set({ nip, updatedAt: new Date() }).where(and(eq(company.id, id), isNull(company.nip))).returning({ id: company.id });
+  return rows.length > 0;
+}
+
+/**
+ * Writes what the registries answered about `nip` (FR-004/005): only the columns in `facts` (those of answering
+ * registries), the check time and sources; city and website only when empty; the name never. Nothing when the
+ * company's NIP changed while the registries were asked (the facts belong to the old one).
+ */
+export async function writeRegistry(conn: Conn, id: string, nip: string, { facts, answered }: { facts: Facts; answered: RegistrySource[] }, at = new Date()) {
+  if (!answered.length) return false;
+  const { city, website, ...columns } = facts;
+  const rows = await conn
+    .update(company)
+    .set({
+      ...columns,
+      registrySources: answered,
+      registryCheckedAt: at,
+      ...(city !== undefined && { city: sql`coalesce(${company.city}, ${city})` }),
+      ...(website !== undefined && { website: sql`coalesce(${company.website}, ${website})` }),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(company.id, id), eq(company.nip, nip)))
+    .returning({ id: company.id });
   return rows.length > 0;
 }
 

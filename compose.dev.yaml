@@ -29,7 +29,7 @@ services:
     ports:
       - "127.0.0.1:3995:3993"
 
-  # Fake OpenRouter and ElevenLabs APIs for e2e (recorded-style answers, a log of every request at /__log).
+  # Fake OpenRouter, ElevenLabs and registry (013) APIs for e2e (recorded-style answers, a log of every request at /__log).
   fake-ai:
     image: node:24.20.0-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf
     command: ["node", "/srv/server.mjs"]
@@ -51,6 +51,10 @@ services:
       # 011: the browser on the host reaches the fake ElevenLabs realtime socket and the relay on the loopback.
       ELEVENLABS_REALTIME_URL: ws://localhost:3006/elevenlabs
       LIVE_RELAY_URL: ws://localhost:3008/live
+      # 013: the public registers (VAT list, KRS, GUS BIR), fake answers by NIP.
+      VAT_API_URL: http://fake-ai:3006/vat
+      KRS_API_URL: http://fake-ai:3006/krs
+      GUS_API_URL: http://fake-ai:3006/gus/wsBIR/UslugaBIRzewnPubl.svc
     depends_on:
       db:
         condition: service_healthy

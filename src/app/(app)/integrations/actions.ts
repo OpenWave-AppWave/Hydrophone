@@ -11,6 +11,7 @@ import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
 import { queueTranscription } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
+import { removeGusKey, saveGusKey, saveResearchSettings } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { clearSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
 import { retentionSchema, saveRecordingRetention, resumeTranscriptions } from "@/lib/voice-notes";
@@ -129,4 +130,37 @@ export async function testAiAction(input: z.input<typeof testInput>): Promise<Te
   if (!parsed.success) return { ok: false, error: "ai_model_invalid" };
   if (!allow(`ai-test:${user.id}`, 1, 5_000)) return { ok: false, error: "rate_limited" };
   return withoutQueryValues(testFunction(parsed.data.fn, parsed.data.choice));
+}
+
+// GUS keys are 20 characters; printable ASCII only, so the key is safe in the SOAP body.
+const gusKeyInput = z.string().trim().min(10).max(300).regex(/^[\x21-\x7e]+$/);
+
+/** Checks a GUS REGON key with a GUS login before saving it encrypted (013, SR-002). */
+export async function saveGusKeyAction(key: string) {
+  const { user } = await requireMember();
+  if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = gusKeyInput.safeParse(key);
+  if (!parsed.success) return { ok: false, error: "gus_key_invalid" } as const;
+  const result = await withoutQueryValues(saveGusKey(parsed.data, user.id));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function removeGusKeyAction() {
+  const { user } = await requireMember();
+  if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const result = await withoutQueryValues(removeGusKey(user.id));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** The web research switch (013, SR-008): off stops every queued run before it calls OpenRouter. */
+export async function saveResearchSettingsAction(webSearch: boolean) {
+  const { user } = await requireMember();
+  if (!allow(`research-settings:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = z.boolean().safeParse(webSearch);
+  if (!parsed.success) return { ok: false, error: "generic" } as const;
+  await withoutQueryValues(saveResearchSettings({ webSearch: parsed.data }, user.id));
+  revalidatePath("/", "layout");
+  return { ok: true } as const;
 }

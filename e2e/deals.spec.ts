@@ -25,7 +25,7 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   sql(`insert into person (first_name, last_name) values ('Obcy', 'Spoza${t}');`);
   await page.goto(`/companies/${companyId}`);
   await page.getByRole("region", { name: /Deals/ }).getByRole("link", { name: "Add deal" }).click();
-  await expect(page.getByLabel("Company")).toHaveValue(companyId);
+  await expect(page.getByLabel("Company", { exact: true })).toHaveValue(companyId);
   await expect(page.getByLabel("Owner").locator("option:checked")).toHaveText(member.name);
 
   const title = `Wdrożenie CRM ${t}`;

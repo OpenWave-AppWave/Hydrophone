@@ -16,6 +16,9 @@ export const CONVERSATION_OPTIONS = { policy: "stately", retryLimit: 2, retryDel
 export const INSIGHT_QUEUE = "insight";
 export const INSIGHT_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
 export type Subject = { type: "deal" | "person"; id: string };
+/** `company-research` (013): the web part of a company research, one job per research row, one retry. */
+export const RESEARCH_QUEUE = "company-research";
+export const RESEARCH_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
 
 let started: Promise<PgBoss> | undefined;
 
@@ -29,6 +32,7 @@ function boss() {
     await client.createQueue(EXTRACT_QUEUE, EXTRACT_OPTIONS);
     await client.createQueue(CONVERSATION_QUEUE, CONVERSATION_OPTIONS);
     await client.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
+    await client.createQueue(RESEARCH_QUEUE, RESEARCH_OPTIONS);
     return client;
   })().catch((error) => {
     started = undefined;
@@ -57,4 +61,9 @@ export async function queueAnalyses(subjects: Subject[]) {
 /** Queues the extraction of proposed changes from a voice note's transcript; `client`: the worker's own pg-boss. */
 export async function queueExtraction(id: string, client?: PgBoss) {
   await (client ?? (await boss())).send(EXTRACT_QUEUE, { noteId: id }, { singletonKey: id });
+}
+
+/** Queues the web part of a company research (job data: the research id only). */
+export async function queueResearch(id: string) {
+  await (await boss()).send(RESEARCH_QUEUE, { researchId: id }, { singletonKey: id });
 }

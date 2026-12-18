@@ -62,6 +62,9 @@ export function sql(query: string) {
 
 export const tag = () => randomBytes(3).toString("hex");
 
+/** The fake providers' host address (compose.dev.yaml); a parallel stack on other ports sets FAKE_AI_URL. */
+export const FAKE_AI = process.env.FAKE_AI_URL ?? "http://localhost:3006";
+
 /** 008: an active pipeline's id by name, and the id of one of its active stages ("Sprzedaż" is the seeded one). */
 export const pipelineId = (name = "Sprzedaż") => sql(`select id from pipeline where name = '${name}' and archived_at is null;`).trim();
 export const stageId = (name: string, pipeline = "Sprzedaż") =>

@@ -133,6 +133,8 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   await page.goto(`/deals?pipeline=${id}`);
   await card(page, first).getByLabel(`Stage of ${first}`).selectOption("Won");
   await expect(column(page, "Won").getByRole("link", { name: first })).toBeVisible();
+  // The card moves before the server has saved the move: wait for the closing time to be stored.
+  await expect.poll(() => sql(`select closed_at from deal where title = '${first}';`).trim()).not.toBe("");
   const closedAt = sql(`select closed_at from deal where title = '${first}';`).trim();
   await page.goto("/settings/pipelines");
   await page.getByRole("button", { name: `Archive ${name}` }).click();

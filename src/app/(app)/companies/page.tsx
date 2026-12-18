@@ -80,7 +80,11 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
                 </Link>
               </div>
             )}
-            cells={{ website: (c) => c.website?.replace(/^https?:\/\//, "") }}
+            cells={{
+              website: (c) => c.website?.replace(/^https?:\/\//, ""),
+              vatStatus: (c) => c.vatStatus && t(`companies.vatStatus.${c.vatStatus}`),
+              registrySources: (c) => c.registrySources?.map((s) => t(`companies.registry.sources.${s}`)).join(", "),
+            }}
           />
         )}
         <Pager path="/companies" params={view.query} page={result.page} pages={result.pages} />

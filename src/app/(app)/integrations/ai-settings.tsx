@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { AI_FUNCTIONS, type AiFunction, type AiFunctions, type AiProvider, SUGGESTED_MODELS } from "@/lib/ai/models";
 import { runLong } from "@/lib/run-long";
-import { removeAiKeyAction, saveAiFunctionsAction } from "./actions";
+import { removeAiKeyAction, removeGusKeyAction, saveAiFunctionsAction } from "./actions";
 
 type KeyState = "connected" | "missing" | "unreadable";
 const BADGE = { connected: "success", missing: "neutral", unreadable: "warning" } as const;
@@ -35,8 +35,11 @@ export function KeyBadge({ state }: { state: KeyState }) {
   return <Badge variant={BADGE[state]}>{t(state)}</Badge>;
 }
 
-/** A provider's key: checked by the server with a read-only call, then stored encrypted; only its last four show. */
-export function ProviderKeyForm({ provider, state, eu }: { provider: AiProvider; state: KeyState; eu: boolean }) {
+/**
+ * A provider's key: checked by the server with a read-only call (GUS: a login, 013), then stored encrypted; only its
+ * last four show.
+ */
+export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiProvider | "gus"; state: KeyState; eu?: boolean }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -45,7 +48,8 @@ export function ProviderKeyForm({ provider, state, eu }: { provider: AiProvider;
   const reason = useReason();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const name = t(`integrations.ai.providers.${provider}`);
+  const gus = provider === "gus";
+  const name = gus ? t("integrations.research.gus.name") : t(`integrations.ai.providers.${provider}`);
   const id = `ai-key-${provider}`;
 
   return (
@@ -55,14 +59,15 @@ export function ProviderKeyForm({ provider, state, eu }: { provider: AiProvider;
         e.preventDefault();
         startTransition(async () => {
           setError(undefined);
-          const result = await runLong("saveAiKey", { provider, key, ...(provider === "elevenlabs" && { eu: region }) });
+          const result = gus ? await runLong("saveGusKey", key) : await runLong("saveAiKey", { provider, key, ...(provider === "elevenlabs" && { eu: region }) });
           if (result.ok) {
             setKey("");
             toast({ title: t("integrations.ai.keySaved", { provider: name }) });
             return router.refresh();
           }
           const { error } = result;
-          setError(error in AI_ERRORS || error.startsWith("http_") ? t("integrations.ai.notSaved", { reason: reason(error), code: error }) : t(`errors.${error as "ai_key_invalid" | "generic"}`));
+          if (gus && (error === "invalid_key" || error === "registry_unavailable")) setError(t("integrations.ai.notSaved", { reason: t(`integrations.research.gus.errors.${error}`), code: error }));
+          else setError(error in AI_ERRORS || error.startsWith("http_") ? t("integrations.ai.notSaved", { reason: reason(error), code: error }) : t(`errors.${error as "ai_key_invalid" | "generic"}`));
         });
       }}
     >
@@ -97,7 +102,7 @@ export function ProviderKeyForm({ provider, state, eu }: { provider: AiProvider;
   );
 }
 
-function RemoveKey({ provider, name, disabled }: { provider: AiProvider; name: string; disabled: boolean }) {
+function RemoveKey({ provider, name, disabled }: { provider: AiProvider | "gus"; name: string; disabled: boolean }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -112,7 +117,7 @@ function RemoveKey({ provider, name, disabled }: { provider: AiProvider; name: s
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("integrations.ai.removeTitle", { provider: name })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("integrations.ai.removeBody", { provider: name })}</AlertDialogDescription>
+          <AlertDialogDescription>{provider === "gus" ? t("integrations.research.gus.removeBody") : t("integrations.ai.removeBody", { provider: name })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
@@ -122,7 +127,7 @@ function RemoveKey({ provider, name, disabled }: { provider: AiProvider; name: s
             onClick={(event) => {
               event.preventDefault();
               startTransition(async () => {
-                const result = await removeAiKeyAction(provider);
+                const result = provider === "gus" ? await removeGusKeyAction() : await removeAiKeyAction(provider);
                 toast(result.ok ? { title: t("integrations.ai.removed", { provider: name }) } : { variant: "error", title: t(`errors.${result.error}`) });
                 router.refresh();
               });
