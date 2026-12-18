@@ -1,0 +1,7 @@
+# Test fixtures only: RFC 8291 Appendix A vectors, RFC 6455 sample key, fake API keys and a path-traversal string.
+446b44f26a8145a4c8409e420f2525ddf3ac39ab:src/lib/recordings.test.ts:generic-api-key:42
+51c726e631ad17d4ad58dfc41386ef03d5174a3a:src/lib/research/settings.db.test.ts:generic-api-key:13
+8f312b16981714e1e2cbeb4bd250b632fa996aad:src/relay/index.test.ts:generic-api-key:87
+c984212af653e8abb10d86c14a7144c65d05c0be:src/lib/push/crypto.test.ts:generic-api-key:12
+c984212af653e8abb10d86c14a7144c65d05c0be:src/lib/push/crypto.test.ts:generic-api-key:13
+01040011a0b3760b4f25bd1b5881041a1be4850b:src/lib/ai/ai-settings.db.test.ts:generic-api-key:32
