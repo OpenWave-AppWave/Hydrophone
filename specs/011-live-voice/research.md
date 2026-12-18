@@ -314,7 +314,12 @@ OpenRouter with live minutes, record the five notes, then read
 `select llm_runs, llm_cost, measured_seconds from live_session order by started_at desc limit 5` and the worker's
 `extract: proposed, cost …` lines for the batch comparison. If SC-004 fails, the owner decides the FR-010 interval.
 
-## T028: production routing (prepared, not deployed)
+## T028: production routing
+
+Result of the first deploy (2026-12-18): option 1 does not work on Coolify 4.7: it escapes `${…}` in compose labels
+(`traefik.enable=$${LIVE_TRAEFIK:-false}`), so the router never existed and `/live` reached the web app (307). The
+labels were removed; production uses option 2 with "Strip Prefixes" turned off (`is_stripprefix_enabled: false`),
+because the relay only upgrades on `/live`.
 
 `compose.yaml` has the `relay` service (same image, `node relay.mjs`, port 3008 inside, `/health` healthcheck, after
 web). Two ways to route `https://<domain>/live` to it on Coolify:

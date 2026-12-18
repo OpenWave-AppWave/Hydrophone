@@ -42,23 +42,15 @@ services:
     restart: unless-stopped
 
   # Live voice relay (011, path b): browser WebSockets on /live to OpenRouter Realtime; same image, port 3008 inside.
-  # Production routing of https://<domain>/live: Coolify's per-service domain with that path, or these Traefik labels
-  # (LIVE_TRAEFIK=true and LIVE_HOST=<domain> in Coolify; inert otherwise). research.md "T028".
+  # Production routing: in Coolify give this service the domain https://<domain>/live with "Strip Prefixes" off (the
+  # relay only upgrades on /live). Coolify escapes ${…} in labels, so routing cannot be parametrised here. No app path
+  # may start with /live: the domain becomes a PathPrefix rule. research.md "T028".
   relay:
     build: .
     command: ["node", "relay.mjs"]
     environment:
       <<: *app-env
       PORT: "3008"
-    labels:
-      - traefik.enable=${LIVE_TRAEFIK:-false}
-      # Exactly /live: a prefix would also take other paths that start with it.
-      - traefik.http.routers.hydrophone-live.rule=Host(`${LIVE_HOST:-localhost}`) && Path(`/live`)
-      - traefik.http.routers.hydrophone-live.entrypoints=https
-      - traefik.http.routers.hydrophone-live.tls=true
-      - traefik.http.routers.hydrophone-live.tls.certresolver=letsencrypt
-      - traefik.http.routers.hydrophone-live.priority=100
-      - traefik.http.services.hydrophone-live.loadbalancer.server.port=3008
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3008/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
