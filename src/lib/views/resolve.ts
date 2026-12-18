@@ -1,12 +1,11 @@
 import { inArray } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { company, deal, person, user } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
 import { activeFields } from "@/lib/custom-fields";
 import { db, withoutQueryValues } from "@/lib/db";
 import { stageLabels } from "@/lib/pipelines";
 import { activeMembers } from "@/lib/team";
-import { BUILT_IN, checkConfig, type FieldMeta, type Filter, KEPT, legacyParams, parseOverrides, type RefKind, sameJson, type ViewConfig, type ViewEntity, viewConfig } from "@/lib/views/config";
+import { BUILT_IN, checkConfig, type FieldMeta, type Filter, KEPT, parseOverrides, type RefKind, sameJson, type ViewConfig, type ViewEntity, viewConfig } from "@/lib/views/config";
 import { compileView } from "@/lib/views/compile";
 import { fieldCatalog, fieldMetas, type ServerCatalog } from "@/lib/views/fields";
 import { listViews, type ViewRow } from "@/lib/views/store";
@@ -38,14 +37,12 @@ export type ResolvedView = {
 };
 
 /**
- * What a list shows (plan "resolution"): an old link redirects (FR-013); `?view=all` is the built-in view, `?view=<id>`
+ * What a list shows (plan "resolution"): old links were redirected by the proxy (FR-013); `?view=all` is the built-in view, `?view=<id>`
  * a view the member sees (else the built-in view with a notice), no `?view` the member's default when still visible.
  * Stored configurations pass the schema and the lenient check; URL overrides the strict one, or are all ignored with a
  * notice. Filters on records that no longer exist are dropped with a notice; archived stages and deactivated members stay.
  */
 export async function resolveView(entity: ViewEntity, params: Params, userId: string): Promise<ResolvedView> {
-  const legacy = legacyParams(entity, params);
-  if (legacy) redirect(legacy);
   const [fields, views] = await Promise.all([activeFields(entity), listViews(entity, userId)]);
   const catalog = fieldCatalog(entity, fields);
   const notices: Notice[] = [];

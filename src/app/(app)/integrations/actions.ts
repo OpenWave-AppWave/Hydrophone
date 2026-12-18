@@ -7,6 +7,7 @@ import { AI_PROVIDERS, type AiFunctions, type AiProvider, functionsSchema } from
 import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
 import { withoutQueryValues } from "@/lib/db";
+import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
 import { queueTranscription } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
@@ -102,6 +103,16 @@ export async function saveRetentionAction(days: number | null) {
   if (!parsed.success) return { ok: false, error: "retention_invalid" } as const;
   await withoutQueryValues(saveRecordingRetention(parsed.data.days, user.id));
   revalidatePath("/", "layout");
+  return { ok: true } as const;
+}
+
+/** 011: live minutes per member and day (0–600) and the explicit opt-in for path (b) without confirmed ZDR; audited. */
+export async function saveLiveVoiceAction(input: { minutesPerDay: number; allowNonZdr: boolean }) {
+  const { user } = await requireMember();
+  const parsed = liveVoiceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "live_minutes_invalid" } as const;
+  await withoutQueryValues(saveLiveVoiceSetting(parsed.data, user.id));
+  revalidatePath("/integrations");
   return { ok: true } as const;
 }
 

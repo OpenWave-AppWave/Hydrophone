@@ -382,6 +382,10 @@ html[data-surface="solid"].dark {
   border: 1px solid var(--border);
   box-shadow: var(--glass-highlight), var(--shadow-float);
 }
+/* Words still being recognised (live transcription): muted, never italic; ≥4.5:1 on Float in both themes (DESIGN §10). */
+@utility text-partial {
+  color: var(--muted-foreground);
+}
 
 @layer base {
   * {

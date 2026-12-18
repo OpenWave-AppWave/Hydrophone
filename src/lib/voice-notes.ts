@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, appSetting, company, deal, note, person, user } from "@/db/schema";
+import { accountEvent, appSetting, company, deal, liveSession, note, person, user, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { AiError } from "@/lib/ai/providers";
 import { forgetTranscript, keyterms, MAX_TERMS, transcribe } from "@/lib/ai/transcribe";
 import type { AudioMime } from "@/lib/audio";
 import { db } from "@/lib/db";
+import type { StoredProposal } from "@/lib/extraction/schema";
 import { type NoteParent, voiceColumns } from "@/lib/notes";
 import { deleteAudio, readAudio, saveAudio, strayRecordings } from "@/lib/recordings";
 import { isForeignKeyViolation } from "@/lib/team";
@@ -19,17 +20,31 @@ export const MAX_ATTEMPTS = 3;
 // Worth another automatic try; anything else (a refused key, an unknown model, a 4xx) needs a person first.
 export const RETRYABLE = /^(?:unreachable|timeout|rate_limited|http_408|http_5\d\d)$/;
 
-export type VoiceUpload = { clientId: string; parent: NoteParent | null; authorId: string; audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string }; durationMs: number; recordedAt?: Date };
+/**
+ * 011: a live note's transcript and final proposals, saved with the note in one step (FR-004); `proposals: null` when
+ * the final live run failed, so the note waits for the 006 extraction instead.
+ */
+export type LiveNote = { sessionId: string; transcript: string; proposals: StoredProposal[] | null };
+export type VoiceUpload = {
+  clientId: string;
+  parent: NoteParent | null;
+  authorId: string;
+  audio: { bytes: Uint8Array<ArrayBuffer>; mime: AudioMime; ext: string };
+  durationMs: number;
+  recordedAt?: Date;
+  live?: LiveNote;
+};
 
 const byClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
 
 /**
  * Stores the file and the note. Idempotent by the browser's `clientId`: a repeated upload (a lost answer, a second tab)
- * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox.
+ * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox. A live note
+ * (011) is stored transcribed, with its proposals and the link from its live session, in the same transaction.
  */
-export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt }: VoiceUpload): Promise<{ id: string; created: boolean }> {
+export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
   const existing = await byClientId(clientId);
-  if (existing) return { id: existing.id, created: false };
+  if (existing) return { id: existing.id, created: false, live: false };
   // The device's clock is trusted only within reason: not in the future, not before the retention window.
   const now = Date.now();
   const earliest = now - ((await recordingRetention()).days ?? 3650) * 86_400_000;
@@ -37,24 +52,63 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
   const id = randomUUID();
   const audioPath = `${id}.${audio.ext}`;
   await saveAudio(audioPath, audio.bytes);
-  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded, transcriptStatus: "pending" as const };
+  const proposals = live?.proposals;
+  const transcript = (attach: LiveNote | undefined) =>
+    attach
+      ? {
+          body: attach.transcript,
+          transcriptStatus: "done" as const,
+          extractionStatus: proposals === null ? (attach.transcript.trim() ? ("pending" as const) : ("none" as const)) : proposals?.length ? ("proposed" as const) : ("none" as const),
+          extractionVersion: proposals?.length ? 1 : 0,
+        }
+      : { transcriptStatus: "pending" as const };
+  const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded };
+  const insert = (withParent: boolean, attach: LiveNote | undefined) =>
+    db.transaction(async (tx) => {
+      const rows = await tx
+        .insert(note)
+        .values({ ...row, ...(withParent && parent), ...transcript(attach) })
+        .onConflictDoNothing({ target: note.clientId })
+        .returning({ id: note.id });
+      if (rows.length && attach) {
+        // One live session, one note: a second upload naming the same session gets no transcript from it.
+        const [linked] = await tx
+          .update(liveSession)
+          .set({ noteId: id })
+          .where(and(eq(liveSession.id, attach.sessionId), eq(liveSession.memberId, authorId), isNull(liveSession.noteId)))
+          .returning({ id: liveSession.id });
+        if (!linked) throw new LiveTaken();
+        if (proposals?.length) await tx.insert(voiceProposal).values(proposals.map((p) => ({ noteId: id, position: p.position, kind: p.kind, targetId: p.targetId, payload: p.payload, candidates: p.candidates })));
+      }
+      return { rows, live: Boolean(rows.length && attach) };
+    });
+  const attempt = async (attach: LiveNote | undefined) => {
+    try {
+      return await insert(Boolean(parent), attach);
+    } catch (error) {
+      if (!parent || !isForeignKeyViolation(error)) throw error;
+      return insert(false, attach);
+    }
+  };
   try {
     let inserted;
     try {
-      inserted = await db.insert(note).values({ ...row, ...parent }).onConflictDoNothing({ target: note.clientId }).returning({ id: note.id });
+      inserted = await attempt(live);
     } catch (error) {
-      if (!parent || !isForeignKeyViolation(error)) throw error;
-      inserted = await db.insert(note).values(row).onConflictDoNothing({ target: note.clientId }).returning({ id: note.id });
+      if (!(error instanceof LiveTaken)) throw error;
+      inserted = await attempt(undefined);
     }
-    if (inserted.length) return { id, created: true };
+    if (inserted.rows.length) return { id, created: true, live: inserted.live };
   } catch (error) {
     await deleteAudio(audioPath);
     throw error;
   }
   // The same note arrived twice at once: the other request stored it.
   await deleteAudio(audioPath);
-  return { id: (await byClientId(clientId)).id, created: false };
+  return { id: (await byClientId(clientId)).id, created: false, live: false };
 }
+
+class LiveTaken extends Error {}
 
 /** The playable file of a voice note: its stored name and type, or null (no such note, or the audio is gone). */
 export async function voiceAudio(id: string) {
@@ -153,7 +207,7 @@ export async function resumeExtractions() {
 }
 
 /** Names of the most recently changed people and companies, to bias recognition towards them (`keyterms` caps them). */
-async function recentNames() {
+export async function recentNames() {
   const [people, companies] = await Promise.all([
     db.select({ first: person.firstName, last: person.lastName, at: person.updatedAt }).from(person).orderBy(desc(person.updatedAt)).limit(MAX_TERMS),
     db.select({ name: company.name, at: company.updatedAt }).from(company).orderBy(desc(company.updatedAt)).limit(MAX_TERMS),

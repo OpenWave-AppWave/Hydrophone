@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
 import type { ViewConfig } from "../lib/views/config";
@@ -44,6 +44,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "ai_key_removed",
   "ai_settings_saved",
   "recording_retention_saved",
+  "live_voice_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -411,6 +412,48 @@ export const voiceChange = pgTable(
   ],
 );
 
+export const LIVE_OUTCOMES = ["note", "navigate", "search", "question", "unsupported", "discarded", "fallback"] as const;
+export const LIVE_TRANSPORTS = ["elevenlabs", "relay"] as const;
+
+/**
+ * 011: one live voice session (one tap of the microphone in live mode): usage per Warsaw day (FR-019) and, on the relay
+ * path, the single-use ticket (only its SHA-256, until consumed: SR-010). No transcript, no audio (SR-006).
+ */
+export const liveSession = pgTable(
+  "live_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    reservedSeconds: integer("reserved_seconds").notNull(),
+    chargedSeconds: integer("charged_seconds"),
+    lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(),
+    endedAt: timestamp("ended_at"),
+    outcome: text("outcome", { enum: LIVE_OUTCOMES }),
+    llmRuns: integer("llm_runs").notNull().default(0),
+    llmCost: doublePrecision("llm_cost").notNull().default(0),
+    noteId: uuid("note_id").references(() => note.id, { onDelete: "set null" }),
+    transport: text("transport", { enum: LIVE_TRANSPORTS }).notNull(),
+    language: text("language", { enum: ["pl", "en"] }).notNull(),
+    ticketHash: text("ticket_hash").unique(),
+    ticketExpiresAt: timestamp("ticket_expires_at"),
+    connectedAt: timestamp("connected_at"),
+    measuredSeconds: integer("measured_seconds"),
+  },
+  (table) => [
+    check("live_session_reserved_check", sql`${table.reservedSeconds} between 1 and 600`),
+    check("live_session_charged_check", sql`${table.chargedSeconds} >= 0 and ${table.chargedSeconds} <= ${table.reservedSeconds}`),
+    check("live_session_measured_check", sql`${table.measuredSeconds} >= 0 and ${table.measuredSeconds} <= ${table.reservedSeconds}`),
+    check("live_session_outcome_check", inList(table.outcome, LIVE_OUTCOMES)),
+    check("live_session_transport_check", inList(table.transport, LIVE_TRANSPORTS)),
+    check("live_session_language_check", sql`${table.language} in ('pl', 'en')`),
+    check("live_session_ticket_check", sql`${table.transport} = 'relay' or ${table.ticketHash} is null`),
+    index("live_session_member_day_idx").on(table.memberId, table.startedAt),
+  ],
+);
+
 export const REMINDER_STATUSES = ["sending", "sent", "failed"] as const;
 
 export const REMINDER_CHANNELS = ["email", "push"] as const;
@@ -528,13 +571,14 @@ export const savedViewDefault = pgTable(
   ],
 );
 
-export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push", "live_voice"] as const;
 
 /**
  * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`
  * and `elevenlabs` the provider keys (encrypted, with their last four characters), `ai_functions` provider and model per
  * function, `recording_retention` how long audio is kept (`{ days: number | null }`, null = forever), `web_push` the
- * VAPID key pair (private key encrypted; read only by `vapidKeys()` in push/send.ts).
+ * VAPID key pair (private key encrypted; read only by `vapidKeys()` in push/send.ts), `live_voice` the live minutes per
+ * member and day (`{ minutesPerDay, allowNonZdr? }`, 011).
  */
 export const appSetting = pgTable(
   "app_setting",

@@ -286,6 +286,25 @@
       "save": "Zapisz",
       "saved": "Nagrania są przechowywane przez {days, plural, one {# dzień} other {# dni}}.",
       "savedForever": "Nagrania są przechowywane bezterminowo."
+    },
+    "live": {
+      "title": "Głos na żywo",
+      "intro": "Słowa pojawiają się w trakcie mówienia, a proponowane zmiany jeszcze przed końcem nagrania. Każdy członek zespołu ma dziennie tyle minut podglądu na żywo; 0 go wyłącza. Bez minut na żywo mikrofon nagrywa jak dotąd.",
+      "pathA": "Aktywna ścieżka: bezpośrednio ElevenLabs (rozpoznawanie mowy używa ElevenLabs). Dźwięk płynie z przeglądarki do ElevenLabs.",
+      "pathB": "Aktywna ścieżka: OpenRouter Realtime przez przekaźnik Hydrophone. Dźwięk płynie przez przekaźnik do OpenRouter, który przekazuje go do ElevenLabs. Słowa kluczowe, np. nazwiska, nie są na tej ścieżce obsługiwane.",
+      "pathNone": "Brak ścieżki na żywo: ustaw powyżej rozpoznawanie mowy z ElevenLabs albo OpenRouter.",
+      "alpha": "OpenRouter Realtime jest w wersji alfa: jego warunki, ceny i limity mogą się zmienić.",
+      "historyNotice": "Transkrypcje na żywo mogą zostawać w historii konta ElevenLabs: nie udało się potwierdzić ich usuwania, więc głos na żywo jest wyłączony, dopóki nie ustawisz minut.",
+      "zdrNotice": "OpenRouter nie wymienia modelu na żywo wśród punktów bez przechowywania danych, więc głos na żywo pozostaje wyłączony, chyba że zezwolisz na niego poniżej.",
+      "zdrOk": "OpenRouter wymienia model na żywo wśród punktów bez przechowywania danych.",
+      "balance": "OpenRouter blokuje 0,50 USD salda na każdą trwającą sesję na żywo: trzymaj około 1 USD na każdą osobę nagrywającą w tym samym czasie.",
+      "retention": "Tekst na żywo jest tylko w pamięci serwera do zapisania notatki; nagranie jest przechowywane jak każde inne.",
+      "minutes": "Minuty na żywo na osobę dziennie",
+      "minutesHelp": "Od 0 do 600.",
+      "default": "Jeszcze nie ustawiono: domyślnie {minutes, plural, =0 {wyłączone} one {# minuta} few {# minuty} many {# minut} other {# minuty}}.",
+      "allowNonZdr": "Zezwól na głos na żywo przez OpenRouter bez potwierdzonego braku przechowywania danych",
+      "save": "Zapisz",
+      "saved": "{minutes, plural, =0 {Głos na żywo jest wyłączony.} one {Głos na żywo: # minuta na osobę dziennie.} few {Głos na żywo: # minuty na osobę dziennie.} many {Głos na żywo: # minut na osobę dziennie.} other {Głos na żywo: # minuty na osobę dziennie.}}"
     }
   },
   "connection": {
@@ -473,7 +492,8 @@
     "view_name_required": "Wpisz nazwę (do 100 znaków).",
     "invalid_subscription": "Przeglądarka przekazała nieprawidłową subskrypcję powiadomień. Spróbuj ponownie.",
     "push_unavailable": "Powiadomienia są teraz niedostępne na tym serwerze.",
-    "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później."
+    "push_failed": "Nie udało się wysłać powiadomienia testowego. Spróbuj później.",
+    "live_minutes_invalid": "Wpisz pełne minuty od 0 do 600."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -880,6 +900,61 @@
       "field": "{field}: {before} → {after}",
       "linkChanged": "{field}: zmieniono",
       "fromVoice": "z notatki głosowej"
+    },
+    "live": {
+      "region": "Transkrypcja na żywo",
+      "connecting": "Łączę podgląd na żywo…",
+      "listening": "Słucham",
+      "started": "Nagrywanie, transkrypcja na żywo włączona.",
+      "minutesLeft": "Na dziś {minutes, plural, one {została # min} few {zostały # min} many {zostało # min} other {zostało # min}} podglądu na żywo",
+      "empty": "Tu pojawią się Twoje słowa, kiedy zaczniesz mówić.",
+      "proposalsTitle": "Proponowane do tej pory",
+      "noLlm": "Propozycje pojawią się tutaj, gdy w <link>Integracjach</link> będzie ustawiony model językowy.",
+      "close": "Zamknij",
+      "finishing": "Kończę transkrypcję…",
+      "summary": "{count, plural, =0 {Transkrypcja gotowa, bez proponowanych zmian.} one {Transkrypcja gotowa, # proponowana zmiana.} few {Transkrypcja gotowa, # proponowane zmiany.} many {Transkrypcja gotowa, # proponowanych zmian.} other {Transkrypcja gotowa, # proponowanej zmiany.}}",
+      "saved": "Notatka głosowa zapisana razem z transkrypcją.",
+      "savedOffline": "Zapisano na tym urządzeniu. Przejrzysz ją, gdy zostanie wysłana.",
+      "noProposals": "Brak proponowanych zmian dla tej notatki.",
+      "proposalsLater": "Proponowane zmiany za chwilę pojawią się przy notatce.",
+      "loading": "Wczytuję proponowane zmiany…",
+      "lost": "Podgląd na żywo przerwany, nagrywanie trwa. Transkrypcja powstanie po zatrzymaniu.",
+      "limit": "Wykorzystano dzisiejszy limit podglądu na żywo, nagrywanie trwa. Transkrypcja powstanie po zatrzymaniu.",
+      "refused": {
+        "live_used_up": "Podgląd na żywo wykorzystany na dziś; transkrypcja powstanie po zatrzymaniu.",
+        "zdr": "Podgląd na żywo jest wyłączony: OpenRouter nie potwierdza dla niego braku przechowywania danych. Członek zespołu może go włączyć w Integracjach.",
+        "access_denied": "Podgląd na żywo nie jest dostępny dla tego konta OpenRouter; transkrypcja powstanie po zatrzymaniu.",
+        "quota_exceeded": "Saldo u dostawcy nie wystarcza na sesję na żywo; transkrypcja powstanie po zatrzymaniu.",
+        "rate_limited": "Za dużo sesji na żywo naraz; transkrypcja powstanie po zatrzymaniu.",
+        "connection": "Nie udało się połączyć podglądu na żywo; transkrypcja powstanie po zatrzymaniu."
+      },
+      "opening": "Otwieram {name}",
+      "choose": "Pasuje kilka rekordów. O który chodziło?",
+      "searching": "Szukam „{text}” w: {list}",
+      "unsupported": "Tego jeszcze nie potrafię. Spróbuj na przykład:",
+      "examples": {
+        "open": "Pokaż Acme",
+        "tasks": "Co mam na dziś?",
+        "question": "Ile mam otwartych szans w negocjacjach?"
+      },
+      "saveAsNote": "Zapisz jako notatkę",
+      "savedAsNote": "Zapisano jako notatkę głosową.",
+      "lists": {
+        "people": "osoby",
+        "companies": "firmy",
+        "deals": "szanse",
+        "tasks": "zadania"
+      }
+    },
+    "answers": {
+      "open_deals": "{count, plural, =0 {Brak otwartych szans} one {# otwarta szansa} few {# otwarte szanse} many {# otwartych szans} other {# otwartej szansy}}{stage, select, none {} other { w etapie {stage}}}{about, select, none {} other { z {about}}}{mine, select, yes { (Twoje)} other {}}.",
+      "deals_closing": "{count, plural, =0 {Brak otwartych szans} one {# otwarta szansa} few {# otwarte szanse} many {# otwartych szans} other {# otwartej szansy}} {window, select, this_week {do zamknięcia w tym tygodniu} this_month {do zamknięcia w tym miesiącu} next_month {do zamknięcia w przyszłym miesiącu} other {po planowanym terminie zamknięcia}}.",
+      "my_tasks": "{count, plural, =0 {Nie masz otwartych zadań} one {Masz # otwarte zadanie} few {Masz # otwarte zadania} many {Masz # otwartych zadań} other {Masz # otwartego zadania}} {window, select, today {na dziś} tomorrow {na jutro} this_week {w tym tygodniu} overdue {po terminie} other {łącznie}}.",
+      "last_contact": "{date, select, none {Nie było jeszcze rozmowy: {name}.} other {Ostatnia rozmowa – {name}: {when}, {author}.}} {open, plural, =0 {Brak otwartych zadań.} one {# otwarte zadanie.} few {# otwarte zadania.} many {# otwartych zadań.} other {# otwartego zadania.}}",
+      "won_lost": "{count, plural, =0 {Brak szans} one {# szansa} few {# szanse} many {# szans} other {# szansy}} {outcome, select, won {wygranych} other {przegranych}} {period, select, this_month {w tym miesiącu} last_month {w zeszłym miesiącu} this_quarter {w tym kwartale} other {w tym roku}}.",
+      "choice": "Pasuje kilka rekordów. O który chodziło?",
+      "total": "Razem: {amounts}",
+      "more": "Zobacz całą listę"
     }
   },
   "settings": {

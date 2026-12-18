@@ -6,8 +6,16 @@ import type { AiProvider } from "@/lib/ai/models";
  * Errors leave this module as short codes; provider error bodies are read only to tell a missing model or voice apart
  * and are never returned or logged.
  */
-const DEFAULT_BASES = { openrouter: "https://openrouter.ai/api/v1", elevenlabs: "https://api.elevenlabs.io", elevenlabsEu: "https://api.eu.residency.elevenlabs.io" };
+const DEFAULT_BASES = {
+  openrouter: "https://openrouter.ai/api/v1",
+  elevenlabs: "https://api.elevenlabs.io",
+  elevenlabsEu: "https://api.eu.residency.elevenlabs.io",
+  // 011: the browser's own realtime socket on path (a) (SR-007).
+  elevenlabsRealtime: "wss://api.elevenlabs.io",
+  elevenlabsRealtimeEu: "wss://api.eu.residency.elevenlabs.io",
+};
 type Base = keyof typeof DEFAULT_BASES;
+const LOOPBACK = ["localhost", "127.0.0.1"];
 
 const TIMEOUT_MS = 20_000;
 const MAX_ANSWER = 2 * 1024 * 1024;
@@ -26,10 +34,12 @@ export class AiError extends Error {
 /**
  * Test hook (local compose only, like ADTsunami's ADS_TEST_HOST): OPENROUTER_API_URL and ELEVENLABS_API_URL replace the
  * hosts only when both are set and their host is exactly AI_TEST_HOST. Anything else is a configuration error, so keys
- * never go elsewhere.
+ * never go elsewhere. ELEVENLABS_REALTIME_URL (011) is where the browser opens the ElevenLabs realtime socket in tests:
+ * only next to AI_TEST_HOST and only on the loopback (the browser runs on the host, not in compose).
  */
 export function resolveBases(env: Record<string, string | undefined>): Record<Base, string> {
-  const { AI_TEST_HOST: host, OPENROUTER_API_URL: openrouter, ELEVENLABS_API_URL: elevenlabs } = env;
+  const { AI_TEST_HOST: host, OPENROUTER_API_URL: openrouter, ELEVENLABS_API_URL: elevenlabs, ELEVENLABS_REALTIME_URL: realtime } = env;
+  if (realtime && (!host || !LOOPBACK.includes(new URL(realtime).hostname))) throw new Error("ELEVENLABS_REALTIME_URL needs AI_TEST_HOST and a localhost or 127.0.0.1 host");
   if (!host && !openrouter && !elevenlabs) return { ...DEFAULT_BASES };
   if (!host || !openrouter || !elevenlabs) throw new Error("AI_TEST_HOST, OPENROUTER_API_URL and ELEVENLABS_API_URL must be set together");
   // A compose service name only: a public host name or address in AI_TEST_HOST could send keys out of the machine.
@@ -38,7 +48,8 @@ export function resolveBases(env: Record<string, string | undefined>): Record<Ba
     if (new URL(url).hostname !== host) throw new Error("OPENROUTER_API_URL and ELEVENLABS_API_URL must point at AI_TEST_HOST");
   }
   const eleven = elevenlabs.replace(/\/$/, "");
-  return { openrouter: openrouter.replace(/\/$/, ""), elevenlabs: eleven, elevenlabsEu: eleven };
+  const socket = (realtime ?? eleven).replace(/\/$/, "").replace(/^http/, "ws");
+  return { openrouter: openrouter.replace(/\/$/, ""), elevenlabs: eleven, elevenlabsEu: eleven, elevenlabsRealtime: socket, elevenlabsRealtimeEu: socket };
 }
 
 let bases: Record<Base, string> | undefined;
@@ -48,6 +59,22 @@ function base(name: Base) {
     if (bases.openrouter !== DEFAULT_BASES.openrouter) console.warn(`AI_TEST_HOST is set (${process.env.AI_TEST_HOST}): AI calls go to a test server; never use this in production`);
   }
   return bases[name];
+}
+
+/**
+ * 011: the realtime speech-to-text socket. ElevenLabs: the browser's endpoint (EU residency host for an EU key);
+ * OpenRouter: the relay's upstream, derived from the HTTP base (`…/api/v1` → `…/api/alpha/realtime`).
+ */
+export function realtimeUrl(provider: "elevenlabs" | "openrouter", eu = false) {
+  if (provider === "openrouter") return `${base("openrouter").replace(/^http/, "ws").replace(/\/v1$/, "")}/alpha/realtime`;
+  return `${base(eu ? "elevenlabsRealtimeEu" : "elevenlabsRealtime")}/v1/speech-to-text/realtime`;
+}
+
+/** 011: the relay's browser endpoint: LIVE_RELAY_URL, else `/live` on the app's own host (wss for https). */
+export function relayUrl(env: Record<string, string | undefined> = process.env) {
+  if (env.LIVE_RELAY_URL) return env.LIVE_RELAY_URL;
+  const app = new URL(env.BETTER_AUTH_URL ?? "http://localhost:3003");
+  return `${app.protocol === "https:" ? "wss" : "ws"}://${app.host}/live`;
 }
 
 /** The code for a refused request; `body` is only searched, never kept. */

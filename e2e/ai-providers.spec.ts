@@ -81,8 +81,9 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await page.getByRole("button", { name: "Save functions" }).click();
   await expect(toast(page, "Functions saved.")).toBeVisible();
 
-  const log = (await (await page.request.get(FAKE_LOG)).json()) as { path: string; body: { provider?: { zdr?: boolean } } }[];
-  const posts = log.filter((entry) => entry.path.startsWith("/openrouter/") && entry.path !== "/openrouter/api/v1/key");
+  const log = (await (await page.request.get(FAKE_LOG)).json()) as { method: string; path: string; body: { provider?: { zdr?: boolean } } }[];
+  // Requests that send data; reads (the key check, 011's ZDR endpoint list) carry no body.
+  const posts = log.filter((entry) => entry.method === "POST" && entry.path.startsWith("/openrouter/"));
   expect(posts.length).toBeGreaterThan(0);
   for (const entry of posts) expect(entry.body.provider?.zdr, entry.path).toBe(true);
 

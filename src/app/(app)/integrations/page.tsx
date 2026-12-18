@@ -1,13 +1,15 @@
-import { AudioLines, Mail, Mic } from "lucide-react";
+import { AudioLines, Mail, Mic, Radio } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { AI_PROVIDERS } from "@/lib/ai/models";
-import { providerStatus } from "@/lib/ai/settings";
+import { aiConfig, providerStatus } from "@/lib/ai/settings";
+import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
 import { recordingRetention } from "@/lib/voice-notes";
 import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { LiveVoiceForm } from "./live-voice-form";
 import { RetentionForm } from "./retention-form";
 import { SmtpForm } from "./smtp-form";
 
@@ -17,7 +19,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, t, format] = await Promise.all([smtpStatus(), providerStatus(), recordingRetention(), getTranslations("integrations"), getFormatter()]);
+  const [smtp, ai, retention, live, { stt }, t, format] = await Promise.all([
+    smtpStatus(),
+    providerStatus(),
+    recordingRetention(),
+    liveVoiceSetting(),
+    aiConfig(),
+    getTranslations("integrations"),
+    getFormatter(),
+  ]);
+  // 011: the live path follows the speech function's provider (FR-001, FR-028); its gate notice names the failed check.
+  const path = !stt.key ? null : stt.provider === "elevenlabs" ? "elevenlabs" : "relay";
+  const zdr = path === "relay" && stt.key ? await zdrAllowed(stt.key) : null;
   const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
   const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
@@ -105,6 +118,28 @@ export default async function IntegrationsPage() {
         </div>
         {retention.updatedAt && <p className="text-xs text-muted-foreground">{changed(retention.updatedBy, retention.updatedAt)}</p>}
         <RetentionForm days={retention.days} />
+      </section>
+      <section aria-labelledby="live-title" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <Radio aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="live-title" className="text-base font-semibold">
+              {t("live.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">{t("live.intro")}</p>
+        </div>
+        <div className="grid gap-1.5 text-sm">
+          <p>{t(path === "elevenlabs" ? "live.pathA" : path === "relay" ? "live.pathB" : "live.pathNone")}</p>
+          {path === "relay" && <p className="text-text-secondary">{t("live.alpha")}</p>}
+          {path === "elevenlabs" && HISTORY_UNVERIFIED && <p className="text-warning">{t("live.historyNotice")}</p>}
+          {path === "relay" && <p className={zdr ? "text-text-secondary" : "text-warning"}>{t(zdr ? "live.zdrOk" : "live.zdrNotice")}</p>}
+          {path === "relay" && <p className="text-text-secondary">{t("live.balance")}</p>}
+          <p className="text-text-secondary">{t("live.retention")}</p>
+          {live.minutesPerDay === null && path && <p className="text-xs text-muted-foreground">{t("live.default", { minutes: liveMinutes(live, path) })}</p>}
+        </div>
+        {live.updatedAt && <p className="text-xs text-muted-foreground">{changed(live.updatedBy, live.updatedAt)}</p>}
+        <LiveVoiceForm minutes={path ? liveMinutes(live, path) : (live.minutesPerDay ?? 0)} allowNonZdr={live.allowNonZdr} showOptIn={path === "relay" && (!zdr || live.allowNonZdr)} />
       </section>
     </div>
   );

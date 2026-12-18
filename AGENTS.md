@@ -18,9 +18,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 | Purpose | Command |
 |---|---|
 | Install | `pnpm install --frozen-lockfile` |
-| Local stack (db, web, worker, GreenMail) | `docker compose up --build -d --wait` (web on 3003, Postgres on 5435, GreenMail IMAPS on 3995; needs `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`) |
+| Local stack (db, web, worker, relay, GreenMail, fake AI) | `docker compose up --build -d --wait` (web on 3003, Postgres on 5435, GreenMail IMAPS on 3995, fake AI on 3006, live voice relay on 3008; needs `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`) |
 | Dev on the host | `docker compose up -d db && pnpm db:migrate`, then `pnpm dev` (port 3003) and `pnpm dev:worker` |
-| Build | `pnpm build && pnpm build:server` (worker, cli, migrate bundles in `dist/`) |
+| Build | `pnpm build && pnpm build:server` (worker, cli, migrate and relay bundles in `dist/`; the relay runs as `node relay.mjs`) |
 | Lint / types | `pnpm lint`, `pnpm typecheck` |
 | Unit tests | `pnpm test` |
 | Data-layer tests | `pnpm test:db` (needs the compose db) |
@@ -54,6 +54,14 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   side is `components/push-device.ts` and `push-sync.tsx`.
 - `src/lib/extraction`: proposed CRM changes from a voice note's transcript (context, prompt, normalise, the `extract`
   job in `run.ts`, confirm/Undo/Dismiss in `apply.ts`); the LLM call is `src/lib/ai/chat.ts`.
+- `src/lib/live`: live voice (011): the minutes setting, daily usage and the ZDR gate (`settings.ts`), the mint of an
+  ElevenLabs token or a relay ticket (`mint.ts`), the in-memory session state with keyed incremental proposals
+  (`sessions.ts`, `keys.ts`, `prompt.ts`, `schema.ts`), intents (`intent.ts`) and the named read-only questions
+  (`queries.ts`). Routes under `src/app/api/voice/live`. Browser side: `components/recorder/live.ts` (worklet
+  `public/audio-worklet.js`, the two transports) and `live-panel.tsx`.
+- `src/relay`: the live voice relay (path b), its own process and compose service `relay`: browser WebSockets on
+  `/live` (ticket in the first frame, exact Origin check, frame and rate limits) to OpenRouter Realtime with the stored
+  key. `protocol.ts` (live protocol v1) is shared with the browser.
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md (copied from
   `../design-system/components`).
@@ -117,8 +125,14 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 
 ## Gotchas
 
-- Local ports are 3003 (web), 5435 (Postgres) and 3995 (GreenMail IMAPS), so the stack runs next to MailOcean and
-  ADTsunami.
+- Local ports are 3003 (web), 5435 (Postgres), 3995 (GreenMail IMAPS), 3006 (fake AI) and 3008 (live voice relay; 3007
+  is the owner's demo), so the stack runs next to MailOcean and ADTsunami.
+- Live voice test hooks (compose.dev.yaml): `ELEVENLABS_REALTIME_URL` (the fake ElevenLabs realtime socket, accepted
+  only with `AI_TEST_HOST` and a loopback host) and `LIVE_RELAY_URL` (the relay as the browser reaches it, default
+  `wss://<BETTER_AUTH_URL host>/live`). Both also widen `connect-src` exactly (`src/proxy.ts`). The fake's realtime
+  scripts are chosen with `POST http://localhost:3006/__live`.
+- Live session state (keys, aliases, the final transcript before upload) lives in the web process's memory, like
+  `rate-limit.ts`: correct for the single web container; a restart only sends notes through the 005/006 path.
 - `ENCRYPTION_KEYS` must be set (compose fails fast without it); losing the key makes stored secrets unreadable.
 - Server Components cannot refresh cookies; `AccountMenu` calls `authClient.getSession()` once per load so the 7-day
   session renews.

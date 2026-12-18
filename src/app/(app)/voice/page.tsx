@@ -6,11 +6,8 @@ import { PageHeader } from "@/components/page-header";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
-import { companyOptions } from "@/lib/companies";
-import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
-import { dealOptions } from "@/lib/deals";
-import { personOptions } from "@/lib/people";
+import { recordOptions } from "@/lib/extraction/read";
 import { requireMember } from "@/lib/session";
 import { voiceInbox } from "@/lib/voice-notes";
 import { AssignForm } from "./assign-form";
@@ -22,19 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Voice notes recorded outside a record's page (to assign) and those whose transcription failed (to retry). */
 export default async function VoiceInboxPage() {
   await requireMember();
-  const [notes, people, companies, deals, t, format] = await Promise.all([
-    withoutQueryValues(voiceInbox()),
-    withoutQueryValues(personOptions()),
-    withoutQueryValues(companyOptions()),
-    withoutQueryValues(dealOptions()),
-    getTranslations(),
-    getFormatter(),
-  ]);
-  const options = {
-    person: people.map((p) => ({ id: p.id, label: fullName(p) })),
-    company: companies.map((c) => ({ id: c.id, label: c.name })),
-    deal: deals.map((d) => ({ id: d.id, label: d.title })),
-  };
+  const [notes, options, t, format] = await Promise.all([withoutQueryValues(voiceInbox()), recordOptions(), getTranslations(), getFormatter()]);
   const canSuggest = notes.some((n) => n.extractionStatus === "none" && n.body) && Boolean((await aiConfig()).llm.key);
   const now = new Date();
   return (

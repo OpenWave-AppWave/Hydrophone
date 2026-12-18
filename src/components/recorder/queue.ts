@@ -14,6 +14,8 @@ export type Pending = {
   createdAt: number;
   // Set when the server refused the recording itself (too large, not audio): kept until the member discards it.
   error?: string;
+  // 011: the live session whose transcript the server attaches; only an id, the text stays on the server.
+  liveSessionId?: string;
 };
 
 const DB_NAME = "hydrophone-voice";
@@ -83,6 +85,7 @@ export async function uploadNow(item: Pending) {
     form.set("parentType", item.parent.type);
     form.set("parentId", item.parent.id);
   }
+  if (item.liveSessionId) form.set("liveSessionId", item.liveSessionId);
   // The server names the file itself; only the type matters.
   form.set("file", item.blob, "recording");
   let response: Response;

@@ -1,0 +1,131 @@
+import { EventEmitter } from "node:events";
+import { type AddressInfo, createConnection } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
+import { createRelay } from "@/relay/index";
+import type { Deps } from "@/relay/session";
+
+const ORIGIN = "http://localhost:3003";
+const deps: Deps = {
+  consume: async () => null,
+  key: async () => null,
+  allowed: async () => false,
+  connect: () => {
+    throw new Error("no upstream in this test");
+  },
+  measured: async () => undefined,
+  log: () => {},
+};
+
+let close: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+async function start(using = deps) {
+  const relay = createRelay({ origin: ORIGIN, deps: using });
+  await new Promise<void>((resolve) => relay.server.listen(0, "127.0.0.1", resolve));
+  const { port } = relay.server.address() as AddressInfo;
+  const sockets: WebSocket[] = [];
+  close = async () => {
+    for (const s of sockets) s.terminate();
+    await new Promise((resolve) => relay.server.close(resolve));
+  };
+  /** Opens a socket; resolves to "open" or the refused HTTP status. */
+  const connect = (path = "/live", origin = ORIGIN) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin });
+    sockets.push(ws);
+    const { promise, resolve } = Promise.withResolvers<"open" | number>();
+    ws.on("open", () => resolve("open"));
+    ws.on("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0));
+    ws.on("error", () => resolve(0));
+    return { ws, result: promise };
+  };
+  return { relay, port, connect };
+}
+
+describe("relay server", () => {
+  it("answers /health and nothing else over HTTP", async () => {
+    const { port } = await start();
+    expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
+    expect((await fetch(`http://127.0.0.1:${port}/live`)).status).toBe(404);
+  });
+
+  it("upgrades only /live from exactly the app's origin", async () => {
+    const { connect } = await start();
+    expect(await connect("/live", "https://evil.example").result).toBe(403);
+    expect(await connect("/live", "http://localhost:3003.evil.example").result).toBe(403);
+    expect(await connect("/live", "null").result).toBe(403);
+    expect(await connect("/other").result).toBe(404);
+    expect(await connect("/live/../x").result).toBe(404);
+    expect(await connect("/live?ticket=x").result).toBe("open");
+  });
+
+  it("refuses sockets past 20 unauthenticated ones", async () => {
+    const { connect, relay } = await start();
+    const opened = await Promise.all(Array.from({ length: 20 }, () => connect().result));
+    expect(opened.every((r) => r === "open")).toBe(true);
+    expect(relay.counts()).toEqual({ open: 20, unauthenticated: 20 });
+    expect(await connect().result).toBe(403);
+  });
+
+  it("does not count handshakes that never complete: missing key, wrong version, closed mid-upgrade", async () => {
+    const { connect, relay, port } = await start();
+    const raw = (headers: string, end = false) => {
+      const { promise, resolve } = Promise.withResolvers<string>();
+      const socket = createConnection(port, "127.0.0.1", () => {
+        socket.write(`GET /live HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGIN}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n${headers}\r\n`);
+        if (end) socket.destroy();
+      });
+      let answer = "";
+      socket.on("data", (d) => (answer += d.toString()));
+      socket.on("close", () => resolve(answer.split("\r\n")[0]));
+      socket.on("error", () => resolve(answer));
+      return promise;
+    };
+    const key = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+    for (let i = 0; i < 25; i++) {
+      expect(await raw("Sec-WebSocket-Version: 13\r\n")).toMatch(/^HTTP\/1\.1 400/);
+      expect(await raw(`${key}Sec-WebSocket-Version: 7\r\n`)).toMatch(/^HTTP\/1\.1 400/);
+      await raw(`${key}Sec-WebSocket-Version: 13\r\n`, true);
+    }
+    await expect.poll(() => relay.counts()).toEqual({ open: 0, unauthenticated: 0 });
+    // The caps are still free for real browsers.
+    expect(await connect().result).toBe("open");
+  });
+
+  it("refuses sockets past 50 open ones", async () => {
+    let n = 0;
+    // Each socket authenticates as another member and waits for an upstream that never becomes ready.
+    const stalled = () => Object.assign(new EventEmitter(), { send() {}, close() {}, terminate() {}, bufferedAmount: 0, readyState: 0 });
+    const { connect, relay } = await start({
+      ...deps,
+      consume: async () => ({ id: "11111111-1111-4111-8111-111111111111", memberId: `cap-${n++}`, reservedSeconds: 60, language: "pl" }),
+      key: async () => "key",
+      allowed: async () => true,
+      connect: () => stalled() as never,
+    });
+    for (let batch = 0; batch < 5; batch++) {
+      const sockets = Array.from({ length: 10 }, () => connect());
+      for (const s of sockets) expect(await s.result).toBe("open");
+      for (const s of sockets) s.ws.send(JSON.stringify({ type: "auth", v: 1, ticket: "a".repeat(43) }));
+      await expect.poll(() => relay.counts().unauthenticated).toBe(0);
+    }
+    expect(relay.counts().open).toBe(50);
+    expect(await connect().result).toBe(403);
+  });
+
+  it("tells every open socket server_restart with 1012", async () => {
+    const { connect, relay } = await start();
+    const { ws, result } = connect();
+    expect(await result).toBe("open");
+    const { promise, resolve } = Promise.withResolvers<{ code: number; frame: string }>();
+    let frame = "";
+    ws.on("message", (data) => (frame = data.toString()));
+    ws.on("close", (code) => resolve({ code, frame }));
+    relay.restart();
+    expect(await promise).toEqual({ code: 1012, frame: JSON.stringify({ type: "error", code: "server_restart" }) });
+    expect(relay.counts()).toEqual({ open: 0, unauthenticated: 0 });
+  });
+});

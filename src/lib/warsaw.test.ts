@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, warsawHour, warsawToday } from "@/lib/warsaw";
+import { addDays, warsawHour, warsawMidnight, warsawToday } from "@/lib/warsaw";
 
 describe("Warsaw calendar days", () => {
   it("a late UTC evening is already the next day in Warsaw", () => {
@@ -18,6 +18,13 @@ describe("Warsaw calendar days", () => {
     expect(warsawHour(new Date("2026-10-25T05:59:00Z"))).toBe(6);
     expect(warsawHour(new Date("2026-10-25T06:00:00Z"))).toBe(7);
     expect(warsawHour(new Date("2026-12-17T00:00:00Z"))).toBe(1);
+  });
+
+  it("finds the instant a Warsaw day starts in winter, in summer and on DST days", () => {
+    expect(warsawMidnight("2026-12-18").toISOString()).toBe("2026-12-17T23:00:00.000Z");
+    expect(warsawMidnight("2026-07-01").toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    expect(warsawMidnight("2026-03-29").toISOString()).toBe("2026-03-28T23:00:00.000Z");
+    expect(warsawMidnight("2026-10-25").toISOString()).toBe("2026-10-24T22:00:00.000Z");
   });
 
   it("adds days across DST, month and year ends", () => {

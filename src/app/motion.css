@@ -115,6 +115,60 @@
   }
 }
 
+@layer components {
+  /* Voice orb (live recording): one element whose size follows the microphone level, `--level` 0–1, set from the
+     level meter once per animation frame. Only `scale` and the ring's opacity change; no keyframes. Under reduced
+     motion it is hidden and the static `voice-level` bar shows the level instead. */
+  .voice-orb {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--brand) 55%, white), var(--brand));
+    scale: calc(1 + var(--level, 0) * 0.35);
+    transition: scale var(--dur-micro) linear;
+  }
+  .voice-orb::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: color-mix(in oklab, var(--brand) 35%, transparent);
+    opacity: var(--level, 0);
+    transition: opacity var(--dur-micro) linear;
+  }
+  .voice-level {
+    display: none;
+    height: 0.375rem;
+    width: 4rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background-color: var(--muted);
+  }
+  .voice-level::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: var(--brand-ink);
+    transform-origin: left;
+    transform: scaleX(var(--level, 0));
+    /* Static: it changes every frame, and the reduced-motion rule would turn each change into a 0.01 ms transition. */
+    transition-property: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb {
+    display: none;
+  }
+  .voice-level {
+    display: block;
+  }
+}
+
 /* View transitions (React <ViewTransition>): the page stays clickable, shared names morph, the rest crossfades fast. */
 ::view-transition {
   pointer-events: none;

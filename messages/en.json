@@ -286,6 +286,25 @@
       "save": "Save",
       "saved": "Recordings are kept for {days, plural, one {# day} other {# days}}.",
       "savedForever": "Recordings are kept forever."
+    },
+    "live": {
+      "title": "Live voice",
+      "intro": "Words appear while a member speaks, and proposed changes during speech. Each member gets these minutes of live preview per day; 0 turns it off. Without live minutes the microphone records as before.",
+      "pathA": "Active path: ElevenLabs directly (the speech function uses ElevenLabs). Audio goes from the browser to ElevenLabs.",
+      "pathB": "Active path: OpenRouter Realtime through Hydrophone's relay. Audio goes through the relay to OpenRouter, which passes it to ElevenLabs. Keywords such as names are not supported on this path.",
+      "pathNone": "No live path: set up speech to text with ElevenLabs or OpenRouter above.",
+      "alpha": "OpenRouter Realtime is in alpha: its terms, prices and limits may change.",
+      "historyNotice": "Live transcripts may stay in the ElevenLabs account history: deleting them could not be confirmed, so live voice is off until you set the minutes.",
+      "zdrNotice": "OpenRouter does not list the live model among its zero-data-retention endpoints, so live voice stays off unless you allow it below.",
+      "zdrOk": "OpenRouter lists the live model among its zero-data-retention endpoints.",
+      "balance": "OpenRouter holds $0.50 of the balance for each live session while it runs: keep about $1 per member recording at the same time.",
+      "retention": "Live text is kept only in the server's memory until the note is saved; the recording is kept like any other.",
+      "minutes": "Live minutes per member per day",
+      "minutesHelp": "From 0 to 600.",
+      "default": "Not set yet: {minutes, plural, =0 {off} one {# minute} other {# minutes}} by default.",
+      "allowNonZdr": "Allow live voice through OpenRouter without confirmed zero data retention",
+      "save": "Save",
+      "saved": "{minutes, plural, =0 {Live voice is off.} one {Live voice: # minute per member per day.} other {Live voice: # minutes per member per day.}}"
     }
   },
   "connection": {
@@ -473,7 +492,8 @@
     "view_name_required": "Enter a name (up to 100 characters).",
     "invalid_subscription": "This browser's notification subscription was refused. Try again.",
     "push_unavailable": "Notifications are unavailable on this server right now.",
-    "push_failed": "The test notification could not be sent. Try again later."
+    "push_failed": "The test notification could not be sent. Try again later.",
+    "live_minutes_invalid": "Enter whole minutes from 0 to 600."
   },
   "offline": {
     "title": "You are offline",
@@ -880,6 +900,61 @@
       "field": "{field}: {before} → {after}",
       "linkChanged": "{field} changed",
       "fromVoice": "from voice note"
+    },
+    "live": {
+      "region": "Live transcript",
+      "connecting": "Connecting the live preview…",
+      "listening": "Listening",
+      "started": "Recording, live transcript on.",
+      "minutesLeft": "{minutes, plural, one {# min} other {# min}} of live preview left today",
+      "empty": "Your words appear here as you speak.",
+      "proposalsTitle": "Proposed so far",
+      "noLlm": "Proposals appear here once a language model is set up in <link>Integrations</link>.",
+      "close": "Close",
+      "finishing": "Finishing the transcript…",
+      "summary": "{count, plural, =0 {Transcript ready, no proposed changes.} one {Transcript ready, # proposed change.} other {Transcript ready, # proposed changes.}}",
+      "saved": "Voice note saved with its transcript.",
+      "savedOffline": "Saved on this device. You can review it once it is uploaded.",
+      "noProposals": "No changes suggested for this note.",
+      "proposalsLater": "The proposed changes appear on the note in a moment.",
+      "loading": "Loading the proposed changes…",
+      "lost": "Live preview lost, still recording. The note is transcribed after you stop.",
+      "limit": "Live preview limit for today reached, still recording. The note is transcribed after you stop.",
+      "refused": {
+        "live_used_up": "Live preview used up for today; the note is transcribed after you stop.",
+        "zdr": "Live preview is off: OpenRouter does not confirm zero data retention for it. A member can allow it in Integrations.",
+        "access_denied": "Live preview is not available for this OpenRouter account; the note is transcribed after you stop.",
+        "quota_exceeded": "The provider's balance does not cover a live session; the note is transcribed after you stop.",
+        "rate_limited": "Too many live sessions at once; the note is transcribed after you stop.",
+        "connection": "Live preview could not connect; the note is transcribed after you stop."
+      },
+      "opening": "Opening {name}",
+      "choose": "Several records match. Which one did you mean?",
+      "searching": "Searching {list} for “{text}”",
+      "unsupported": "I can't do that yet. Try one of these:",
+      "examples": {
+        "open": "Show Acme",
+        "tasks": "What do I have today?",
+        "question": "How many open deals do I have in negotiation?"
+      },
+      "saveAsNote": "Save as note instead",
+      "savedAsNote": "Saved as a voice note.",
+      "lists": {
+        "people": "people",
+        "companies": "companies",
+        "deals": "deals",
+        "tasks": "tasks"
+      }
+    },
+    "answers": {
+      "open_deals": "{count, plural, =0 {No open deals} one {# open deal} other {# open deals}}{stage, select, none {} other { in stage {stage}}}{about, select, none {} other { with {about}}}{mine, select, yes { (yours)} other {}}.",
+      "deals_closing": "{count, plural, =0 {No open deals} one {# open deal} other {# open deals}} {window, select, this_week {to close this week} this_month {to close this month} next_month {to close next month} other {past their expected close}}.",
+      "my_tasks": "{count, plural, =0 {You have no open tasks} one {You have # open task} other {You have # open tasks}} {window, select, today {for today} tomorrow {for tomorrow} this_week {this week} overdue {overdue} other {in total}}.",
+      "last_contact": "{date, select, none {No conversation with {name} yet.} other {Last conversation with {name}: {when}, {author}.}} {open, plural, =0 {No open tasks.} one {# open task.} other {# open tasks.}}",
+      "won_lost": "{count, plural, =0 {No deals} one {# deal} other {# deals}} {outcome, select, won {won} other {lost}} {period, select, this_month {this month} last_month {last month} this_quarter {this quarter} other {this year}}.",
+      "choice": "Several records match. Which one did you mean?",
+      "total": "Total: {amounts}",
+      "more": "See the full list"
     }
   },
   "settings": {

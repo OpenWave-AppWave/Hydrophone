@@ -7,7 +7,7 @@
     "dev": "next dev -p 3003",
     "dev:worker": "pnpm build:server && node --env-file=.env dist/worker.mjs",
     "build": "next build",
-    "build:server": "esbuild worker=src/worker/index.ts cli=src/cli/index.ts migrate=src/db/migrate.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --out-extension:.js=.mjs --external:pg-native --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build:server": "esbuild worker=src/worker/index.ts cli=src/cli/index.ts migrate=src/db/migrate.ts relay=src/relay/index.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --out-extension:.js=.mjs --external:pg-native --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "db:generate": "drizzle-kit generate --config drizzle/drizzle.config.ts",
     "db:migrate": "pnpm build:server && node --env-file=.env dist/migrate.mjs",
     "cli": "pnpm build:server && node --env-file=.env dist/cli.mjs",
@@ -34,6 +34,7 @@
     "radix-ui": "^1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "ws": "8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -45,6 +46,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "8.18.2",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",

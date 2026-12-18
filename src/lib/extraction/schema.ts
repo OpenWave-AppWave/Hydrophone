@@ -70,11 +70,16 @@ function customProperty(f: AiField) {
 const customOf = (fields: AiField[]) =>
   fields.length ? { custom: z.strictObject(Object.fromEntries(fields.map((f, i) => [`F${i + 1}`, customProperty(f)]))).describe("Custom fields; null when not said.") } : {};
 
-// Without AI-fillable fields the schema has no `custom` property at all.
-function build(custom: (entity: CustomEntity) => Record<never, never>, stages: [string, ...string[]]) {
+/**
+ * The answer schema; without AI-fillable fields it has no `custom` property at all. 011 (live voice) adds `member`
+ * properties to every proposal (its key) and `root` properties next to `proposals` (the intent).
+ */
+export function buildAnswer(stages: [string, ...string[]], ai: AiFields, member: z.ZodRawShape = {}, root: z.ZodRawShape = {}) {
+  const custom = (entity: CustomEntity) => ({ ...customOf(ai[entity]), ...member });
   // 008: the team's active stages under aliases (S1…), never their names: renamed or odd names cannot break the schema.
   const stage = z.enum(stages).nullable().describe("A stage alias from the stage list; null when not said.");
   return z.strictObject({
+    ...root,
     proposals: z
       .array(
         z.union([
@@ -95,21 +100,21 @@ function build(custom: (entity: CustomEntity) => Record<never, never>, stages: [
           z.strictObject({ kind: kind("create_deal"), title: z.string().max(10_000), amount, currency, stage, expectedClose: date, company: refs("The company."), person: refs("The contact person."), ...custom("deal") }),
           z.strictObject({ kind: kind("update_deal"), deal: refs("The open deal."), title: value(unchanged), amount, currency, stage, expectedClose: date, ...custom("deal") }),
           z.strictObject({ kind: kind("create_task"), title: z.string().max(10_000), dueDate: date, dueTime: value("HH:MM, only if a time is said."), about: refs("The record the task is about."), ...custom("task") }),
-          z.strictObject({ kind: kind("add_note"), body: z.string().max(10_000), about: refs("The record the note is about.") }),
+          z.strictObject({ kind: kind("add_note"), body: z.string().max(10_000), about: refs("The record the note is about."), ...member }),
         ]),
       )
       .max(30),
   });
 }
 /** `custom`: values by alias (F1…) when the record type has AI-fillable fields. */
-export type AnswerProposal = z.infer<ReturnType<typeof build>>["proposals"][number] & { custom?: Record<string, unknown> | null };
+export type AnswerProposal = z.infer<ReturnType<typeof buildAnswer>>["proposals"][number] & { custom?: Record<string, unknown> | null };
 export type Answer = { proposals: AnswerProposal[] };
 
 /**
  * What the LLM may answer, sent as the strict JSON schema of the request; `stages`: the aliases of the active stages
  * (there is always one: the last pipeline keeps an open stage); `ai`: the AI-fillable fields per record type.
  */
-export const answerSchema = (stages: [string, ...string[]], ai: AiFields = NO_AI_FIELDS) => build((entity) => customOf(ai[entity]), stages) as unknown as z.ZodType<Answer>;
+export const answerSchema = (stages: [string, ...string[]], ai: AiFields = NO_AI_FIELDS) => buildAnswer(stages, ai) as unknown as z.ZodType<Answer>;
 
 /**
  * The fields of each kind, as the manual forms name them. `companyId`/`personId` and `link` (a task's or note's record,

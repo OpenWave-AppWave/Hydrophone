@@ -8,14 +8,11 @@ import { NoteEntry, NoteForm } from "@/components/note-form";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
-import { companyOptions } from "@/lib/companies";
 import { allFields } from "@/lib/custom-fields";
-import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
-import { dealOptions, dealTimeline } from "@/lib/deals";
-import { voiceChangesFor } from "@/lib/extraction/read";
+import { dealTimeline } from "@/lib/deals";
+import { recordOptions, voiceChangesFor } from "@/lib/extraction/read";
 import { listNotes, type NoteParent } from "@/lib/notes";
-import { personOptions } from "@/lib/people";
 import { stageLabels } from "@/lib/pipelines";
 
 // Fields a voice note can change, by record page; the others it touches (closed date, lost reason) follow the stage.
@@ -49,13 +46,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
   const entries = [...notes, ...groups.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   // Record pickers of proposed changes need every record; loaded only while some note waits for review.
   const reviewing = notes.some((e) => e.kind === "voice" && e.extractionStatus === "proposed");
-  const options = reviewing
-    ? await Promise.all([withoutQueryValues(personOptions()), withoutQueryValues(companyOptions()), withoutQueryValues(dealOptions())]).then(([people, companies, deals]) => ({
-        person: people.map((p) => ({ id: p.id, label: fullName(p) })),
-        company: companies.map((c) => ({ id: c.id, label: c.name })),
-        deal: deals.map((d) => ({ id: d.id, label: d.title })),
-      }))
-    : undefined;
+  const options = reviewing ? await recordOptions() : undefined;
   // 007: custom field changes (`cf:<id>`) by the field's current label, archived ones too; a purged one is "Deleted field".
   const customDefs = changes.some((r) => r.field?.startsWith("cf:")) ? await allFields(type) : [];
   const customText = customDefs.length ? await customFormatter() : null;

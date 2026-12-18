@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { type LiveHandle, type LiveRefusal, mintLive, openLive } from "./live";
+import { type FinishAnswer, LivePanel, type Panel, type ReviewData } from "./live-panel";
 import { addPending, listPending, type Pending, QUEUE_EVENT, removePending, startUploads, uploadNow, uploadPending, type VoiceParent } from "./queue";
 
 // The first type this browser records: WebM/Opus in Chrome, Android, Firefox and Safari 18.4+; MP4/AAC on older Safari
@@ -46,7 +48,27 @@ type Session = {
   frame: number;
   timer: number;
   interrupt: () => void;
+  // 011: the live preview, its final commit after Stop, and whether the app went to the background or lost the mic.
+  live: LiveHandle | null;
+  liveStop: ReturnType<LiveHandle["stop"]> | null;
+  interrupted: boolean;
 };
+// A finished non-note result keeps its recording in memory for "Save as note instead" until the panel closes.
+type Kept = { item: Pending; sessionId: string };
+
+/** The FR-020 notice for a refused live session; null when live voice is simply off or not set up. */
+const refusalKey = (refusal: LiveRefusal) =>
+  refusal.error === "live_off" || refusal.reason === "no_key" || refusal.error === "unauthorized" || refusal.error === "invalid"
+    ? null
+    : refusal.error === "live_used_up"
+      ? "refused.live_used_up"
+      : refusal.reason === "zdr"
+        ? "refused.zdr"
+        : refusal.error === "quota_exceeded" || refusal.error === "rate_limited"
+          ? (`refused.${refusal.error}` as const)
+          : "refused.connection";
+/** The FR-005 notice for a live preview lost during the recording (relay codes name the reason). */
+const lostKey = (reason: string) => (reason === "access_denied" || reason === "quota_exceeded" || reason === "rate_limited" ? (`refused.${reason}` as const) : "lost");
 
 /**
  * The microphone, on every signed-in page: a 56 px floating button on phones, a button in the top bar from `md`. Records
@@ -54,6 +76,8 @@ type Session = {
  */
 export function VoiceControls({ memberId }: { memberId: string }) {
   const t = useTranslations("voice");
+  const tRoot = useTranslations();
+  const format = useFormatter();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -61,6 +85,9 @@ export function VoiceControls({ memberId }: { memberId: string }) {
   const [elapsed, setElapsed] = useState(0);
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const kept = useRef<Kept | null>(null);
+  const panelRoot = useRef<HTMLDivElement>(null);
   const session = useRef<Session | null>(null);
   const meter = useRef<HTMLSpanElement>(null);
   const micButton = useRef<HTMLButtonElement>(null);
@@ -87,8 +114,71 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     if (state === "recording") stopButton.current?.focus();
   }, [state]);
 
+  /** 011: the live preview next to the recording; any refusal or failure leaves the 005 recording as it is. */
+  async function startLive(s: Session, source: MediaStreamAudioSourceNode) {
+    const mint = await mintLive(s.parent);
+    if (session.current !== s) {
+      if (mint.ok) void fetch(`/api/voice/live/${mint.sessionId}/finish`, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "", audioSeconds: 0, end: "discarded" }) });
+      return;
+    }
+    if (!mint.ok) {
+      const key = refusalKey(mint);
+      if (key) {
+        setPanel({ stage: "recording", view: null, notice: t(`live.${key}`) });
+        setStatus(t(`live.${key}`));
+      }
+      return;
+    }
+    setPanel({ stage: "recording", view: { status: "connecting", segments: [], partial: "", proposals: [], llm: true, secondsLeft: mint.secondsLeft } });
+    const notice = (text: string) => {
+      setPanel((p) => p && { ...p, notice: text });
+      setStatus(text);
+    };
+    try {
+      s.live = await openLive(mint, s.audio, source, {
+        view: (view) => setPanel((p) => p && { ...p, view }),
+        ready: () => setStatus(t("live.started")),
+        lost: (reason) => notice(t(`live.${lostKey(reason)}`)),
+        limit: () => notice(t("live.limit")),
+      });
+    } catch {
+      // The worklet could not load (an old browser, a blocked module): batch with the reason.
+      void fetch(`/api/voice/live/${mint.sessionId}/finish`, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "", audioSeconds: 0, end: "fallback" }) });
+      setPanel((p) => p && { ...p, view: p.view && { ...p.view, status: "lost" } });
+      return notice(t("live.refused.connection"));
+    }
+    if (session.current !== s || s.recorder.state !== "recording") s.live.close(s.discard);
+  }
+
+  /** The live result after Stop (≤ 20 s; afterwards the recording is a note and the upload waits for the final run). */
+  async function finishLive(sessionId: string, text: string, audioSeconds: number): Promise<FinishAnswer | null> {
+    try {
+      const response = await fetch(`/api/voice/live/${sessionId}/finish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, audioSeconds }), signal: AbortSignal.timeout(20_000) });
+      const answer = (await response.json()) as FinishAnswer & { ok?: boolean };
+      return answer.ok ? answer : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The 006 review of the note a live session saved, in the panel. */
+  async function loadReview(sessionId: string) {
+    setPanel((p) => p && { ...p, stage: "note", review: { status: "loading" } });
+    try {
+      const response = await fetch(`/api/voice/live/${sessionId}/review`);
+      const data = (await response.json()) as ReviewData & { ok: boolean; status: string };
+      if (!data.ok) throw new Error("review");
+      setPanel((p) => p && { ...p, review: data.status === "proposed" ? { status: "ready", data } : { status: data.status === "pending" ? "later" : "none" } });
+      setStatus(t("live.summary", { count: data.status === "proposed" ? data.proposals.length : 0 }));
+    } catch {
+      setPanel((p) => p && { ...p, review: { status: "later" } });
+    }
+  }
+
   async function save(s: Session) {
     if (!s.chunks.length) {
+      s.live?.close();
+      setPanel(null);
       setState("idle");
       setStatus(t("empty"));
       return toast({ variant: "error", title: t("empty") });
@@ -97,6 +187,35 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     const item: Pending = { clientId: crypto.randomUUID(), memberId, blob: new Blob(s.chunks, { type: s.recorder.mimeType }), durationMs, parent: s.parent, createdAt: Date.now() };
     setState("saving");
     setStatus(t("saving"));
+    // 011: a live recording that kept its preview to the end: a note with its transcript, or a command or question.
+    if (s.live && !s.interrupted) {
+      const stopped = await (s.liveStop ?? s.live.stop());
+      if (stopped.ok) {
+        setPanel((p) => p && { ...p, stage: "finishing" });
+        setStatus(t("live.finishing"));
+        const answer = await finishLive(s.live.sessionId, stopped.text, stopped.audioSeconds);
+        if (answer && answer.intent !== "note") {
+          kept.current = { item, sessionId: s.live.sessionId };
+          setPanel((p) => p && { ...p, stage: "result", result: answer });
+          setState("idle");
+          // One announcement of the result (FR-023); navigation and search open the server-built path.
+          if (answer.intent === "navigate" && "href" in answer) {
+            setStatus(t("live.opening", { name: answer.page ? tRoot(`nav.${answer.page as "home"}`) : answer.label }));
+            router.push(answer.href);
+          } else if (answer.intent === "search") {
+            setStatus(t("live.searching", { list: t(`live.lists.${answer.list}`), text: answer.text }));
+            router.push(answer.href);
+          } else if (answer.intent === "question") {
+            const a = answer.answer;
+            const when = a.values.date && a.values.date !== "none" ? format.dateTime(new Date(String(a.values.date)), { dateStyle: "medium", timeStyle: "short" }) : "";
+            setStatus(a.key === "choice" ? tRoot("voice.answers.choice") : tRoot(`voice.answers.${a.key}`, { ...a.values, when }));
+          } else setStatus(t(answer.intent === "navigate" ? "live.choose" : "live.unsupported"));
+          return;
+        }
+        item.liveSessionId = s.live.sessionId;
+      }
+    }
+    if (!item.liveSessionId) setPanel(null);
     try {
       await addPending(item);
     } catch {
@@ -113,12 +232,42 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     micButton.current?.focus();
     await uploadPending();
     const stored = (await listPending()).find((p) => p.clientId === item.clientId);
-    const message = !stored ? t("uploaded") : stored.error ? refusal(t, stored.error) : t("savedOffline");
-    setStatus(message);
+    const message = !stored ? t(item.liveSessionId ? "live.saved" : "uploaded") : stored.error ? refusal(t, stored.error) : t("savedOffline");
     toast({ title: message, variant: stored?.error ? "error" : undefined });
+    if (item.liveSessionId && !stored) return loadReview(item.liveSessionId);
+    if (item.liveSessionId) setPanel((p) => p && { ...p, stage: "note", review: { status: "offline" } });
+    setStatus(message);
+  }
+
+  /** "Save as note instead" (FR-016): the kept recording goes up as a note with its live transcript; 006 extracts. */
+  async function saveAsNote() {
+    const k = kept.current;
+    if (!k) return;
+    kept.current = null;
+    setPanel(null);
+    const marked = await fetch(`/api/voice/live/${k.sessionId}/as-note`, { method: "POST" }).then((r) => r.ok, () => false);
+    const item: Pending = { ...k.item, ...(marked && { liveSessionId: k.sessionId }) };
+    try {
+      await addPending(item);
+    } catch {
+      await uploadNow(item);
+    }
+    await uploadPending();
+    toast({ title: t("live.savedAsNote") });
+    setStatus(t("live.savedAsNote"));
+    router.refresh();
+  }
+
+  function closePanel() {
+    // The kept recording of a command or question is discarded with the panel.
+    kept.current = null;
+    setPanel(null);
+    micButton.current?.focus();
   }
 
   function finish(s: Session) {
+    // Stopped by the 10-minute limit: the live preview gets its final commit like a Stop.
+    if (s.live && !s.liveStop && !s.discard && !s.interrupted) s.liveStop = s.live.stop();
     document.removeEventListener("visibilitychange", s.interrupt);
     s.stream.getTracks().forEach((track) => track.stop());
     cancelAnimationFrame(s.frame);
@@ -127,6 +276,7 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     session.current = null;
     setElapsed(0);
     if (s.discard) {
+      setPanel(null);
       setState("idle");
       setStatus(t("discarded"));
       micButton.current?.focus();
@@ -141,6 +291,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
       return toast({ variant: "error", title: t("unsupported") });
     }
     setState("starting");
+    kept.current = null;
+    setPanel(null);
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -157,7 +309,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     const audio = new AudioContext();
     const analyser = audio.createAnalyser();
     analyser.fftSize = 512;
-    audio.createMediaStreamSource(stream).connect(analyser);
+    const source = audio.createMediaStreamSource(stream);
+    source.connect(analyser);
     const samples = new Uint8Array(analyser.fftSize);
     const s: Session = {
       recorder,
@@ -170,10 +323,16 @@ export function VoiceControls({ memberId }: { memberId: string }) {
       warned: false,
       frame: 0,
       timer: 0,
-      // The app went to the background, or the system took the microphone (a call): keep what was recorded.
+      live: null,
+      liveStop: null,
+      interrupted: false,
+      // The app went to the background, or the system took the microphone (a call): keep what was recorded. The live
+      // socket closes at the same moment; the note is then transcribed by batch.
       interrupt: () => {
         if (document.visibilityState === "visible" && stream.getAudioTracks().every((track) => track.readyState === "live" && !track.muted)) return;
         if (recorder.state !== "recording") return;
+        s.interrupted = true;
+        s.live?.close();
         setStatus(t("interrupted"));
         toast({ title: t("interrupted") });
         recorder.stop();
@@ -189,7 +348,10 @@ export function VoiceControls({ memberId }: { memberId: string }) {
       let sum = 0;
       for (const value of samples) sum += ((value - 128) / 128) ** 2;
       // Speech sits around 0.05–0.3 RMS: scaled so normal talking fills most of the bar.
-      if (meter.current) meter.current.style.transform = `scaleX(${Math.min(1, Math.sqrt(sum / samples.length) * 4)})`;
+      const level = Math.min(1, Math.sqrt(sum / samples.length) * 4);
+      if (meter.current) meter.current.style.transform = `scaleX(${level})`;
+      // 011: the live panel's orb and level bar follow the same level (one CSS variable, once per frame).
+      panelRoot.current?.style.setProperty("--level", level.toFixed(3));
       s.frame = requestAnimationFrame(draw);
     };
     recorder.ondataavailable = (event) => event.data.size && s.chunks.push(event.data);
@@ -211,18 +373,24 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     s.frame = requestAnimationFrame(draw);
     setState("recording");
     setStatus(t("recording"));
+    // Offline: no token is requested and the recorder works exactly as in 005 (US5-4).
+    if (navigator.onLine && typeof AudioWorkletNode !== "undefined") void startLive(s, source);
   }
 
   function stop(discard = false) {
     const s = session.current;
     if (!s || s.recorder.state !== "recording") return;
     s.discard = discard;
+    if (discard) s.live?.close(true);
+    else if (s.live) s.liveStop = s.live.stop();
     s.recorder.stop();
   }
 
   const recording = state === "recording";
   return (
     <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 lg:top-2.5 lg:right-6 lg:bottom-auto [&>*]:pointer-events-auto">
+      {/* 011: positioned on its own (fixed), above the button on phones and under it from lg. */}
+      {panel && <LivePanel panel={panel} root={panelRoot} onClose={closePanel} onSaveAsNote={saveAsNote} />}
       {/* A live region without role=status: toasts already carry that role and repeat the outcome visibly. */}
       <p aria-live="polite" className="sr-only">
         {status}

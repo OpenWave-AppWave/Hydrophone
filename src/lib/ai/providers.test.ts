@@ -1,17 +1,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { functionsSchema } from "@/lib/ai/models";
-import { AiError, aiRequest, errorCode, resolveBases } from "@/lib/ai/providers";
+import { AiError, aiRequest, errorCode, realtimeUrl, relayUrl, resolveBases } from "@/lib/ai/providers";
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("resolveBases", () => {
   it("uses the real hosts without overrides", () => {
-    expect(resolveBases({})).toEqual({ openrouter: "https://openrouter.ai/api/v1", elevenlabs: "https://api.elevenlabs.io", elevenlabsEu: "https://api.eu.residency.elevenlabs.io" });
+    expect(resolveBases({})).toEqual({
+      openrouter: "https://openrouter.ai/api/v1",
+      elevenlabs: "https://api.elevenlabs.io",
+      elevenlabsEu: "https://api.eu.residency.elevenlabs.io",
+      elevenlabsRealtime: "wss://api.elevenlabs.io",
+      elevenlabsRealtimeEu: "wss://api.eu.residency.elevenlabs.io",
+    });
+  });
+
+  it("accepts ELEVENLABS_REALTIME_URL only with AI_TEST_HOST and a loopback host", () => {
+    const env = { AI_TEST_HOST: "fake-ai", OPENROUTER_API_URL: "http://fake-ai:3006/openrouter/api/v1", ELEVENLABS_API_URL: "http://fake-ai:3006/elevenlabs" };
+    expect(resolveBases({ ...env, ELEVENLABS_REALTIME_URL: "ws://localhost:3006/elevenlabs" })).toMatchObject({ elevenlabsRealtime: "ws://localhost:3006/elevenlabs", elevenlabsRealtimeEu: "ws://localhost:3006/elevenlabs" });
+    expect(resolveBases({ ...env, ELEVENLABS_REALTIME_URL: "ws://127.0.0.1:3006/elevenlabs/" }).elevenlabsRealtime).toBe("ws://127.0.0.1:3006/elevenlabs");
+    expect(() => resolveBases({ ELEVENLABS_REALTIME_URL: "ws://localhost:3006/elevenlabs" })).toThrow();
+    expect(() => resolveBases({ ...env, ELEVENLABS_REALTIME_URL: "wss://evil.example/elevenlabs" })).toThrow();
+    expect(() => resolveBases({ ...env, ELEVENLABS_REALTIME_URL: "ws://fake-ai:3006/elevenlabs" })).toThrow();
   });
 
   it("accepts overrides only on AI_TEST_HOST", () => {
     const env = { AI_TEST_HOST: "fake-ai", OPENROUTER_API_URL: "http://fake-ai:3006/openrouter/api/v1/", ELEVENLABS_API_URL: "http://fake-ai:3006/elevenlabs" };
-    expect(resolveBases(env)).toEqual({ openrouter: "http://fake-ai:3006/openrouter/api/v1", elevenlabs: "http://fake-ai:3006/elevenlabs", elevenlabsEu: "http://fake-ai:3006/elevenlabs" });
+    expect(resolveBases(env)).toEqual({
+      openrouter: "http://fake-ai:3006/openrouter/api/v1",
+      elevenlabs: "http://fake-ai:3006/elevenlabs",
+      elevenlabsEu: "http://fake-ai:3006/elevenlabs",
+      elevenlabsRealtime: "ws://fake-ai:3006/elevenlabs",
+      elevenlabsRealtimeEu: "ws://fake-ai:3006/elevenlabs",
+    });
     expect(() => resolveBases({ ...env, AI_TEST_HOST: undefined })).toThrow();
     expect(() => resolveBases({ OPENROUTER_API_URL: env.OPENROUTER_API_URL })).toThrow();
     expect(() => resolveBases({ ...env, OPENROUTER_API_URL: "https://evil.example/api/v1" })).toThrow();
@@ -19,6 +40,20 @@ describe("resolveBases", () => {
     // Only a compose service name: a public host in AI_TEST_HOST alone must not redirect keys.
     expect(() => resolveBases({ AI_TEST_HOST: "evil.example", OPENROUTER_API_URL: "https://evil.example/v1", ELEVENLABS_API_URL: "https://evil.example" })).toThrow();
     expect(() => resolveBases({ AI_TEST_HOST: "1.2.3.4", OPENROUTER_API_URL: "http://1.2.3.4/v1", ELEVENLABS_API_URL: "http://1.2.3.4" })).toThrow();
+  });
+});
+
+describe("realtime endpoints", () => {
+  it("uses the fixed realtime hosts per provider and region", () => {
+    expect(realtimeUrl("elevenlabs")).toBe("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
+    expect(realtimeUrl("elevenlabs", true)).toBe("wss://api.eu.residency.elevenlabs.io/v1/speech-to-text/realtime");
+    expect(realtimeUrl("openrouter")).toBe("wss://openrouter.ai/api/alpha/realtime");
+  });
+
+  it("puts the relay on the app's own host unless LIVE_RELAY_URL says otherwise", () => {
+    expect(relayUrl({ BETTER_AUTH_URL: "https://crm.example.com" })).toBe("wss://crm.example.com/live");
+    expect(relayUrl({ BETTER_AUTH_URL: "http://localhost:3003" })).toBe("ws://localhost:3003/live");
+    expect(relayUrl({ BETTER_AUTH_URL: "http://localhost:3003", LIVE_RELAY_URL: "ws://localhost:3008/live" })).toBe("ws://localhost:3008/live");
   });
 });
 

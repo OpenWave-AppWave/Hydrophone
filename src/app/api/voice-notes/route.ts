@@ -2,7 +2,8 @@ import { z } from "zod";
 import { memberForRequest, unauthorized } from "@/lib/api-auth";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_MS, sniffAudio } from "@/lib/audio";
 import { withoutQueryValues } from "@/lib/db";
-import { queueTranscription } from "@/lib/queue";
+import { takeFinal } from "@/lib/live/sessions";
+import { queueExtraction, queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { createVoiceNote } from "@/lib/voice-notes";
 
@@ -19,6 +20,8 @@ const fields = z.object({
   durationMs: z.coerce.number().int().min(0).max(MAX_AUDIO_MS + 5_000),
   // When it was recorded (ms since epoch, the device's clock); createVoiceNote keeps it within the retention window.
   recordedAt: z.coerce.number().int().min(0).optional(),
+  // 011: the live session whose transcript and proposals belong to this recording (only the uploader's own).
+  liveSessionId: z.uuid().optional(),
 });
 
 const refuse = (status: number, error: string, headers?: HeadersInit) => Response.json({ ok: false, error }, { status, headers });
@@ -52,14 +55,18 @@ export async function POST(request: Request) {
   const audio = sniffAudio(bytes, file.type);
   if (!audio) return refuse(415, "audio_unsupported");
 
-  const { clientId, parentType, parentId, durationMs, recordedAt } = parsed.data;
+  const { clientId, parentType, parentId, durationMs, recordedAt, liveSessionId } = parsed.data;
   const parent = parentType && parentId ? (parentType === "person" ? { personId: parentId } : parentType === "company" ? { companyId: parentId } : { dealId: parentId }) : null;
+  // The live transcript when this server still holds it (FR-004); otherwise the note is transcribed as in 005.
+  const final = liveSessionId ? await takeFinal(liveSessionId, member.id) : null;
+  const live = final && liveSessionId ? { sessionId: liveSessionId, transcript: final.text, proposals: final.proposals } : undefined;
   const note = await withoutQueryValues(
-    createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt) }),
+    createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }),
   );
   if (note.created) {
-    // The note is saved either way; the worker queues notes left untranscribed at start and daily.
-    await queueTranscription([note.id]).catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));
+    // The note is saved either way; the worker queues notes left untranscribed or unextracted at start and daily.
+    const queued = !note.live ? queueTranscription([note.id]) : live?.proposals === null && live.transcript.trim() ? queueExtraction(note.id) : null;
+    await queued?.catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));
   }
   return Response.json({ ok: true, id: note.id }, { status: note.created ? 201 : 200 });
 }

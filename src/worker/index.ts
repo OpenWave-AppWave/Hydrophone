@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
+import { cleanupLiveSessions } from "@/lib/live/settings";
 import { EXTRACT_OPTIONS, EXTRACT_QUEUE, queueExtraction, TRANSCRIBE_OPTIONS, TRANSCRIBE_QUEUE } from "@/lib/queue";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
@@ -63,6 +64,7 @@ await boss.schedule("recordings-cleanup", "30 3 * * *", null, { tz: "Europe/Wars
 await boss.work("recordings-cleanup", async () => {
   const { expired, stray } = await withoutQueryValues(cleanupRecordings());
   console.log(`recordings-cleanup: ${expired} expired, ${stray} without a note`);
+  console.log(`live-sessions-cleanup: ${await withoutQueryValues(cleanupLiveSessions())} deleted`);
   await queueUntranscribed();
 });
 console.log("worker ready");

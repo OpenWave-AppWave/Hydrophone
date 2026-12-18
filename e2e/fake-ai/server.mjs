@@ -13,6 +13,14 @@
 // check: push services take no API key) and answers 201; ids starting with "gone" answer 410, "busy" 429. GET
 // /__push/<id> lists what that id and its re-subscriptions (<id>-k2, …) received ({ id, ttl, urgency, topic, encoding,
 // vapid, body: base64 }).
+// Live voice (011): the ElevenLabs single-use token endpoint, the realtime WebSockets of ElevenLabs (path a, token in the
+// URL, single use) and of OpenRouter (path b, the relay's upstream: Bearer key on the upgrade; keys starting with "bad"
+// → 401, "noaccess" → 403, "broke" → 402; `keyterms` in the URL → 400; an `update_keyterms` frame ends the session),
+// a ZDR endpoint list and live chat answers. POST /__live { script, tag, readyDelayMs, zdr } picks the script every new
+// realtime session plays: one word as `partial_transcript` per 4 audio chunks, a `committed_transcript` at each segment
+// end; `commit: true` commits the rest. The log records each session (model, parameters, chunk and keyterm counts),
+// never audio.
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 3006);
@@ -34,6 +42,202 @@ const TRANSCRIPTS = {
   branza: "Rozmawiałem z Acme z branży produkcyjnej, chcą więcej informacji.",
 };
 const transcriptFor = (model) => TRANSCRIPTS[Object.keys(TRANSCRIPTS).find((k) => model.includes(k))] ?? "Dzień dobry. Test.";
+
+// Live scripts: segments of words, `gap` (silent chunks before the next segment) and actions ("drop" closes the socket,
+// "limit" sends session_time_limit_exceeded). `{tag}` is replaced with the tag set through /__live.
+const LIVE_SCRIPTS = {
+  default: ["Dzień dobry.", "To jest test na żywo."],
+  acme3: ["Rozmawiałem z Łukaszem Nowakiem z Acme.", "Chcą ofertę na 24 tysiące.", { gap: 100 }, "Wyślę do piątku.", "Nie, 26 tysięcy."],
+  navigate: ["Pokaż Acme {tag}"],
+  question: ["Ile mam otwartych szans w negocjacjach?"],
+  reminder: ["Przypomnij mi jutro o dziesiątej zadzwonić do Kowalskiego {tag}."],
+  drop: ["Dzień dobry, to jest test.", { action: "drop" }],
+  limit: ["Dzień dobry, to jest test.", { action: "limit" }],
+};
+let live = { script: "default", tag: "", readyDelayMs: 0, zdr: true };
+const tokens = new Map();
+
+/** The script as ticks, one per 4 audio chunks: partial texts, commits, silence and actions. */
+function ticks(script) {
+  const out = [];
+  for (const item of LIVE_SCRIPTS[script] ?? LIVE_SCRIPTS.default) {
+    if (typeof item === "string") {
+      const words = item.replace("{tag}", live.tag).trim().split(/\s+/);
+      words.forEach((_, i) => out.push({ partial: words.slice(0, i + 1).join(" ") }));
+      out.push({ commit: words.join(" ") });
+    } else if (item.gap) for (let i = 0; i < Math.ceil(item.gap / 4); i++) out.push({});
+    else out.push(item);
+  }
+  return out;
+}
+
+const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+/** One unmasked server frame (text or close). */
+function frame(opcode, payload) {
+  const length = payload.length;
+  const head = length < 126 ? Buffer.from([0x80 | opcode, length]) : length < 65536 ? Buffer.from([0x80 | opcode, 126, length >> 8, length & 255]) : Buffer.concat([Buffer.from([0x80 | opcode, 127]), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(length)); return b; })()]);
+  return Buffer.concat([head, payload]);
+}
+
+/** A minimal RFC 6455 server side: masked client frames with 7/16/64-bit lengths; text, binary, close and ping. */
+function accept(req, socket, onMessage, onClose) {
+  const key = req.headers["sec-websocket-key"];
+  const acceptKey = createHash("sha1").update(key + GUID).digest("base64");
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey}\r\n\r\n`);
+  let buffer = Buffer.alloc(0);
+  let open = true;
+  const ws = {
+    send: (text) => open && socket.write(frame(1, Buffer.from(text))),
+    close: (code = 1000, reason = "") => {
+      if (!open) return;
+      open = false;
+      const payload = Buffer.alloc(2 + Buffer.byteLength(reason));
+      payload.writeUInt16BE(code);
+      payload.write(reason, 2);
+      socket.end(frame(8, payload));
+    },
+  };
+  socket.on("data", (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= 2) {
+      const opcode = buffer[0] & 0x0f;
+      let length = buffer[1] & 0x7f;
+      let offset = 2;
+      if (length === 126) {
+        if (buffer.length < 4) return;
+        length = buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (length === 127) {
+        if (buffer.length < 10) return;
+        length = Number(buffer.readBigUInt64BE(2));
+        offset = 10;
+      }
+      const masked = buffer[1] & 0x80;
+      if (buffer.length < offset + (masked ? 4 : 0) + length) return;
+      const mask = masked ? buffer.subarray(offset, offset + 4) : null;
+      offset += masked ? 4 : 0;
+      const payload = Buffer.from(buffer.subarray(offset, offset + length));
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+      buffer = buffer.subarray(offset + length);
+      if (opcode === 8) {
+        ws.close(1000);
+        continue;
+      }
+      if (opcode === 9) socket.write(frame(10, payload));
+      else if (opcode === 1) onMessage(payload.toString("utf8"));
+    }
+  });
+  socket.on("close", () => {
+    open = false;
+    onClose();
+  });
+  socket.on("error", () => {});
+  return ws;
+}
+
+/** One realtime session playing the current script (Scribe's message types). */
+function realtime(req, socket, entry, maxSeconds) {
+  const plan = ticks(live.script);
+  let chunks = 0;
+  let next = 0;
+  let pending = "";
+  let started = false;
+  const timers = [];
+  const ws = accept(
+    req,
+    socket,
+    (text) => {
+      let message;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (message.message_type === "update_keyterms") {
+        entry.keyterms = (message.keyterms ?? []).length;
+        if (entry.provider === "openrouter") return ws.close(1008, "client_frame_rejected");
+        return ws.send(JSON.stringify({ message_type: "keyterms_updated" }));
+      }
+      if (message.message_type !== "input_audio_chunk" || !started) return;
+      if (message.commit) {
+        ws.send(JSON.stringify({ message_type: "committed_transcript", text: pending }));
+        pending = "";
+        while (next < plan.length && !plan[next].commit) next++;
+        if (plan[next]?.commit) next++;
+        return;
+      }
+      chunks += 1;
+      entry.chunks = chunks;
+      if (chunks % 4 || next >= plan.length) return;
+      const tick = plan[next++];
+      if (tick.partial) {
+        pending = tick.partial;
+        ws.send(JSON.stringify({ message_type: "partial_transcript", text: tick.partial }));
+      } else if (tick.commit) {
+        pending = "";
+        ws.send(JSON.stringify({ message_type: "committed_transcript", text: tick.commit }));
+      } else if (tick.action === "drop") socket.destroy();
+      else if (tick.action === "limit") {
+        ws.send(JSON.stringify({ message_type: "session_time_limit_exceeded", error: "Maximum session time reached" }));
+        ws.close(1000);
+      }
+    },
+    () => timers.forEach(clearTimeout),
+  );
+  timers.push(
+    setTimeout(
+      () => {
+        started = true;
+        entry.readyAt = Date.now();
+        ws.send(JSON.stringify({ message_type: "session_started", session_id: `fake_${log.length}`, config: { sample_rate: 16000 } }));
+        if (maxSeconds) {
+          timers.push(
+            setTimeout(() => {
+              ws.send(JSON.stringify({ message_type: "session_time_limit_exceeded", error: "Maximum session time reached" }));
+              ws.close(1000);
+            }, maxSeconds * 1000),
+          );
+        }
+      },
+      entry.provider === "openrouter" ? live.readyDelayMs : 0,
+    ),
+  );
+}
+
+const refuseUpgrade = (socket, status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}`);
+
+/** Live chat answers (011): like `extraction`, plus the intent and the keys of the `K<n>:` lines of the prompt. */
+function liveExtraction(prompt, schema) {
+  const transcript = prompt.match(/<transcript>\n([\s\S]*)\n<\/transcript>/)?.[1] ?? "";
+  const records = [...prompt.matchAll(/^([PCD]\d+): (.*?)(?: \((.*)\))?$/gm)].map(([, alias, label, extra = ""]) => ({ alias, label, extra }));
+  const previous = [...prompt.matchAll(/^(K\d+): (\w+)/gm)].map(([, key, kind]) => ({ key, kind }));
+  const keyOf = (kind) => previous.find((p) => p.kind === kind)?.key ?? null;
+  const home = prompt.match(/^The note was recorded on: ([PCD]\d+)\./m)?.[1];
+  const about = home ? [home] : [];
+  const tag = live.tag && transcript.includes(live.tag) ? live.tag : null;
+  const answer = { intent: "note", navigate: null, search: null, question: null, proposals: [] };
+  const note = (body, on = about) => ({ kind: "add_note", body, about: on, key: keyOf("add_note") });
+  if (/^Pokaż/.test(transcript)) {
+    answer.intent = "navigate";
+    answer.navigate = { target: records.filter((r) => r.alias.startsWith("C") && tag && r.label.endsWith(tag)).map((r) => r.alias), page: null };
+  } else if (transcript.startsWith("Ile mam otwartych szans")) {
+    answer.intent = "question";
+    answer.question = { name: "open_deals", stage: prompt.match(/^(S\d+): Sprzedaż \/ Negocjacje \(open\)$/m)?.[1] ?? null, about: [], mine: true };
+  } else if (transcript.startsWith("Przypomnij")) {
+    const kowalski = records.filter((r) => r.alias.startsWith("P") && tag && r.label.includes(tag)).map((r) => r.alias);
+    const tomorrow = prompt.match(/^Next days: (\d{4}-\d\d-\d\d)/m)?.[1] ?? null;
+    answer.proposals = [{ kind: "create_task", title: "Zadzwonić do Kowalskiego", dueDate: tomorrow, dueTime: "10:00", about: kowalski, key: keyOf("create_task") }, note("Przypomnienie o telefonie.", kowalski)];
+  } else if (transcript.includes("Acme")) {
+    const homeCompany = home?.startsWith("C") ? home : null;
+    const person = records.find((r) => r.alias.startsWith("P") && r.label.startsWith("Łukasz Nowak") && (!homeCompany || r.extra.includes(`company ${homeCompany}`)));
+    const amount = transcript.includes("26 tysięcy") ? "26000" : transcript.includes("24 tysiące") ? "24000" : null;
+    if (amount) answer.proposals.push({ kind: "create_deal", title: "Oferta dla Acme", amount, currency: "PLN", stage: null, expectedClose: null, company: homeCompany ? [homeCompany] : [], person: person ? [person.alias] : [], key: keyOf("create_deal") });
+    if (transcript.includes("piątku")) answer.proposals.push({ kind: "create_task", title: "Wyślij ofertę", dueDate: prompt.match(/(\d{4}-\d\d-\d\d) Friday/)?.[1] ?? null, dueTime: null, about, key: keyOf("create_task") });
+    answer.proposals.push(note("Rozmowa z Acme o ofercie."));
+  } else answer.proposals.push(note("Krótka notatka."));
+  fillCustom(answer.proposals, schema, transcript);
+  return JSON.stringify(answer);
+}
 
 /**
  * Proposals for an extraction request, picked like a model would from the prompt (src/lib/extraction/prompt.ts): the
@@ -66,7 +270,12 @@ function extraction(prompt, schema) {
     const kowalscy = records.filter((r) => r.alias.startsWith("P") && r.label.includes("Kowalski")).map((r) => r.alias);
     proposals = [{ kind: "add_note", body: "Kowalski prosi o kontakt w przyszłym tygodniu.", about: kowalscy }];
   }
-  // Strict schemas require every property: custom fields of the kind, by alias, null unless scripted.
+  fillCustom(proposals, schema, transcript);
+  return JSON.stringify({ proposals });
+}
+
+/** Strict schemas require every property: custom fields of the kind, by alias, null unless scripted. */
+function fillCustom(proposals, schema, transcript) {
   const variants = schema?.properties?.proposals?.items?.anyOf ?? [];
   for (const p of proposals) {
     const custom = variants.find((v) => v.properties?.kind?.enum?.[0] === p.kind)?.properties?.custom?.properties;
@@ -79,7 +288,6 @@ function extraction(prompt, schema) {
     const other = Object.keys(custom).find((alias) => alias !== branza && isSelect(alias));
     if (other) p.custom[other] = "Nie ma takiej opcji";
   }
-  return JSON.stringify({ proposals });
 }
 
 const json = (res, status, body) => {
@@ -93,9 +301,13 @@ async function body(req) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
+  if (url.pathname === "/__live" && req.method === "POST") {
+    live = { script: "default", tag: "", readyDelayMs: 0, zdr: true, ...JSON.parse((await body(req)) || "{}") };
+    return json(res, 200, live);
+  }
   const peek = url.pathname.match(/^\/__push\/([\w-]+)$/)?.[1];
   if (peek) return json(res, 200, pushes.filter((p) => p.id === peek || p.id.startsWith(`${peek}-k`)));
   const pushId = url.pathname.match(/^\/push\/([\w-]+)$/)?.[1];
@@ -121,6 +333,7 @@ createServer(async (req, res) => {
   }
   const logged = { ...sent };
   delete logged.input_audio;
+  if (url.pathname.endsWith("/single-use-token/realtime_scribe")) logged.max_session_duration_seconds = Number(url.searchParams.get("max_session_duration_seconds"));
   log.push({ method: req.method, path: url.pathname, keyed: Boolean(key), body: logged });
 
   if (key.startsWith("down")) return req.socket.destroy();
@@ -135,11 +348,22 @@ createServer(async (req, res) => {
   if (model.includes("broken")) return json(res, 422, { detail: [{ loc: ["body", "file"], msg: "Could not decode the audio", type: "value_error" }] });
   if (req.method === "DELETE" && url.pathname.startsWith("/elevenlabs/v1/speech-to-text/transcripts/")) return json(res, 200, {});
   switch (route) {
+    case "POST /v1/single-use-token/realtime_scribe": {
+      const token = `sutkn_${log.length}_${Math.random().toString(36).slice(2)}`;
+      tokens.set(token, { used: false, maxSeconds: Number(url.searchParams.get("max_session_duration_seconds")) || 0 });
+      return json(res, 200, { token });
+    }
+    case "GET /endpoints/zdr":
+      // Without ZDR the live model is listed only under another provider, which must not count.
+      return json(res, 200, { data: [{ model_id: "google/gemini-3.8-flash", provider_name: "Google" }, { model_id: "elevenlabs/scribe-v3-live", provider_name: live.zdr ? "ElevenLabs" : "Other" }] });
     case "GET /key":
       return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
     case "POST /chat/completions":
       if (sent.response_format?.type === "json_schema") {
         const prompt = sent.messages?.find((m) => m.role === "user")?.content ?? "";
+        if (sent.messages?.find((m) => m.role === "system")?.content?.includes("Live mode:")) {
+          return json(res, 200, { id: "gen-live", choices: [{ message: { role: "assistant", content: liveExtraction(prompt, sent.response_format.json_schema?.schema) }, finish_reason: "stop" }], usage: { cost: 0.0003 } });
+        }
         if (prompt.includes("upstream.")) return json(res, 200, { error: { code: 502, message: "Provider returned error" } });
         if (prompt.includes("cutoff.")) {
           return json(res, 200, { choices: [{ message: { role: "assistant", content: '{"proposals":[{"kind":"add_note","body":"Ucię' }, finish_reason: "length" }], usage: { cost: 0.002 } });
@@ -165,4 +389,35 @@ createServer(async (req, res) => {
     return res.end(MP3);
   }
   json(res, 404, { error: { code: 404, message: "Not found" } });
-}).listen(PORT, () => console.log(`fake-ai listening on ${PORT}`));
+});
+
+// Realtime sockets, before any key check of the HTTP handler: the browser's socket carries a token, not a key.
+server.on("upgrade", (req, socket) => {
+  const url = new URL(req.url ?? "/", "http://fake-ai");
+  const query = Object.fromEntries(url.searchParams);
+  if (url.pathname === "/elevenlabs/v1/speech-to-text/realtime") {
+    const token = tokens.get(query.token);
+    const entry = { method: "WS", path: url.pathname, provider: "elevenlabs", keyed: false, body: { model_id: query.model_id, language_code: query.language_code, commit_strategy: query.commit_strategy, audio_format: query.audio_format, token: Boolean(token) }, chunks: 0, keyterms: 0 };
+    log.push(entry);
+    if (!token || token.used) {
+      const ws = accept(req, socket, () => {}, () => {});
+      ws.send(JSON.stringify({ message_type: "auth_error", error: "Invalid or used token" }));
+      return ws.close(1008, "auth_error");
+    }
+    token.used = true;
+    return realtime(req, socket, entry, token.maxSeconds);
+  }
+  if (url.pathname === "/openrouter/api/alpha/realtime") {
+    const key = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+    const entry = { method: "WS", path: url.pathname, provider: "openrouter", keyed: Boolean(key), body: { ...query }, chunks: 0, keyterms: 0 };
+    log.push(entry);
+    if (!key || key.startsWith("bad")) return refuseUpgrade(socket, 401, "Unauthorized");
+    if (key.startsWith("noaccess")) return refuseUpgrade(socket, 403, "Forbidden");
+    if (key.startsWith("broke")) return refuseUpgrade(socket, 402, "Payment Required");
+    // The relay pins ElevenLabs' own endpoint without fallback (SR-015).
+    if ("keyterms" in query || query.model !== "elevenlabs/scribe-v3-live" || query.provider !== '{"only":["elevenlabs"],"allow_fallbacks":false}') return refuseUpgrade(socket, 400, "Bad Request");
+    return realtime(req, socket, entry, 0);
+  }
+  socket.destroy();
+});
+server.listen(PORT, () => console.log(`fake-ai listening on ${PORT}`));

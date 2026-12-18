@@ -48,11 +48,20 @@ services:
       AI_TEST_HOST: fake-ai
       OPENROUTER_API_URL: http://fake-ai:3006/openrouter/api/v1
       ELEVENLABS_API_URL: http://fake-ai:3006/elevenlabs
+      # 011: the browser on the host reaches the fake ElevenLabs realtime socket and the relay on the loopback.
+      ELEVENLABS_REALTIME_URL: ws://localhost:3006/elevenlabs
+      LIVE_RELAY_URL: ws://localhost:3008/live
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:3003:3000"
+
+  # The live voice relay (011) on the loopback; 3007 is taken by the owner's demo.
+  relay:
+    environment: *local-env
+    ports:
+      - "127.0.0.1:3008:3008"
 
   worker:
     environment: *local-env

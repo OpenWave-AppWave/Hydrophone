@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SkeletonTable } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
@@ -19,7 +18,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { listTasks } from "@/lib/tasks";
 import { activeMembers } from "@/lib/team";
-import { clearHref, legacyParams } from "@/lib/views/config";
+import { clearHref } from "@/lib/views/config";
 import { resolveView, viewList } from "@/lib/views/resolve";
 import { warsawToday } from "@/lib/warsaw";
 
@@ -30,15 +29,13 @@ export async function generateMetadata(): Promise<Metadata> {
 type Params = Awaited<PageProps<"/tasks">["searchParams"]>;
 
 /**
- * The built-in view is my open tasks by due date; old `?assignee=`, `?status=`, `?due=` links redirect to filters
- * (FR-013). The add form renders at once; the view and its list stream in their own boundary, so a slow list never
+ * The built-in view is my open tasks by due date; old `?assignee=`, `?status=`, `?due=` links are redirected to filters
+ * by the proxy (FR-013). The add form renders at once; the view and its list stream in their own boundary, so a slow list never
  * replaces the form (and what is being typed in it) once the page is interactive.
  */
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const { user } = await requireMember();
   const params = await searchParams;
-  const legacy = legacyParams("task", params);
-  if (legacy) redirect(legacy);
   const [members, fields, t] = await Promise.all([activeMembers(), activeFields("task"), getTranslations()]);
 
   return (

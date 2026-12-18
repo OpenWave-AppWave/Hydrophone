@@ -1,6 +1,21 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { deal, note, user, voiceChange, voiceProposal } from "@/db/schema";
-import { db } from "@/lib/db";
+import { companyOptions } from "@/lib/companies";
+import { fullName } from "@/lib/crm-input";
+import { db, withoutQueryValues } from "@/lib/db";
+import { dealOptions } from "@/lib/deals";
+import type { Option, RecordType } from "@/lib/extraction/schema";
+import { personOptions } from "@/lib/people";
+
+/** Every person, company and deal as a choice for the record pickers of proposed changes. */
+export async function recordOptions(): Promise<Record<RecordType, Option[]>> {
+  const [people, companies, deals] = await Promise.all([withoutQueryValues(personOptions()), withoutQueryValues(companyOptions()), withoutQueryValues(dealOptions())]);
+  return {
+    person: people.map((p) => ({ id: p.id, label: fullName(p) })),
+    company: companies.map((c) => ({ id: c.id, label: c.name })),
+    deal: deals.map((d) => ({ id: d.id, label: d.title })),
+  };
+}
 
 /** A voice note's proposals in the order the model gave them. */
 export function noteProposals(noteId: string) {

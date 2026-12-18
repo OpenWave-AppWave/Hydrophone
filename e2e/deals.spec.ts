@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
+// The board filtered to the member's own deals (009's URL form; the old `?owner=me` link redirects here).
+const MINE = `/deals?view=all&f=${Buffer.from(JSON.stringify([{ field: "ownerId", op: "any_of", value: ["me"] }])).toString("base64url")}`;
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
 const column = (page: Page, stage: string) => page.getByRole("region", { name: new RegExp(`^${stage}`) });
 
@@ -94,7 +96,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   const id = await addDeal(page, title, { amount: "1000", currency: "EUR" });
   const other = `Other deal ${t}`;
   await addDeal(page, other, { amount: "500" });
-  await page.goto("/deals?owner=me");
+  await page.goto(MINE);
   await expect(column(page, "Lead")).toContainText("€1,000.00");
   await expect(column(page, "Lead")).toContainText("PLN 500.00");
 
@@ -133,7 +135,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await expect(timeline).toContainText(member.name);
 
   // Deleted meanwhile: the move is refused and the card returns.
-  await page.goto("/deals?owner=me");
+  await page.goto(MINE);
   const otherId = sql(`select id from deal where title = '${other}';`).trim();
   sql(`delete from deal where id = '${otherId}';`);
   await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Lead");
