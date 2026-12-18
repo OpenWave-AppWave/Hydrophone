@@ -177,13 +177,11 @@ test("Polish settings and dialogs; on a phone the switcher and the card stage se
   const dealId = sql(`insert into deal (title, pipeline_id, stage_id) values ('${deal}', '${id}', '${stageId("Nowy", name)}') returning id;`).trim();
   await page.goto("/deals");
   const tab = page.getByRole("navigation", { name: "Lejek" }).getByRole("link", { name });
-  // The board streams in and may be re-rendered just after: measure the tab while it is shown (null while hidden).
-  const height = (locator: typeof tab) => async () => (await locator.boundingBox())?.height ?? 0;
-  await expect.poll(height(tab)).toBeGreaterThanOrEqual(44);
+  expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await tab.click();
   await expect(page).toHaveURL(`/deals?pipeline=${id}`);
   const select = card(page, deal).getByLabel(`Etap: ${deal}`);
-  await expect.poll(height(select)).toBeGreaterThanOrEqual(44);
+  expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await select.selectOption("Demo");
   await expect(toast(page, `${deal} → Demo`)).toBeVisible();
 

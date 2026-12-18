@@ -25,7 +25,9 @@ let nextId = 0;
 
 /**
  * Radix Toast: a labelled live region (errors are announced assertively), F8 reaches it, timers pause while it is
- * hovered or focused, and a swipe to the right dismisses it.
+ * hovered or focused, and a swipe to the right dismisses it. The page stays outside Radix's provider: its state changes
+ * as the viewport mounts, and a context change above a page still streaming in makes React drop the server-rendered
+ * page and render it again on the client.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("toast");
@@ -36,8 +38,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext value={push}>
+      {children}
       <T.Provider label={t("label")} swipeDirection="right">
-        {children}
         {items.map((item) => {
           const error = item.variant === "error";
           const Icon = error ? CircleAlert : CircleCheck;
