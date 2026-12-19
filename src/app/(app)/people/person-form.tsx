@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
+import { RecordCombobox } from "@/components/record-combobox";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -15,19 +15,17 @@ import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { type PersonFormState, savePersonAction } from "./actions";
 
-type Values = { firstName: string; lastName: string | null; email: string | null; phone: string | null; title: string | null; companyId: string | null };
+type Values = { firstName: string; lastName: string | null; email: string | null; phone: string | null; title: string | null; companyId: string | null; companyName: string | null };
 const LIMITS: Partial<Record<keyof Values, number>> = { firstName: MAX.name, lastName: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title };
 
 export function PersonForm({
   personId,
   initial,
-  companies,
   fields,
   custom,
 }: {
   personId: string | null;
   initial?: Values;
-  companies: { id: string; name: string }[];
   fields: CustomFieldDef[];
   custom: Record<string, string>;
 }) {
@@ -36,6 +34,7 @@ export function PersonForm({
   const router = useRouter();
   const [state, setState] = useState<PersonFormState>({});
   const [pending, startTransition] = useTransition();
+  const [companyId, setCompanyId] = useState(initial?.companyId ?? "");
   const error = (field: keyof Values) =>
     field === "email" && state.existing ? t("people.emailTaken", { name: state.existing.name }) : state.errors?.[field] && t(`errors.${state.errors[field]}`, { max: LIMITS[field] ?? "" });
   const text = (field: Exclude<keyof Values, "companyId">, type = "text", extra: { required?: boolean; autoComplete?: string } = {}) => (
@@ -88,21 +87,18 @@ export function PersonForm({
         {text("title")}
         <div className="grid gap-1.5">
           <Label htmlFor="person-companyId">{t("people.fields.company")}</Label>
-          <NativeSelect
+          <input type="hidden" name="companyId" value={companyId} />
+          <RecordCombobox
             id="person-companyId"
-            name="companyId"
-            defaultValue={initial?.companyId ?? ""}
-            aria-invalid={state.errors?.companyId ? true : undefined}
-            aria-describedby={state.errors?.companyId ? "person-companyId-error" : undefined}
-            className="w-full max-md:h-11"
-          >
-            <option value="">{t("people.fields.noCompany")}</option>
-            {companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </NativeSelect>
+            name={t("people.fields.company")}
+            types={["company"]}
+            value={companyId}
+            valueLabel={initial?.companyId === companyId ? (initial.companyName ?? undefined) : undefined}
+            empty={t("people.fields.noCompany")}
+            invalid={!!state.errors?.companyId}
+            describedBy={state.errors?.companyId ? "person-companyId-error" : undefined}
+            onChange={(value) => setCompanyId(value)}
+          />
           {state.errors?.companyId && (
             <p id="person-companyId-error" className="text-xs text-destructive">
               {error("companyId")}

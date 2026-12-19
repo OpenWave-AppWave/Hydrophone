@@ -73,9 +73,10 @@ export async function getCompany(id: string) {
   return { ...row, people };
 }
 
-/** For the person form's company select. shortcut: every company in one native select; a search field once there are thousands. */
-export function companyOptions() {
-  return db.select({ id: company.id, name: company.name }).from(company).orderBy(asc(sql`lower(${company.name})`));
+/** A company's name (null when it does not exist), for a form opened with that company picked. */
+export async function companyName(id: string) {
+  const [row] = await db.select({ name: company.name }).from(company).where(eq(company.id, id));
+  return row?.name ?? null;
 }
 
 /** `custom`: the form's custom values; without it the stored ones stay untouched. */

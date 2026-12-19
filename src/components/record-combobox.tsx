@@ -17,6 +17,7 @@ const DEBOUNCE_MS = 250;
  * A record picker that searches the server as the member types (ARIA 1.2 combobox with a list popup): records never
  * travel to the page in bulk. Shows the current record by name, an optional empty choice and `fixed` choices (records new
  * in this set, or the only allowed ones when `search` is off). With several `types`, values are `type:id` and grouped.
+ * `searcher` replaces the name search over `types` (results for another `scope` are never shown).
  */
 export function RecordCombobox({
   id,
@@ -28,6 +29,8 @@ export function RecordCombobox({
   empty,
   fixed = [],
   search = true,
+  searcher,
+  scope = "",
   invalid,
   describedBy,
   required,
@@ -44,6 +47,8 @@ export function RecordCombobox({
   empty?: string;
   fixed?: ComboChoice[];
   search?: boolean;
+  searcher?: (q: string) => Promise<ComboChoice[]>;
+  scope?: string;
   invalid?: boolean;
   describedBy?: string;
   required?: boolean;
@@ -65,21 +70,29 @@ export function RecordCombobox({
   const kinds = types.join();
   const text = (query ?? "").trim();
   const searching = search && text.length >= MIN;
-  const hits = searching && result.q === text ? result.hits : [];
-  const loading = searching && result.q !== text;
+  const key = `${scope}\n${text}`;
+  const hits = searching && result.q === key ? result.hits : [];
+  const loading = searching && result.q !== key;
+  const searchWith = useRef(searcher);
+  useEffect(() => {
+    searchWith.current = searcher;
+  });
 
   useEffect(() => {
     if (!searching) return;
     let live = true;
     const timer = setTimeout(async () => {
-      const found = await searchRecordsAction(kinds.split(","), text).catch(() => []);
-      if (live) setResult({ q: text, hits: found.map((h) => ({ value: prefixed ? `${h.type}:${h.id}` : h.id, label: h.label, type: h.type })) });
+      const own = searchWith.current;
+      const found = own
+        ? await own(text).catch(() => [])
+        : (await searchRecordsAction(kinds.split(","), text).catch(() => [])).map((h) => ({ value: prefixed ? `${h.type}:${h.id}` : h.id, label: h.label, type: h.type }));
+      if (live) setResult({ q: key, hits: found });
     }, DEBOUNCE_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [searching, text, kinds, prefixed]);
+  }, [searching, text, key, kinds, prefixed]);
 
   const lower = text.toLocaleLowerCase();
   const own = fixed.filter((c) => !lower || c.label.toLocaleLowerCase().includes(lower));

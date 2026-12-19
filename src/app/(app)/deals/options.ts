@@ -1,11 +1,24 @@
-import { companyOptions } from "@/lib/companies";
+import { companyName } from "@/lib/companies";
 import { fullName } from "@/lib/crm-input";
-import { personOptions } from "@/lib/people";
+import { getPerson } from "@/lib/people";
 import { activePipelines } from "@/lib/pipelines";
 import { activeMembers } from "@/lib/team";
 
-/** Choices of the deal form: companies, people with their company, active members, active pipelines with their stages. */
-export async function dealFormOptions() {
-  const [companies, people, owners, pipelines] = await Promise.all([companyOptions(), personOptions(), activeMembers(), activePipelines()]);
-  return { companies, people: people.map((p) => ({ id: p.id, name: fullName(p), companyId: p.companyId })), owners, pipelines };
+/**
+ * Choices of the deal form: active members, active pipelines with their stages, and the picked company and person by name
+ * (people and companies are searched as the member types, never sent in bulk). A missing pick comes back null.
+ */
+export async function dealFormOptions(picked: { companyId: string | null; personId: string | null }) {
+  const [owners, pipelines, company, person] = await Promise.all([
+    activeMembers(),
+    activePipelines(),
+    picked.companyId ? companyName(picked.companyId) : null,
+    picked.personId ? getPerson(picked.personId) : null,
+  ]);
+  return {
+    owners,
+    pipelines,
+    company: company === null ? null : { id: picked.companyId!, name: company },
+    person: person && { id: person.id, name: fullName(person), companyId: person.companyId, companyName: person.companyName },
+  };
 }

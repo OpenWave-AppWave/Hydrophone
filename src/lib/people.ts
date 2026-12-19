@@ -121,10 +121,18 @@ export function deletePerson(id: string, purged?: Subject[]) {
   }, purged);
 }
 
-/** For the deal form's contact select. shortcut: every person in one native select; a search field once there are thousands. */
-export function personOptions() {
+/**
+ * The deal form's contact search: at most `limit` people whose name contains `q` (names starting with it first), only
+ * `companyId`'s people when given, each with their company.
+ */
+export function searchPeople(q: string, companyId: string | null, limit = 20) {
+  const pattern = escapeLike(q);
+  const match = ilike(nameSql, pattern);
   return db
-    .select({ id: person.id, firstName: person.firstName, lastName: person.lastName, companyId: person.companyId })
+    .select({ id: person.id, label: sql<string>`${nameSql}`, companyId: person.companyId, companyName: company.name })
     .from(person)
-    .orderBy(asc(sql`lower(${person.firstName})`), asc(person.id));
+    .leftJoin(company, eq(company.id, person.companyId))
+    .where(companyId ? and(match, eq(person.companyId, companyId)) : match)
+    .orderBy(sql`(${nameSql}) ilike ${pattern.slice(1)} desc`, asc(sql`lower(${nameSql})`), asc(person.id))
+    .limit(limit);
 }

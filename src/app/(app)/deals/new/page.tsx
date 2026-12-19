@@ -19,14 +19,14 @@ const prefill = z.uuid().catch("");
 export default async function NewDealPage({ searchParams }: PageProps<"/deals/new">) {
   const { user } = await requireMember();
   const params = await searchParams;
-  const [options, fields, stage, t] = await Promise.all([
-    withoutQueryValues(dealFormOptions()),
+  const [{ company, person, ...options }, fields, stage, t] = await Promise.all([
+    withoutQueryValues(dealFormOptions({ companyId: prefill.parse(params.company) || null, personId: prefill.parse(params.person) || null })),
     activeFields("deal"),
     withoutQueryValues(defaultStage(prefill.parse(params.pipeline))),
     getTranslations("deals"),
   ]);
-  const person = options.people.find((p) => p.id === prefill.parse(params.person));
-  const companyId = prefill.parse(params.company) || person?.companyId || "";
+  // Without `?company=` the person's company is picked.
+  const picked = company ?? (person?.companyId ? { id: person.companyId, name: person.companyName ?? "" } : null);
   return (
     <div className="grid gap-6">
       <PageHeader title={t("add")} />
@@ -40,12 +40,14 @@ export default async function NewDealPage({ searchParams }: PageProps<"/deals/ne
             pipelineId: stage.pipelineId,
             stageId: stage.id,
             ownerId: user.id,
-            companyId: options.companies.some((c) => c.id === companyId) ? companyId : null,
+            companyId: picked?.id ?? null,
             personId: person?.id ?? null,
             expectedClose: null,
             lostReason: null,
           }}
           {...options}
+          company={picked}
+          person={person}
           fields={fields}
           custom={{}}
         />

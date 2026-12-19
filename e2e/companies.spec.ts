@@ -10,10 +10,16 @@ async function addCompany(page: import("@playwright/test").Page, fields: { name:
   return page.url();
 }
 
+async function pickCompany(page: import("@playwright/test").Page, name: string) {
+  await page.getByLabel("Company").fill(name);
+  await page.getByRole("listbox", { name: "Company" }).getByRole("option", { name, exact: true }).click();
+  await expect(page.getByLabel("Company")).toHaveValue(name);
+}
+
 async function addPerson(page: import("@playwright/test").Page, firstName: string, company?: string) {
   await page.goto("/people/new");
   await page.getByLabel("First name").fill(firstName);
-  if (company) await page.getByLabel("Company").selectOption({ label: company });
+  if (company) await pickCompany(page, company);
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByRole("heading", { level: 1, name: firstName })).toBeVisible();
   return page.url();
@@ -85,7 +91,7 @@ test("websites must be http(s); a company deleted while the form is open cannot 
   const companyUrl = await addCompany(page, { name: gone });
   await page.goto("/people/new");
   await page.getByLabel("First name").fill(`Kasia${t}`);
-  await page.getByLabel("Company").selectOption({ label: gone });
+  await pickCompany(page, gone);
   sql(`delete from company where id = '${companyUrl.split("/").pop()}';`);
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByText("This company no longer exists. Pick another one.")).toBeVisible();

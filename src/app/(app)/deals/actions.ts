@@ -7,6 +7,8 @@ import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { queueAnalyses, type Subject } from "@/lib/queue";
 import { createDeal, deleteDeal, moveDeal, type MoveUndo, updateDeal } from "@/lib/deals";
+import { SEARCH_MAX, SEARCH_MIN } from "@/lib/extraction/read";
+import { searchPeople } from "@/lib/people";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
 
@@ -15,6 +17,16 @@ export type DealFormState = { ok?: boolean; id?: string; name?: string; error?: 
 // Errors that belong to one field of the form.
 const FIELD_OF: Record<string, string> = { company_missing: "companyId", person_missing: "personId", person_not_in_company: "personId", owner_inactive: "ownerId", stage_missing: "stageId" };
 const refresh = () => revalidatePath("/(app)", "layout");
+
+const peopleSearch = z.object({ companyId: z.uuid().nullable(), q: z.string().trim().min(SEARCH_MIN).max(SEARCH_MAX) });
+
+/** The deal form's contact picker: people whose name contains `q`, only the picked company's when one is picked. */
+export async function searchDealPeopleAction(companyId: unknown, q: unknown) {
+  await requireMember();
+  const input = peopleSearch.safeParse({ companyId, q });
+  if (!input.success) return [];
+  return withoutQueryValues(searchPeople(input.data.q, input.data.companyId));
+}
 
 /** Creates a deal (`dealId` null) or saves its changes. */
 export async function saveDealAction(dealId: string | null, form: FormData): Promise<DealFormState> {

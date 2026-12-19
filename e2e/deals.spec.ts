@@ -25,14 +25,22 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   sql(`insert into person (first_name, last_name) values ('Obcy', 'Spoza${t}');`);
   await page.goto(`/companies/${companyId}`);
   await page.getByRole("region", { name: /Deals/ }).getByRole("link", { name: "Add deal" }).click();
-  await expect(page.getByLabel("Company", { exact: true })).toHaveValue(companyId);
+  await expect(page.getByLabel("Company", { exact: true })).toHaveAttribute("data-value", companyId);
+  await expect(page.getByLabel("Company", { exact: true })).toHaveValue(`Acme ${t}`);
   await expect(page.getByLabel("Owner").locator("option:checked")).toHaveText(member.name);
 
   const title = `Wdrożenie CRM ${t}`;
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Amount").fill("24 000,50");
-  await expect(page.getByLabel("Contact person").getByRole("option", { name: `Obcy Spoza${t}` })).toHaveCount(0);
-  await page.getByLabel("Contact person").selectOption({ label: `Łukasz Nowak${t}` });
+  // The picked company narrows the people to its own.
+  const contact = page.getByRole("combobox", { name: "Contact person" });
+  const contacts = page.getByRole("listbox", { name: "Contact person" });
+  await contact.fill(`Spoza${t}`);
+  await expect(page.getByRole("status").filter({ hasText: "No matches." })).toHaveCount(1);
+  await expect(contacts.getByRole("option")).toHaveText(["No contact person"]);
+  await contact.fill(`Nowak${t}`);
+  await contacts.getByRole("option", { name: `Łukasz Nowak${t}` }).click();
+  await expect(contact).toHaveValue(`Łukasz Nowak${t}`);
   await page.getByLabel("Expected close").fill("2027-01-31");
   await page.getByRole("button", { name: "Add deal" }).click();
   await expect(toast(page, `${title} added`)).toBeVisible();

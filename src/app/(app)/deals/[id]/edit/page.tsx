@@ -17,14 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EditDealPage({ params }: PageProps<"/deals/[id]/edit">) {
   await requireMember();
   const id = z.uuid().safeParse((await params).id);
-  const [found, options, fields, locale, t] = await Promise.all([
+  const [found, fields, locale, t] = await Promise.all([
     id.success ? withoutQueryValues(getDeal(id.data)) : null,
-    withoutQueryValues(dealFormOptions()),
     activeFields("deal"),
     getLocale(),
     getTranslations("deals"),
   ]);
   if (!found) notFound();
+  const options = await withoutQueryValues(dealFormOptions(found));
   // A deactivated owner stays selectable on their own deals only.
   const owners =
     found.ownerId && !options.owners.some((o) => o.id === found.ownerId)
