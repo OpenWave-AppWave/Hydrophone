@@ -938,6 +938,13 @@
     "assigned": "Moved to {name}",
     "empty": "Nothing was recorded. Check the microphone and try again.",
     "assignOpen": "Assign to a person, company or deal",
+    "picker": {
+      "placeholder": "Type a name…",
+      "hint": "Type at least 2 characters to search.",
+      "searching": "Searching…",
+      "noMatches": "No matches.",
+      "results": "{count, plural, one {# result} other {# results}}"
+    },
     "interrupted": "Recording stopped: the app went to the background or the microphone was taken. What was recorded is saved.",
     "otherAccount": "Recorded by another account on this device. It is not uploaded from this account; discard it or let that account sign in.",
     "signOut": {

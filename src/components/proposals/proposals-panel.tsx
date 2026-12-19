@@ -20,7 +20,7 @@ export function ProposalsPanel({
   noteId,
   version,
   proposals,
-  options,
+  suggestions,
   customFields,
   stages,
   analysis,
@@ -29,7 +29,8 @@ export function ProposalsPanel({
   noteId: string;
   version: number;
   proposals: ProposalView[];
-  options: RecordOptions;
+  // Offered without search (an analysis: only its record); otherwise the pickers search every record.
+  suggestions?: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
   stages: ProposalStage[];
   // 012: the next steps of a deal's or person's analysis: "Suggest again" updates the analysis.
@@ -98,7 +99,7 @@ export function ProposalsPanel({
             errors={errors[p.id]}
             failed={failed[p.id]}
             newRecords={newRecords.filter((n) => n.ref !== `#${p.position}`)}
-            options={options}
+            suggestions={suggestions}
             customFields={customFields}
             stages={stages}
             passages={passages}

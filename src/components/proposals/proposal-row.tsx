@@ -5,6 +5,7 @@ import { CustomFields } from "@/components/custom-fields";
 import { CitationChips } from "@/components/insights/citation-chip";
 import { Field } from "@/components/field";
 import { NativeSelect } from "@/components/native-select";
+import { type ComboChoice, RecordCombobox } from "@/components/record-combobox";
 import { Textarea } from "@/components/textarea";
 import { Label } from "@/components/ui/label";
 import { CURRENCIES, type CustomEntity, type CustomFieldDef, type StageOption } from "@/lib/crm-constants";
@@ -72,7 +73,7 @@ export function ProposalRow({
   errors,
   failed,
   newRecords,
-  options,
+  suggestions,
   customFields,
   stages,
   passages,
@@ -83,7 +84,8 @@ export function ProposalRow({
   errors: Record<string, string> | undefined;
   failed: string | undefined;
   newRecords: { ref: string; type: "person" | "company"; label: string }[];
-  options: RecordOptions;
+  /** Offered before typing; when given, the pickers offer only these (no search). */
+  suggestions?: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
   stages: ProposalStage[];
   // 012: an analysis's next step shows its reason and citations.
@@ -132,49 +134,50 @@ export function ProposalRow({
   const target = p.candidates?.target;
   const targetType = p.kind.includes("person") ? "person" : p.kind.includes("company") ? "company" : "deal";
 
-  // A record picker: the matches when the transcript was ambiguous, otherwise new records of this set and every record.
+  // A record picker: the matches when the transcript was ambiguous, otherwise new records of this set and a search of
+  // every record (by name, on the server).
   const picker = (field: string) => {
     const type = field === "companyId" ? "company" : field === "personId" ? "person" : null;
     const choice = p.candidates?.[field];
     const value = state.values[field] ?? "";
     const known = (ref: string) => labels[ref] ?? newRecords.find((n) => `${n.type}:${n.ref}` === ref || n.ref === ref)?.label;
-    const groups = (["person", "company", "deal"] as const).filter((g) => !type || g === type);
+    const types = (["person", "company", "deal"] as const).filter((g) => !type || g === type);
+    const prefix = (g: string) => (type ? "" : `${g}:`);
+    const fixed: ComboChoice[] = types.flatMap((g) => [
+      ...newRecords.filter((n) => n.type === g).map((n) => ({ value: `${prefix(g)}${n.ref}`, label: t("voice.proposals.newRecord", { name: n.label }), type: g })),
+      ...(suggestions?.[g] ?? []).map((o) => ({ value: `${prefix(g)}${o.id}`, label: o.label, type: g })),
+    ]);
     const pickerId = `${id}-${field}`;
+    const label = t(labelKey(p.kind, field));
+    const invalid = errors?.[field] ? true : undefined;
+    const describedBy = errors?.[field] ? `${pickerId}-error` : undefined;
     return (
       <div key={field} className="grid gap-1.5">
-        <Label htmlFor={pickerId}>{t(labelKey(p.kind, field))}</Label>
-        <NativeSelect
-          id={pickerId}
-          value={value}
-          onChange={(e) => set(field, e.target.value)}
-          aria-invalid={errors?.[field] ? true : undefined}
-          aria-describedby={errors?.[field] ? `${pickerId}-error` : undefined}
-          className="w-full max-md:h-11"
-        >
-          <option value="">{choice ? t("voice.assignPick") : t("voice.proposals.none")}</option>
-          {choice
-            ? choice.options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))
-            : groups.map((g) => {
-                const prefix = type ? "" : `${g}:`;
-                const fresh = newRecords.filter((n) => n.type === g);
-                const all = [...fresh.map((n) => ({ id: `${prefix}${n.ref}`, label: t("voice.proposals.newRecord", { name: n.label }) })), ...options[g].map((o) => ({ id: `${prefix}${o.id}`, label: o.label }))];
-                // A record created since the page loaded still shows by name.
-                if (value && value.startsWith(prefix) && !all.some((o) => o.id === value) && known(value)) all.unshift({ id: value, label: known(value)! });
-                return (
-                  <optgroup key={g} label={t(`voice.parent.${g}`)}>
-                    {all.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-        </NativeSelect>
+        <Label htmlFor={pickerId}>{label}</Label>
+        {choice ? (
+          <NativeSelect id={pickerId} value={value} onChange={(e) => set(field, e.target.value)} aria-invalid={invalid} aria-describedby={describedBy} className="w-full max-md:h-11">
+            <option value="">{t("voice.assignPick")}</option>
+            {choice.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : (
+          <RecordCombobox
+            id={pickerId}
+            name={label}
+            value={value}
+            valueLabel={value ? known(value) : undefined}
+            onChange={(next) => set(field, next)}
+            types={[...types]}
+            empty={t("voice.proposals.none")}
+            fixed={fixed}
+            search={!suggestions}
+            invalid={invalid}
+            describedBy={describedBy}
+          />
+        )}
         {errors?.[field] && (
           <p id={`${pickerId}-error`} className="text-xs text-destructive">
             {errorText(field)}

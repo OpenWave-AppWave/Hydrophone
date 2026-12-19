@@ -7,7 +7,6 @@ import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
 import { withoutQueryValues } from "@/lib/db";
-import { recordOptions } from "@/lib/extraction/read";
 import { requireMember } from "@/lib/session";
 import { voiceInbox } from "@/lib/voice-notes";
 import { AssignForm } from "./assign-form";
@@ -19,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Voice notes recorded outside a record's page (to assign) and those whose transcription failed (to retry). */
 export default async function VoiceInboxPage() {
   await requireMember();
-  const [notes, options, t, format] = await Promise.all([withoutQueryValues(voiceInbox()), recordOptions(), getTranslations(), getFormatter()]);
+  const [notes, t, format] = await Promise.all([withoutQueryValues(voiceInbox()), getTranslations(), getFormatter()]);
   const canSuggest = notes.some((n) => n.extractionStatus === "none" && n.body) && Boolean((await aiConfig()).llm.key);
   const now = new Date();
   return (
@@ -47,7 +46,7 @@ export default async function VoiceInboxPage() {
                     ? { href: `/deals/${note.dealId}`, name: note.dealTitle ?? "" }
                     : null;
               return (
-                <VoiceNote key={note.id} note={note} when={when} whenFull={full} options={options} canSuggest={canSuggest}>
+                <VoiceNote key={note.id} note={note} when={when} whenFull={full} canSuggest={canSuggest}>
                   {record ? (
                     <p className="text-xs text-text-secondary">
                       {t.rich("voice.inbox.on", {
@@ -60,7 +59,7 @@ export default async function VoiceInboxPage() {
                       })}
                     </p>
                   ) : (
-                    <AssignForm noteId={note.id} options={options} />
+                    <AssignForm noteId={note.id} />
                   )}
                 </VoiceNote>
               );

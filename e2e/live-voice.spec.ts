@@ -325,7 +325,11 @@ test("a reminder becomes a task proposal; Confirm writes it with its due date an
   await expect(review).toBeVisible({ timeout: 30_000 });
   const task = review.locator('[data-proposal="create_task"]');
   await expect(task.getByLabel("Time")).toHaveValue("10:00");
-  await expect(task.getByLabel("About")).toHaveValue(`person:${personId}`);
+  await expect(task.getByLabel("About")).toHaveAttribute("data-value", `person:${personId}`);
+  // Picked again by typing: the search offers people, companies and deals by name.
+  await task.getByRole("combobox", { name: "About" }).fill(`Kowal${t}`);
+  await page.getByRole("listbox", { name: "About" }).getByRole("option", { name: `Jan Kowal${t}` }).click();
+  await expect(task.getByLabel("About")).toHaveAttribute("data-value", `person:${personId}`);
   await review.getByRole("button", { name: "Confirm 2 changes" }).click();
   await expect(toast(page, "2 changes saved")).toBeVisible();
   const tomorrow = sql("select ((now() at time zone 'Europe/Warsaw')::date + 1)::text;").trim();

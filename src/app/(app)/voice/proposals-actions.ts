@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
 import { confirmProposals, dismissProposals, rerunExtraction, type UndoData, undoConfirm } from "@/lib/extraction/apply";
+import { type RecordHit, SEARCH_MAX, SEARCH_MIN, searchRecords } from "@/lib/extraction/read";
 import { queueExtraction } from "@/lib/queue";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
@@ -77,4 +78,14 @@ export async function rerunExtractionAction(noteId: string) {
   await queueExtraction(id.data);
   refresh();
   return { ok: true } as const;
+}
+
+const search = z.object({ types: z.array(z.enum(["person", "company", "deal"])).min(1).max(3), q: z.string().trim().min(SEARCH_MIN).max(SEARCH_MAX) });
+
+/** The record pickers' search (proposals, assigning a note): at most 20 records whose name contains `q`. */
+export async function searchRecordsAction(types: unknown, q: unknown): Promise<RecordHit[]> {
+  await requireMember();
+  const input = search.safeParse({ types, q });
+  if (!input.success) return [];
+  return searchRecords([...new Set(input.data.types)], input.data.q);
 }

@@ -93,7 +93,8 @@ test("a note recorded on the home page lands in the Voice inbox and can be assig
   await expect(item.getByText(TRANSCRIPT)).toBeVisible({ timeout: 30_000 });
   await item.getByRole("button", { name: "Assign to a person, company or deal" }).click();
   await item.getByLabel("Record type").selectOption("person");
-  await item.getByLabel("Record", { exact: true }).selectOption({ label: `Łucja Skrzynka${t}` });
+  await item.getByRole("combobox", { name: "Record", exact: true }).fill(`Skrzynka${t}`);
+  await page.getByRole("listbox", { name: "Record" }).getByRole("option", { name: `Łucja Skrzynka${t}` }).click();
   await item.getByRole("button", { name: "Assign" }).click();
   await expect(toast(page, `Moved to Łucja Skrzynka${t}`)).toBeVisible();
   await page.goto(`/people/${personId}`);

@@ -133,7 +133,7 @@ export async function InsightsSection({ subject, label, memberId }: { subject: S
                 version={view.version}
                 proposals={proposals}
                 // Only the analysed record: a next step is about it (never every record in the CRM).
-                options={{ deal: subject.type === "deal" ? [{ id: subject.id, label }] : [], person: subject.type === "person" ? [{ id: subject.id, label }] : [], company: [] }}
+                suggestions={{ deal: subject.type === "deal" ? [{ id: subject.id, label }] : [], person: subject.type === "person" ? [{ id: subject.id, label }] : [], company: [] }}
                 customFields={{ person: [], company: [], deal: [], task: [] }}
                 stages={[]}
                 analysis={subject}

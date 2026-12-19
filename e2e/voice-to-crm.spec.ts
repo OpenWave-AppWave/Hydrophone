@@ -66,12 +66,28 @@ test("a note on a company page proposes a deal, a task and a note; the member un
   await expect(deal.getByLabel("Title")).toHaveValue("Oferta dla Acme");
   await expect(deal.getByLabel("Amount")).toHaveValue("24000");
   await expect(deal.getByLabel("Stage")).toHaveValue(stageId("Oferta"));
-  await expect(deal.getByLabel("Company")).toHaveValue(companyId);
-  await expect(deal.getByLabel("Contact person")).toHaveValue(personId);
+  await expect(deal.getByLabel("Company")).toHaveAttribute("data-value", companyId);
+  await expect(deal.getByLabel("Contact person")).toHaveAttribute("data-value", personId);
+  await expect(deal.getByLabel("Contact person")).toHaveValue(`Łukasz Nowak${t}`);
   // "do piątku": a Friday, resolved and shown as a date.
   const due = await task.getByLabel("Due date").inputValue();
   expect(new Date(`${due}T12:00:00Z`).getUTCDay()).toBe(5);
-  await expect(note.getByLabel("About")).toHaveValue(`person:${personId}`);
+  await expect(note.getByLabel("About")).toHaveAttribute("data-value", `person:${personId}`);
+  // The pickers search on the server as you type (no record lists in the page): "None", then the contact again by keyboard.
+  const contact = deal.getByRole("combobox", { name: "Contact person" });
+  await contact.fill("N");
+  await expect(deal.getByRole("status").filter({ hasText: "Type at least 2 characters to search." })).toHaveCount(1);
+  await page.getByRole("listbox", { name: "Contact person" }).getByRole("option", { name: "None" }).click();
+  await expect(contact).toHaveAttribute("data-value", "");
+  await contact.fill(`nowak${t}`);
+  await expect(page.getByRole("listbox", { name: "Contact person" }).getByRole("option", { name: `Łukasz Nowak${t}` })).toBeVisible();
+  await expect(page.getByRole("listbox", { name: "Contact person" }).getByRole("option")).toHaveCount(2);
+  await contact.press("ArrowDown");
+  await contact.press("ArrowDown");
+  await contact.press("Enter");
+  await expect(contact).toHaveAttribute("data-value", personId);
+  await expect(contact).toHaveValue(`Łukasz Nowak${t}`);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   // Nothing written yet.
   expect(sql(`select count(*) from deal where company_id = '${companyId}';`).trim()).toBe("0");
 
@@ -156,7 +172,8 @@ test("a failed extraction shows why; the note can still be assigned by hand", as
   await expect(item.getByText("No changes suggested: the model did not answer in the expected format (invalid_output).")).toBeVisible({ timeout: 45_000 });
   await expect(item.getByRole("button", { name: "Suggest again" })).toBeVisible();
   await item.getByRole("button", { name: "Assign to a person, company or deal" }).click();
-  await item.getByLabel("Record", { exact: true }).selectOption({ label: name });
+  await item.getByRole("combobox", { name: "Record", exact: true }).fill(name.split(" ")[1]);
+  await page.getByRole("listbox", { name: "Record" }).getByRole("option", { name }).click();
   await item.getByRole("button", { name: "Assign" }).click();
   await expect(toast(page, `Moved to ${name}`)).toBeVisible();
   expect(sql(`select count(*) from note where person_id = '${personId}' and kind = 'voice';`).trim()).toBe("1");

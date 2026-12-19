@@ -1,20 +1,44 @@
-import { asc, desc, eq } from "drizzle-orm";
-import { deal, note, user, voiceChange, voiceProposal } from "@/db/schema";
-import { companyOptions } from "@/lib/companies";
-import { fullName } from "@/lib/crm-input";
+import { asc, desc, eq, ilike, type SQL, sql } from "drizzle-orm";
+import { company, deal, note, person, user, voiceChange, voiceProposal } from "@/db/schema";
 import { db, withoutQueryValues } from "@/lib/db";
-import { dealOptions } from "@/lib/deals";
 import type { Option, RecordType } from "@/lib/extraction/schema";
-import { personOptions } from "@/lib/people";
+import { escapeLike } from "@/lib/like";
+import { nameSql } from "@/lib/people";
 
-/** Every person, company and deal as a choice for the record pickers of proposed changes. */
-export async function recordOptions(): Promise<Record<RecordType, Option[]>> {
-  const [people, companies, deals] = await Promise.all([withoutQueryValues(personOptions()), withoutQueryValues(companyOptions()), withoutQueryValues(dealOptions())]);
-  return {
-    person: people.map((p) => ({ id: p.id, label: fullName(p) })),
-    company: companies.map((c) => ({ id: c.id, label: c.name })),
-    deal: deals.map((d) => ({ id: d.id, label: d.title })),
-  };
+export const SEARCH_MIN = 2;
+export const SEARCH_MAX = 100;
+export const SEARCH_LIMIT = 20;
+export type RecordHit = Option & { type: RecordType };
+
+const TABLE = { person, company, deal };
+const LABEL: Record<RecordType, SQL> = { person: nameSql, company: sql`${company.name}`, deal: sql`${deal.title}` };
+
+/**
+ * Records of the given types whose name contains `q` (case-insensitive, `%`/`_`/`\` literal), for the record pickers of
+ * proposed changes: names starting with `q` first, at most `limit` in all, shared evenly between the types.
+ */
+export async function searchRecords(types: RecordType[], q: string, limit = SEARCH_LIMIT): Promise<RecordHit[]> {
+  const text = q.trim().slice(0, SEARCH_MAX);
+  if (text.length < SEARCH_MIN || !types.length) return [];
+  const each = Math.ceil(limit / types.length);
+  const prefix = escapeLike(text).slice(1);
+  const found = await Promise.all(
+    types.map(async (type) => {
+      // Each table has a uuid `id`; the cast lets one query shape serve all three.
+      const table = TABLE[type] as unknown as typeof person;
+      const label = LABEL[type];
+      const rows = await withoutQueryValues(
+        db
+          .select({ id: table.id, label: sql<string>`${label}` })
+          .from(table)
+          .where(ilike(label, escapeLike(text)))
+          .orderBy(sql`(${label}) ilike ${prefix} desc`, asc(sql`lower(${label})`), asc(table.id))
+          .limit(each),
+      );
+      return rows.map((r) => ({ type, id: r.id, label: r.label }));
+    }),
+  );
+  return found.flat().slice(0, limit);
 }
 
 /** A voice note's proposals in the order the model gave them. */

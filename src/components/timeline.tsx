@@ -11,7 +11,7 @@ import { aiConfig } from "@/lib/ai/settings";
 import { allFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { dealTimeline } from "@/lib/deals";
-import { recordOptions, voiceChangesFor } from "@/lib/extraction/read";
+import { voiceChangesFor } from "@/lib/extraction/read";
 import { listNotes, type NoteParent } from "@/lib/notes";
 import { stageLabels } from "@/lib/pipelines";
 
@@ -44,9 +44,6 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     groups.set(key, group);
   }
   const entries = [...notes, ...groups.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  // Record pickers of proposed changes need every record; loaded only while some note waits for review.
-  const reviewing = notes.some((e) => e.kind === "voice" && e.extractionStatus === "proposed");
-  const options = reviewing ? await recordOptions() : undefined;
   // 007: custom field changes (`cf:<id>`) by the field's current label, archived ones too; a purged one is "Deleted field".
   const customDefs = changes.some((r) => r.field?.startsWith("cf:")) ? await allFields(type) : [];
   const customText = customDefs.length ? await customFormatter() : null;
@@ -177,7 +174,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             }
             const author = entry.authorName ?? t("notes.unknownAuthor");
             const { full, node } = when(entry.createdAt);
-            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} options={options} canSuggest={canSuggest} parent={parent} />;
+            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} canSuggest={canSuggest} parent={parent} />;
             return (
               <NoteEntry key={entry.id} id={entry.id} label={t("notes.deleteFrom", { author, date: full })}>
                 <BlobAvatar seed={entry.authorId ?? "unknown"} label={author} />

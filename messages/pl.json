@@ -938,6 +938,13 @@
     "assigned": "Przeniesiono do: {name}",
     "empty": "Nic się nie nagrało. Sprawdź mikrofon i spróbuj ponownie.",
     "assignOpen": "Przypisz do osoby, firmy lub szansy",
+    "picker": {
+      "placeholder": "Wpisz nazwę…",
+      "hint": "Wpisz co najmniej 2 znaki, aby wyszukać.",
+      "searching": "Szukam…",
+      "noMatches": "Brak wyników.",
+      "results": "{count, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}}"
+    },
     "interrupted": "Nagrywanie zatrzymane: aplikacja przeszła w tło albo mikrofon został przejęty. To, co się nagrało, jest zapisane.",
     "otherAccount": "Nagrane przez inne konto na tym urządzeniu. Nie wyślemy go z tego konta; odrzuć je albo zaloguj się na tamto konto.",
     "signOut": {

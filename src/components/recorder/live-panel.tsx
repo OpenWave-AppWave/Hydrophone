@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ProposalStage, ProposalView, RecordOptions } from "@/components/proposals/proposal-row";
+import type { ProposalStage, ProposalView } from "@/components/proposals/proposal-row";
 import { ProposalsPanel } from "@/components/proposals/proposals-panel";
 import { Button } from "@/components/ui/button";
 import type { CustomEntity, CustomFieldDef } from "@/lib/crm-constants";
@@ -25,7 +25,6 @@ export type ReviewData = {
   noteId: string;
   version: number;
   proposals: ProposalView[];
-  options: RecordOptions;
   customFields: Record<CustomEntity, CustomFieldDef[]>;
   stages: ProposalStage[];
 };
@@ -178,7 +177,7 @@ function NoteReview({ review }: { review: Review }) {
   const t = useTranslations();
   if (review.status === "ready") {
     const d = review.data;
-    return <ProposalsPanel key={d.version} noteId={d.noteId} version={d.version} proposals={d.proposals} options={d.options} customFields={d.customFields} stages={d.stages} />;
+    return <ProposalsPanel key={d.version} noteId={d.noteId} version={d.version} proposals={d.proposals} customFields={d.customFields} stages={d.stages} />;
   }
   const text = { loading: "voice.live.loading", offline: "voice.live.savedOffline", none: "voice.live.noProposals", later: "voice.live.proposalsLater" } as const;
   return <p className="text-sm text-text-secondary">{t(text[review.status])}</p>;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { RecordingTranscript } from "@/components/insights/speaker-labels";
-import type { ProposalView, RecordOptions } from "@/components/proposals/proposal-row";
+import type { ProposalView } from "@/components/proposals/proposal-row";
 import { ProposalsPanel } from "@/components/proposals/proposals-panel";
 import { Badge } from "@/components/ui/badge";
 import { DeleteVoiceNote, RerunExtraction, RetryTranscription } from "@/components/voice-note-actions";
@@ -59,7 +59,6 @@ export async function VoiceNote({
   note,
   when,
   whenFull,
-  options,
   canSuggest = false,
   parent,
   children,
@@ -67,7 +66,6 @@ export async function VoiceNote({
   note: VoiceNoteData;
   when: ReactNode;
   whenFull: string;
-  options?: RecordOptions;
   canSuggest?: boolean;
   // 012: the record whose timeline shows it (the people a client label may name).
   parent?: NoteParent;
@@ -197,7 +195,6 @@ export async function VoiceNote({
           noteId={note.id}
           version={note.extractionVersion}
           proposals={proposals}
-          options={options ?? { person: [], company: [], deal: [] }}
           customFields={await activeFieldsByEntity()}
           stages={[...(await stageLabels())].map(([id, s]) => ({ id, name: s.name, kind: s.kind, pipelineId: s.pipelineId, pipelineName: s.pipelineName, archived: s.archived }))}
         />

@@ -338,5 +338,5 @@ test("a person's brief cites a note from their deal", async ({ page }) => {
   await expect(chip).toBeVisible({ timeout: 30_000 });
   await chip.click();
   await expect(signal(page, "budget").getByRole("link", { name: "Show on the timeline" })).toHaveAttribute("href", `/deals/${dealId}#note-${note}`);
-  await expect(steps(page).getByLabel("About").first()).toHaveValue(`person:${personId}`);
+  await expect(steps(page).getByLabel("About").first()).toHaveAttribute("data-value", `person:${personId}`);
 });
