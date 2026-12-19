@@ -1,0 +1,251 @@
+# Hydrophone
+
+[English](README.md) | Polski
+
+Hydrophone to otwartoźródłowy CRM sterowany głosem dla małego zespołu sprzedaży, uruchamiany na własnym serwerze.
+Instaluje się na telefonie jako aplikacja webowa (PWA). Po rozmowie albo spotkaniu mówisz, co się wydarzyło:
+Hydrophone to przepisuje, proponuje zmiany w osobach, firmach, szansach i zadaniach, a zapisuje je dopiero po Twoim
+potwierdzeniu. Asystent głosowy odpowiada na głos na pytania o CRM, otwiera właściwą stronę i wprowadza zmiany, gdy
+powiesz „tak”.
+
+Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Ocean (Sea Glass).
+
+## Co robi
+
+**CRM**
+- Osoby, firmy, szanse i zadania, każde z osią czasu: notatki, notatki głosowe i zmiany.
+- Lejki szans na tablicy albo na liście, kilka lejków i własne etapy. Etapy wygranej i przegranej zamykają szansę.
+  Usunięcie etapu albo archiwizacja lejka przenosi jego szanse i zachowuje ich historię.
+- Własne pola osób, firm, szans i zadań: tekst, liczba, kwota, data, wybór jednej i wielu opcji, adres strony,
+  e-mail, telefon i pole wyboru. Pole można oznaczyć, żeby AI uzupełniało je z notatek głosowych.
+- Zapisane widoki każdej listy: filtry, kolumny i sortowanie, prywatne albo wspólne dla zespołu, oraz widok domyślny.
+- Pulpit z planem na dziś i na ten tydzień. Zadania mają termin i godzinę, osobę odpowiedzialną i powiązany rekord.
+
+**Przypomnienia**
+- Przypomnienia o zadaniach jako powiadomienia push na telefonie i komputerze, o czasie albo wcześniej, z ciszą
+  nocną od 21:00 do 7:00. Tytuły zadań nie pojawiają się na zablokowanym ekranie, dopóki tego nie włączysz.
+- Poranne podsumowanie o 7:00 e-mailem albo pushem w dni z zadaniami na dziś lub zaległymi.
+
+**Notatki głosowe**
+- Nagrywasz z każdej strony. Nagranie zrobione bez połączenia czeka na urządzeniu i wysyła się, gdy połączenie
+  wróci.
+- Z transkrypcji powstają proponowane zmiany: nowe osoby i firmy, kwoty i etapy szans, zadania, notatki i wartości
+  własnych pól. Każdą sprawdzasz, poprawiasz i potwierdzasz. Wcześniej nic nie jest zapisywane, a potwierdzoną
+  zmianę można cofnąć.
+- Tryb na żywo: transkrypcja i propozycje pojawiają się, kiedy jeszcze mówisz.
+- Nagrania są domyślnie usuwane po 30 dniach. Transkrypcje zostają.
+
+**Analiza rozmów sprzedażowych**
+- Nagrywasz rozmowę albo wgrywasz nagranie. Przed pierwszym nagraniem aplikacja przypomina, co powiedzieć drugiej
+  stronie. Rozmówcy są rozpoznawani.
+- Analiza każdej szansy i osoby z jej notatek i rozmów: podsumowanie, kwalifikacja (budżet, decydent, potrzeba,
+  termin, proces decyzyjny i więcej) oraz następne kroki, które zamienisz w zadania. Każdy punkt wskazuje źródło, a
+  nagranie odtworzysz od tego miejsca.
+
+**Research firmy**
+- Wpisujesz NIP: Hydrophone uzupełnia nazwę, adres, status VAT, REGON i przeważającą działalność (PKD) z publicznych
+  rejestrów (biała lista VAT, KRS i opcjonalnie GUS REGON).
+- Gdy podasz stronę internetową, AI opisuje, czym zajmuje się firma. To wyszukiwanie w sieci jest domyślnie
+  wyłączone, a jego wynik czeka na Twoje potwierdzenie.
+
+**Asystent głosowy**
+- Tapnij **Asystent** i mów. Odpowiada na głos i słucha dalej, aż podziękujesz, tapniesz albo przez 20 sekund nic
+  nie powiesz. Przerywasz mu tapnięciem.
+- Odpowiada na pytania („co mam dziś”, „ile szans jest w negocjacjach”, „opowiedz o Acme”), otwiera strony i
+  przefiltrowane listy, czyta poranny brief i briefing przed spotkaniem.
+- Zmiany odczytuje na głos i pokazuje na karcie. Zapisuje je dopiero po „tak” albo tapnięciu Potwierdź, w historii
+  oznacza jako zrobione przez asystenta, a przez 30 sekund można je cofnąć. Niczego nie usuwa.
+- `⌘K` / `Ctrl+K` otwiera tego samego asystenta do pisania.
+- Dwa tryby w Integracjach: **Standardowy** (mowa na tekst, model językowy z narzędziami CRM, potem mowa zdanie po
+  zdaniu; pierwsze słowa po ok. 2–4 s) i **Szybki** (jeden model mowa na mowę, odpowiada po ok. sekundzie, z limitem
+  kosztu na rozmowę). Przy każdej awarii tryb szybki przechodzi na standardowy.
+- Transkrypcje rozmów z asystentem nie są zapisywane. Zostają tylko liczniki użycia i historia zmian.
+
+**Zespół i aplikacja**
+- Logowanie e-mailem i hasłem, zaproszenia, reset hasła e-mailem, hasła tymczasowe, dezaktywacja i dziennik zdarzeń.
+  Interfejs po polsku i angielsku, w jasnym i ciemnym motywie.
+- Instaluje się na Androidzie, iOS i komputerze. Aplikacja nigdy nie trzyma danych CRM w pamięci podręcznej
+  przeglądarki.
+
+## Jak to działa
+
+```mermaid
+flowchart LR
+    browser["Przeglądarka / PWA"] --> web["web<br/>Next.js"]
+    browser -- "WebSocket /live" --> relay["relay<br/>głos na żywo"]
+    web --> db[("PostgreSQL")]
+    worker["worker<br/>zadania pg-boss"] --> db
+    relay -- "podpisane wywołania" --> web
+    web --> apis["OpenRouter<br/>ElevenLabs<br/>biała lista VAT, KRS, GUS"]
+    worker --> apis
+    relay --> apis
+    worker --> notify["E-mail (SMTP)<br/>Web Push"]
+```
+
+- Jeden obraz Dockera uruchamia trzy usługi: `web` (aplikacja i jej API), `worker` (transkrypcja, propozycje AI,
+  analizy, research, przypomnienia, sprzątanie nagrań) i `relay` (głos na żywo i szybki tryb asystenta przez
+  WebSockety na `/live`).
+- PostgreSQL to jedyna baza danych. Pliki audio leżą na wolumenie `recordings`, wspólnym dla web i workera. Kontener
+  web stosuje migracje bazy przy starcie.
+- Mowa i AI idą przez OpenRouter i ElevenLabs, z Twoimi kluczami i modelami ustawionymi w Integracjach. Zapytania do
+  OpenRouter trafiają do usług bez przechowywania danych (zero data retention). Wszystko, co by z nich wychodziło
+  (wyszukiwanie w sieci, model na żywo spoza tej listy), jest wyłączone, dopóki tego nie włączysz, a aplikacja mówi o
+  tym tam, gdzie to dotyczy.
+- AI nigdy samo nie zapisuje niczego w CRM. Każda proponowana zmiana czeka na potwierdzenie członka zespołu.
+- Klucze API i hasło SMTP są przechowywane w postaci zaszyfrowanej kluczami `ENCRYPTION_KEYS`. Nie trafiają ani do
+  przeglądarki, ani do logów.
+
+Stos: TypeScript, Next.js 16 (App Router), React 19, PostgreSQL 18 z Drizzle ORM, pg-boss, better-auth, next-intl,
+Tailwind CSS 4 z shadcn/ui, własny service worker. Testy: Vitest i Playwright z axe.
+
+## Wymagania
+
+- Docker z Docker Compose v2. To wystarczy, żeby uruchomić Hydrophone.
+- Do pracy na hoście: Node.js 24 lub nowszy (obraz używa Node 26) i pnpm 12 (`corepack enable`).
+- Do głosu i AI: klucz [OpenRouter](https://openrouter.ai), klucz [ElevenLabs](https://elevenlabs.io) albo oba.
+- Opcjonalnie: klucz API GUS REGON, żeby dostać pełniejsze dane firm.
+- Mikrofon i powiadomienia push wymagają https, więc testuj je na wdrożeniu (albo na `localhost`).
+
+## Uruchomienie lokalne
+
+Lokalny stack uruchamia Hydrophone razem z Postgresem, testowym serwerem poczty (GreenMail) i atrapą serwera AI,
+która zastępuje OpenRouter, ElevenLabs i rejestry firm. Na tym stacku działają testy. Całą aplikację przeklikasz bez
+żadnego prawdziwego konta.
+
+1. Sklonuj repozytorium i utwórz plik env:
+
+   ```sh
+   git clone https://github.com/OpenWave-AppWave/Hydrophone.git
+   cd Hydrophone
+   cp .env.example .env
+   ```
+
+2. Uzupełnij `.env`:
+
+   ```sh
+   openssl rand -hex 24                # POSTGRES_PASSWORD, potem wstaw je w DATABASE_URL zamiast <POSTGRES_PASSWORD>
+   openssl rand -base64 32             # BETTER_AUTH_SECRET
+   echo "k1:$(openssl rand -base64 32)"   # ENCRYPTION_KEYS
+   ```
+
+   Potem odkomentuj `COMPOSE_FILE=compose.yaml:compose.dev.yaml`.
+
+3. Uruchom stack i utwórz pierwszego członka zespołu:
+
+   ```sh
+   docker compose up --build -d --wait
+   docker compose exec web node cli.mjs create-member --email ty@example.org --name "Imię Nazwisko"
+   ```
+
+   Hasło podajesz dwa razy w terminalu. Nigdy nie jest przekazywane jako argument.
+
+4. Otwórz http://localhost:3003 i zaloguj się.
+
+| Usługa | Adres |
+|---|---|
+| Hydrophone | http://localhost:3003 |
+| PostgreSQL | `localhost:5435` |
+| GreenMail (IMAPS) | `localhost:3995` |
+| Atrapa AI i rejestrów | http://localhost:3006 |
+| Przekaźnik głosu na żywo | `ws://localhost:3008/live` |
+
+Nie ma publicznej rejestracji. Kolejne osoby zapraszasz w zakładce **Zespół**. Żeby zaproszenia i linki do resetu
+hasła szły e-mailem, ustaw **Integracje → Poczta systemowa (SMTP)**.
+
+> [!IMPORTANT]
+> Z `compose.dev.yaml` każde zapytanie do OpenRouter, ElevenLabs i rejestrów trafia do atrapy. Prawdziwe klucze w tym
+> stacku nie działają. Nigdy nie używaj `compose.dev.yaml` na serwerze.
+
+### Praca z prawdziwymi kluczami
+
+Uruchom bazę w Dockerze, a aplikację na swoim komputerze, z tym samym `.env`. Wtedy aplikacja rozmawia z prawdziwymi
+dostawcami:
+
+```sh
+docker compose up -d db
+pnpm install --frozen-lockfile
+pnpm db:migrate
+pnpm dev                 # http://localhost:3003
+pnpm dev:worker          # w drugim terminalu: transkrypcja, AI, przypomnienia
+pnpm cli create-member --email ty@example.org --name "Imię Nazwisko"
+```
+
+## Konfiguracja głosu i AI
+
+1. W **Integracje → Mowa i AI** zapisz klucz OpenRouter, klucz ElevenLabs albo oba. Każdy klucz jest sprawdzany
+   zapytaniem tylko do odczytu, zanim zostanie zapisany. Przestrzeń robocza ElevenLabs w UE może używać adresu z
+   danymi w UE.
+2. W sekcji **Kto co robi** wybierz dostawcę i model dla każdego zadania: rozumienie (model językowy), transkrypcję i
+   głos. **Testuj** wysyła jedno małe, prawdziwe zapytanie z zapisanym kluczem.
+3. Ustaw dzienny limit asystenta na osobę i jego tryb (Standardowy albo Szybki). Szybki wymaga klucza OpenRouter i
+   ok. 2 USD salda na każdą rozmowę prowadzoną w tym samym czasie.
+4. Opcjonalnie zapisz klucz GUS REGON i włącz wyszukiwanie w sieci dla opisów firm.
+5. Każdy członek zespołu włącza powiadomienia na swoich urządzeniach na stronie **Konto**.
+
+## Polecenia
+
+| Cel | Polecenie |
+|---|---|
+| Instalacja zależności | `pnpm install --frozen-lockfile` |
+| Serwer deweloperski / worker | `pnpm dev`, `pnpm dev:worker` |
+| Build | `pnpm build && pnpm build:server` |
+| Lint / typy | `pnpm lint`, `pnpm typecheck` |
+| Testy jednostkowe | `pnpm test` |
+| Testy bazy (przy działającym lokalnym stacku) | `pnpm test:db` |
+| Testy smoke / end-to-end (przy działającym lokalnym stacku) | `pnpm test:smoke`, `pnpm test:e2e` |
+| Nowa migracja po zmianie `src/db/schema.ts` | `pnpm db:generate` |
+| Utworzenie członka zespołu | `docker compose exec web node cli.mjs create-member --email <email> --name <imię>` |
+| Wysłanie należnych przypomnień e-mail teraz | `docker compose exec web node cli.mjs send-task-reminders` |
+| Wysłanie należnych przypomnień push teraz | `docker compose exec web node cli.mjs send-push-reminders` |
+
+Testy end-to-end działają na lokalnym stacku. Żeby przetestować inny adres, ustaw `BASE_URL`. Konwencje i układ kodu
+dla osób rozwijających projekt są w [AGENTS.md](AGENTS.md).
+
+## Wdrożenie
+
+Na serwerze sam `compose.yaml` jest stackiem produkcyjnym: `web`, `worker` i `relay` z jednego obrazu, z
+healthcheckami i wolumenem `recordings`. Potrzebuje istniejącej bazy PostgreSQL 18 i zmiennych środowiskowych
+opisanych niżej.
+
+1. Utwórz bazę PostgreSQL i włącz regularne kopie zapasowe. Jeśli przechowujesz nagrania, rób też kopię wolumenu
+   `recordings`.
+2. Ustaw `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` i `ENCRYPTION_KEYS`.
+3. Wdróż `compose.yaml`. Postaw przed nim reverse proxy z https:
+   - Twoja domena do `web` (port 3000 w kontenerze),
+   - `https://<twoja-domena>/live` do `relay` (port 3008), bez obcinania prefiksu `/live`.
+4. Utwórz pierwszego członka zespołu w kontenerze web: `node cli.mjs create-member --email <email> --name <imię>`.
+5. Sprawdź `https://<twoja-domena>/api/health`. Zwraca `{"ok":true,"db":"up"}`.
+
+Wdrożenie referencyjne działa na [Coolify](https://coolify.io):
+- build pack Docker Compose z `/compose.yaml`,
+- Postgres zarządzany przez Coolify z codziennymi kopiami,
+- usługa `web` na `https://<domena>`, a usługa `relay` na `https://<domena>/live` z wyłączonym Strip Prefixes,
+- zmienne ustawione w środowisku aplikacji, a pierwszy członek zespołu utworzony z Terminala kontenera web.
+
+## Zmienne środowiskowe
+
+| Nazwa | Znaczenie |
+|---|---|
+| `DATABASE_URL` | Connection string PostgreSQL dla web, workera i relay. |
+| `BETTER_AUTH_SECRET` | Sekret do podpisywania sesji, co najmniej 32 losowe znaki (tylko web). |
+| `BETTER_AUTH_URL` | Publiczny adres aplikacji. Wynikają z niego linki w zaproszeniach i resetach, bezpieczeństwo ciasteczek, sprawdzanie Origin w relay i jego domyślny adres. |
+| `ENCRYPTION_KEYS` | Klucze do przechowywanych sekretów, w formacie `<id>:<base64 z 32 bajtów>`, rozdzielone przecinkami, najnowszy pierwszy. Przy rotacji dodaj nowy klucz na początek, zostaw stare i zrestartuj web i relay. |
+| `LIVE_RELAY_URL` | Opcjonalnie: adres relay, z którym łączą się przeglądarki. Domyślnie `wss://<host z BETTER_AUTH_URL>/live`. |
+| `ASSISTANT_INTERNAL_URL` | Opcjonalnie, tylko relay: adres web w sieci wewnętrznej. Domyślnie `http://web:3000`. Nigdy adres publiczny. |
+| `POSTGRES_PASSWORD` | Tylko lokalny stack: hasło dołączonego Postgresa (hex albo litery i cyfry; jest wstawiane w `DATABASE_URL`). |
+| `COMPOSE_FILE` | Tylko lokalny stack: `compose.yaml:compose.dev.yaml`. Na serwerze go nie ustawiaj. |
+
+`compose.dev.yaml` ustawia też zmienne tylko do testów (`AI_TEST_HOST`, `ELEVENLABS_REALTIME_URL`, `VAT_API_URL`,
+`KRS_API_URL`, `GUS_API_URL`, `INSECURE_MAIL_TEST_HOSTS` i inne). Kierują aplikację do atrapy i nigdy nie są
+ustawiane na produkcji.
+
+## Odpowiedzialne użycie
+
+Nagrywanie rozmowy wymaga, żeby druga strona o nim wiedziała, a według RODO notatki głosowe i transkrypcje dotyczące
+ludzi to dane osobowe. Hydrophone przed nagraniem rozmowy przypomina, co powiedzieć drugiej stronie, domyślnie usuwa
+nagrania po 30 dniach i usuwa notatki i nagrania osoby razem z nią. Za poinformowanie nagrywanych osób i podstawę
+prawną tego, co przechowujesz, odpowiadasz Ty.
+
+## Licencja
+
+[MIT](LICENSE)
