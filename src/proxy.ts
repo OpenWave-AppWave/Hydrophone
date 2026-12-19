@@ -11,6 +11,8 @@ const PUBLIC_PATHS = [
   /^\/offline$/,
   /^\/api\/auth\//,
   /^\/api\/health$/,
+  // 015: the relay's signed internal route (no session; the route checks the signature itself, SR-001).
+  /^\/api\/assistant\/[0-9a-f-]{36}\/relay$/,
 ];
 
 // FR-013 (009): old list links become filters. Redirected here, a real 307 before anything streams: inside the page

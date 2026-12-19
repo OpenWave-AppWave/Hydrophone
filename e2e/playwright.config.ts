@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 // Speech and AI settings are instance-wide: the specs that change them run one after the other (providers, voice,
 // voice-crm, live voice, insights, research, custom-fields: AI-fillable fields change every extraction's schema), next
 // to everything else.
-const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "live-voice.spec.ts", "voice-assistant.spec.ts", "sales-insights.spec.ts", "company-research.spec.ts", "custom-fields.spec.ts"];
+const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "live-voice.spec.ts", "voice-assistant.spec.ts", "voice-realtime.spec.ts", "sales-insights.spec.ts", "company-research.spec.ts", "custom-fields.spec.ts"];
 // Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
 // them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
 const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
@@ -36,13 +36,15 @@ export default defineConfig({
     },
     { name: "voice-crm", testMatch: "voice-to-crm.spec.ts", dependencies: ["voice"], use: FAKE_MICROPHONE },
     // One linear chain, so no two settings-changing specs ever run at once:
-    // providers → voice → voice-crm → live-voice → assistant → insights → research → custom-fields → push.
+    // providers → voice → voice-crm → live-voice → assistant → realtime → insights → research → custom-fields → push.
     // 011: live voice sets the live minutes and the fake realtime scripts.
     { name: "live-voice", testMatch: "live-voice.spec.ts", dependencies: ["voice-crm"], use: FAKE_MICROPHONE },
     // 014: the assistant sets the AI functions, live minutes and its turns, and speaks into the fake realtime sockets.
     { name: "assistant", testMatch: "voice-assistant.spec.ts", dependencies: ["live-voice"], use: FAKE_MICROPHONE },
+    // 015: the assistant's fast mode: the engine setting and the fake realtime model's scripts.
+    { name: "realtime", testMatch: "voice-realtime.spec.ts", dependencies: ["assistant"], use: FAKE_MICROPHONE },
     // 012: the speech-to-text function (diarized recordings) and analyses read the instance-wide settings too.
-    { name: "insights", testMatch: "sales-insights.spec.ts", dependencies: ["assistant"], use: FAKE_MICROPHONE },
+    { name: "insights", testMatch: "sales-insights.spec.ts", dependencies: ["realtime"], use: FAKE_MICROPHONE },
     // 013: company research saves the instance-wide LLM, GUS key and web research switch.
     { name: "research", testMatch: "company-research.spec.ts", dependencies: ["insights"] },
     { name: "custom-fields", testMatch: "custom-fields.spec.ts", dependencies: ["research"], use: FAKE_MICROPHONE },

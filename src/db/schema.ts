@@ -4,6 +4,7 @@ import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integ
 import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
 import { END_REASONS } from "../lib/assistant/events";
+import { ENGINES, FALLBACK_REASONS } from "../lib/assistant/realtime";
 import type { Diarization, Insight } from "../lib/insights/schema";
 import type { ViewConfig } from "../lib/views/config";
 
@@ -539,13 +540,23 @@ export const assistantConversation = pgTable(
     writes: integer("writes").notNull().default(0),
     llmCost: doublePrecision("llm_cost").notNull().default(0),
     ttsChars: integer("tts_chars").notNull().default(0),
+    // 015 (FR-004): the engine it started with, the first fallback, the realtime cost in USD. No content.
+    engine: text("engine", { enum: ENGINES }).notNull().default("cascaded"),
+    fallbackReason: text("fallback_reason", { enum: FALLBACK_REASONS }),
+    fallbackAt: timestamp("fallback_at"),
+    realtimeCost: doublePrecision("realtime_cost").notNull().default(0),
   },
   (table) => [
     check("assistant_conversation_mode_check", inList(table.mode, CONVERSATION_MODES)),
     check("assistant_conversation_end_reason_check", inList(table.endReason, END_REASONS)),
     check("assistant_conversation_turns_check", sql`${table.turns} between 0 and 40`),
     check("assistant_conversation_tts_check", sql`${table.ttsChars} between 0 and 12000`),
+    check("assistant_conversation_engine_check", inList(table.engine, ENGINES)),
+    check("assistant_conversation_fallback_check", inList(table.fallbackReason, FALLBACK_REASONS)),
+    check("assistant_conversation_realtime_cost_check", sql`${table.realtimeCost} >= 0`),
     index("assistant_conversation_member_day_idx").on(table.memberId, table.startedAt),
+    // Integrations: the last fallback and the paused state (FR-019, US4).
+    index("assistant_conversation_fallback_idx").on(table.fallbackAt).where(sql`fallback_at is not null`),
   ],
 );
 

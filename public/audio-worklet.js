@@ -1,13 +1,16 @@
 // 011 live voice: the microphone at the device's sample rate → 16 kHz mono PCM16 frames of 1 600 samples (100 ms),
 // posted to the main thread (transferred). Linear interpolation; one standalone same-origin file, as worklets need.
+// 015: `processorOptions.targetRate` 24 000 (the realtime engine) gives frames of 2 400 samples, still 100 ms.
 class LiveVoiceProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.step = sampleRate / 16000;
+    const target = options && options.processorOptions && options.processorOptions.targetRate === 24000 ? 24000 : 16000;
+    this.step = sampleRate / target;
+    this.size = target / 10;
     // Position of the next output sample in the current block; -1 < t < 0 lies between the last block and this one.
     this.t = 0;
     this.previous = 0;
-    this.frame = new Int16Array(1600);
+    this.frame = new Int16Array(this.size);
     this.filled = 0;
   }
 
@@ -22,7 +25,7 @@ class LiveVoiceProcessor extends AudioWorkletProcessor {
       this.frame[this.filled++] = Math.round(clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff);
       if (this.filled === this.frame.length) {
         this.port.postMessage(this.frame, [this.frame.buffer]);
-        this.frame = new Int16Array(1600);
+        this.frame = new Int16Array(this.size);
         this.filled = 0;
       }
       this.t += this.step;

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { liveSession } from "@/db/schema";
 import { AiError, type AiErrorCode, aiRequest, readJson, realtimeUrl, relayUrl } from "@/lib/ai/providers";
-import { aiConfig } from "@/lib/ai/settings";
+import { aiConfig, providerKey } from "@/lib/ai/settings";
 import { keyterms } from "@/lib/ai/transcribe";
 import { db } from "@/lib/db";
 import type { NoteParentIds } from "@/lib/extraction/context";
@@ -23,18 +23,23 @@ export const TICKET_SECONDS = 30;
 
 export type Mint =
   | { ok: true; transport: "elevenlabs"; sessionId: string; token: string; url: string; keyterms: string[]; secondsLeft: number }
-  | { ok: true; transport: "relay"; sessionId: string; ticket: string; url: string; secondsLeft: number }
+  | { ok: true; transport: "relay"; sessionId: string; ticket: string; url: string; secondsLeft: number; sampleRate?: 16000 | 24000 }
   | { ok: false; error: "live_off" | "live_used_up" | "live_unavailable" | AiErrorCode; reason?: "no_key" | "zdr" };
 
-/** `purpose` (014): an assistant conversation's listening session; it is not a 011 note session (no `remember`). */
-export async function mintLive(member: { id: string; locale?: string | null }, parent: NoteParentIds, purpose: "note" | "assistant" = "note"): Promise<Mint> {
+/**
+ * `purpose` (014): an assistant conversation's listening session; it is not a 011 note session (no `remember`).
+ * `realtime` (015): the relay path whatever the speech provider (the relay uses the OpenRouter key; the gate checked
+ * it), with 24 kHz audio.
+ */
+export async function mintLive(member: { id: string; locale?: string | null }, parent: NoteParentIds, purpose: "note" | "assistant" = "note", realtime = false): Promise<Mint> {
   const { stt } = await aiConfig();
-  if (!stt.key) return { ok: false, error: "live_unavailable", reason: "no_key" };
-  const transport = stt.provider === "elevenlabs" ? "elevenlabs" : "relay";
+  const sttKey = realtime ? (await providerKey("openrouter")).key : stt.key;
+  if (!sttKey) return { ok: false, error: "live_unavailable", reason: "no_key" };
+  const transport = realtime || stt.provider !== "elevenlabs" ? "relay" : "elevenlabs";
   const setting = await liveVoiceSetting();
   const minutes = liveMinutes(setting, transport);
   if (minutes === 0) return { ok: false, error: "live_off" };
-  if (transport === "relay" && !(await relayAllowed(stt.key, setting))) return { ok: false, error: "live_unavailable", reason: "zdr" };
+  if (transport === "relay" && !(await relayAllowed(sttKey, setting))) return { ok: false, error: "live_unavailable", reason: "zdr" };
   const language = member.locale === "en" ? "en" : "pl";
   const ticket = transport === "relay" ? randomBytes(32).toString("base64url") : null;
 
@@ -55,12 +60,12 @@ export async function mintLive(member: { id: string; locale?: string | null }, p
 
   if (ticket) {
     if (purpose === "note") remember(newState(id, member.id, parent, reserved));
-    return { ok: true, transport: "relay", sessionId: id, ticket, url: relayUrl(), secondsLeft: left };
+    return { ok: true, transport: "relay", sessionId: id, ticket, url: relayUrl(), secondsLeft: left, ...(realtime && { sampleRate: 24000 as const }) };
   }
   let token: string;
   try {
     ({ token } = await readJson(
-      await aiRequest({ provider: "elevenlabs", key: stt.key, eu: stt.eu }, `/v1/single-use-token/realtime_scribe?max_session_duration_seconds=${reserved}`, { json: {} }),
+      await aiRequest({ provider: "elevenlabs", key: sttKey, eu: stt.eu }, `/v1/single-use-token/realtime_scribe?max_session_duration_seconds=${reserved}`, { json: {} }),
       z.object({ token: z.string().min(1).max(2_000) }),
     ));
   } catch (error) {

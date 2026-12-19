@@ -3,6 +3,7 @@ import { assistantConversation } from "@/db/schema";
 import type { ToolChatMessage } from "@/lib/ai/chat";
 import type { PendingChange } from "@/lib/assistant/confirm";
 import type { EndReason } from "@/lib/assistant/events";
+import type { Engine } from "@/lib/assistant/realtime";
 import { newRefs, type RefEntry, type Refs } from "@/lib/assistant/refs";
 import { assistantSetting } from "@/lib/assistant/settings";
 import { db, withoutQueryValues } from "@/lib/db";
@@ -49,6 +50,12 @@ export type ConversationState = {
   ttsChars: number;
   startedAt: number;
   seenAt: number;
+  // 015: the engine it started with; after a fallback it runs as cascaded (014's /heard works again).
+  engine: Engine;
+  fellBack: boolean;
+  // The last signed sequence number the relay used (SR-001), and what happened on screen since the last relay turn.
+  relaySeq: number;
+  notes: string[];
 };
 
 const conversations = new Map<string, ConversationState>();
@@ -60,7 +67,7 @@ function sweep(now: number) {
 
 export const openCount = (memberId: string) => [...conversations.values()].filter((s) => s.memberId === memberId).length;
 
-export function openConversation(init: Pick<ConversationState, "id" | "memberId" | "memberName" | "locale" | "mode" | "liveSessionId" | "page" | "turnsLeft">, now = Date.now()) {
+export function openConversation(init: Pick<ConversationState, "id" | "memberId" | "memberName" | "locale" | "mode" | "liveSessionId" | "page" | "turnsLeft"> & { engine?: Engine }, now = Date.now()) {
   sweep(now);
   // Past 100 the least recently active one goes (it ends as idle).
   while (conversations.size >= MAX_CONVERSATIONS) {
@@ -68,7 +75,25 @@ export function openConversation(init: Pick<ConversationState, "id" | "memberId"
     void endConversation(oldest.id, oldest.memberId, "idle").catch(() => undefined);
     conversations.delete(oldest.id);
   }
-  const state: ConversationState = { ...init, refs: newRefs(), history: [], turn: 0, turnTools: 0, inFlight: false, pending: null, lastUndo: null, sentences: new Map(), nextSeq: 0, ttsChars: 0, startedAt: now, seenAt: now };
+  const state: ConversationState = {
+    engine: "cascaded",
+    ...init,
+    refs: newRefs(),
+    history: [],
+    turn: 0,
+    turnTools: 0,
+    inFlight: false,
+    pending: null,
+    lastUndo: null,
+    sentences: new Map(),
+    nextSeq: 0,
+    ttsChars: 0,
+    startedAt: now,
+    seenAt: now,
+    fellBack: false,
+    relaySeq: 0,
+    notes: [],
+  };
   conversations.set(state.id, state);
   return state;
 }
@@ -194,6 +219,13 @@ export async function cleanupConversations(now = new Date()) {
     .where(lt(assistantConversation.startedAt, new Date(now.getTime() - RETENTION_DAYS * 86_400_000)))
     .returning({ id: assistantConversation.id });
   return rows.length;
+}
+
+export const MAX_NOTES = 5;
+/** 015 (FR-015): something the member did on screen (tap confirm, cancel, Undo), told to the realtime model next turn. */
+export function noteForModel(state: ConversationState, note: string) {
+  if (state.engine !== "realtime" || state.fellBack) return;
+  state.notes = [...state.notes, note].slice(-MAX_NOTES);
 }
 
 /** Tests only: the store's size and a way to forget everything. */

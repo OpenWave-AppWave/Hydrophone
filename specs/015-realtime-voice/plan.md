@@ -37,7 +37,7 @@ anything.
 |---|---|
 | I Smallest complete change | Reuses 014's tools, store, confirmation, matchers, events, panel, playback and setting, and 011's relay, tickets, minutes and ZDR check. Adds one internal route, three relay modules and two lib modules. No new package, table or service. Ponytail table below. |
 | II Security | SR-001…SR-011. Signed internal route, fixed upstream with provider pin, zod on every upstream event and new frame, content-free logs, no CSP change. The security gate runs before close (T021). Sharp-edges notes below. |
-| III Tested | Unit tests for signing, read-back matching, pricing, the response table (cancelled calls) and the orchestrator; db tests for the ops; e2e `e2e/realtime-voice.spec.ts` against the fake realtime socket for every user story and every fallback trigger. |
+| III Tested | Unit tests for signing, read-back matching, pricing, the response table (cancelled calls) and the orchestrator; db tests for the ops; e2e `e2e/voice-realtime.spec.ts` against the fake realtime socket for every user story and every fallback trigger. |
 | IV Member confirms | Writes happen only through 014's `confirmPending`, after a Scribe "tak" in 014's window, or a tap. The window opens only after a heard and matched read-back. The model has no write tool, and its speech confirms nothing. |
 | V Voice is personal data | Audio goes only to OpenRouter's Azure (GPT-Realtime) and ElevenLabs (Scribe) endpoints, both ZDR-listed and pinned. Nothing new at rest; logs carry no content. |
 | VI Design system | No new token or component: the `Badge`, radio and notice patterns already exist. 014's panel is unchanged. |
@@ -373,7 +373,7 @@ cascaded for this check: the store keeps `fellBack: true`.
 | `.env.example` | `ASSISTANT_INTERNAL_URL` (relay only; internal address) | — |
 | `e2e/fake-ai/server.mjs` | realtime fake (below) | 011 frame code |
 | `e2e/playwright.config.ts` | project `realtime` (`dependencies: ["assistant"]`, fake mic, in `SETTINGS_SPECS`) | 014's project |
-| `e2e/realtime-voice.spec.ts` | new | 014's helpers |
+| `e2e/voice-realtime.spec.ts` | new | 014's helpers |
 | `AGENTS.md` | realtime engine, internal route, `ASSISTANT_INTERNAL_URL` | — |
 
 ## Fake provider and e2e
@@ -412,7 +412,7 @@ cascaded for this check: the store keeps `fellBack: true`.
 - **Turn alignment**: the realtime script is a list of turns: `{ user: "Ile mam szans w negocjacjach?", steps:
   [{ call }, { say }] }`. Both fakes read the same list and advance together on the commit.
 
-`e2e/realtime-voice.spec.ts` (project `realtime`, serial, fake mic):
+`e2e/voice-realtime.spec.ts` (project `realtime`, serial, fake mic):
 - each user story's Independent Test and acceptance scenarios (tasks T012, T014, T016, T017, T018);
 - each fallback trigger (T015);
 - the accessibility checks (T018).
@@ -519,3 +519,28 @@ Skipped on purpose:
 | Two upstream sessions per conversation (2 holds, 2 slots) | GPT-Realtime gives no caller transcript during the alpha. Scribe is required for the deterministic "tak" (owner decision 3). |
 | Relay memory for downstream audio (≤ 4 MiB × 8) | The model sends audio faster than real time; a phone may receive it slower. |
 | In-process breaker and counters | One relay process (011's assumption). It resets on deploy, which is acceptable. |
+
+## Implementation notes (2026-12-19)
+
+T003: every 014 name this plan uses exists as assumed. Differences from the text above, decided while implementing:
+
+- **Matchers**: 014's matcher turn became the exported `matchTurn` in `loop.ts`, used by the cascaded loop (which renders
+  template sentences) and by the `turn` op (which renders server notes). The `turn` op gains the action `refused`
+  (a "tak" for a tap-only change, or a confirmation that failed), answered like the other acknowledgements:
+  `response.create { tools: [], instructions: session + ACK_RULE }`. The `start` op also returns the `locale`.
+- **SR-001 forwarded headers**: Next.js fills `x-forwarded-for/-host/-proto` on every request it serves, so their
+  presence cannot be refused. Refused instead: `Forwarded`, `X-Real-Ip`, `X-Forwarded-Server`, `Origin`, `Cookie`,
+  more than one `X-Forwarded-For` hop, and the public host (`BETTER_AUTH_URL`) as `Host`. The signature is unchanged.
+- **Ticket consume**: the conversation and engine come from a second select by `live_session_id` after the atomic
+  update, not a join inside it.
+- **Pricing without a cached split**: cached tokens are taken from text first. Text is the cheaper fresh input, so this
+  is the higher estimate (research.md said "audio first", which would be the lower one).
+- **Scribe on the relay's own commit**: `commit_throttled` and `insufficient_audio_activity` after a relay commit mean a
+  turn without words, not the end of the session.
+- **Breaker test hook**: `REALTIME_BREAKER_OPEN_MS` (compose.dev.yaml: 20 s) so the e2e breaker case does not block the
+  next run for 30 minutes. Production keeps 30 minutes.
+- **Panel**: the switch notice is its own line (`fallback` in the conversation hook), so 014's passing notices
+  ("Checking…") do not hide it. 014 fix found on the way: a new conversation on the same page gets its own speech
+  playback (it stayed bound to the first conversation's id).
+- **Typed messages inside a realtime conversation** go through 014's `/turn` (cascaded); the realtime model does not
+  hear them.

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { AssistantEvent } from "@/lib/assistant/events";
+import type { FallbackReason } from "@/lib/assistant/realtime";
 import type { Mint } from "@/lib/live/mint";
 import type { LiveProposalView } from "@/lib/live/views";
 import { LIVE_PROTOCOL, serverFrame } from "@/relay/protocol";
@@ -13,8 +15,21 @@ import type { VoiceParent } from "./queue";
  */
 export type LiveMint = Extract<Mint, { ok: true }>;
 export type LiveRefusal = { ok: false; error: string; reason?: string };
-export type LiveEvent = { type: "ready" } | { type: "partial"; text: string; turn?: number } | { type: "committed"; text: string } | { type: "limit" } | { type: "error"; code: string } | { type: "closed" };
-export type Transport = { send(frame: Int16Array): void; commit(): void; close(): void; onEvent(listener: (event: LiveEvent) => void): void };
+export type LiveEvent =
+  | { type: "ready" }
+  | { type: "partial"; text: string; turn?: number }
+  | { type: "committed"; text: string }
+  | { type: "limit" }
+  | { type: "error"; code: string }
+  | { type: "closed" }
+  // 015, relay only: the realtime engine's events, audio and switch to cascaded.
+  | { type: "assistant"; event: AssistantEvent }
+  | { type: "speak"; responseId: string }
+  | { type: "spoken"; responseId: string; ms: number }
+  | { type: "engine"; reason: FallbackReason; retryText?: string }
+  | { type: "audio"; data: ArrayBuffer };
+export type PlaybackFrame = { type: "played" | "interrupt"; responseId: string; playedMs: number };
+export type Transport = { send(frame: Int16Array): void; commit(): void; close(): void; onEvent(listener: (event: LiveEvent) => void): void; sendJson?(frame: PlaybackFrame): void };
 export type LiveStatus = "connecting" | "live" | "lost" | "limit" | "stopped";
 export type LiveView = { status: LiveStatus; segments: string[]; partial: string; proposals: LiveProposalView[]; llm: boolean; reason?: string; secondsLeft: number };
 
@@ -90,6 +105,8 @@ export function relayTransport(url: string, ticket: string, Socket: typeof WebSo
   let listener: (event: LiveEvent) => void = () => {};
   ws.onopen = () => ws.send(JSON.stringify({ type: "auth", v: LIVE_PROTOCOL, ticket }));
   ws.onmessage = (event) => {
+    // 015: binary frames down are the realtime model's PCM (24 kHz), between `speak` and `spoken`.
+    if (event.data instanceof ArrayBuffer) return listener({ type: "audio", data: event.data });
     if (typeof event.data !== "string") return;
     let parsed;
     try {
@@ -97,12 +114,17 @@ export function relayTransport(url: string, ticket: string, Socket: typeof WebSo
     } catch {
       return;
     }
-    if (parsed.success) listener(parsed.data.type === "ready" ? { type: "ready" } : parsed.data);
+    if (!parsed.success) return;
+    const frame = parsed.data;
+    if (frame.type === "ready") listener({ type: "ready" });
+    else if (frame.type === "engine") listener({ type: "engine", reason: frame.reason, ...(frame.retryText && { retryText: frame.retryText }) });
+    else listener(frame);
   };
   ws.onclose = () => listener({ type: "closed" });
   const text = (value: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(value));
   return {
     send: (frame) => ws.readyState === 1 && ws.send(frame as Int16Array<ArrayBuffer>),
+    sendJson: (frame) => text(frame),
     commit: () => text({ type: "commit" }),
     close: () => {
       text({ type: "stop" });
@@ -114,15 +136,17 @@ export function relayTransport(url: string, ticket: string, Socket: typeof WebSo
 
 /**
  * The frames between the worklet and the transport: up to 10 s kept in order until `ready`, then sent at most 1.5×
- * real time (one or two frames per new frame), so a backlog drains without passing the relay's rate limit.
+ * real time (one or two frames per new frame), so a backlog drains without passing the relay's rate limit. At 24 kHz
+ * (015) at most 1.25× (two frames every fourth), as 48 kB/s × 1.5 would pass the relay's 64 KiB/s.
  */
-export function framePump(send: (frame: Int16Array) => void) {
+export function framePump(send: (frame: Int16Array) => void, sampleRate = SAMPLE_RATE) {
   const queue: Int16Array[] = [];
   let ready = false;
   let ticks = 0;
   let sent = 0;
+  const every = sampleRate > SAMPLE_RATE ? 4 : 2;
   const drain = () => {
-    for (let i = ticks++ % 2 ? 2 : 1; i > 0 && queue.length; i--) {
+    for (let i = ticks++ % every === every - 1 ? 2 : 1; i > 0 && queue.length; i--) {
       const frame = queue.shift()!;
       send(frame);
       sent += frame.length;
@@ -139,7 +163,7 @@ export function framePump(send: (frame: Int16Array) => void) {
       drain();
     },
     /** Seconds of audio sent, the browser's report for charging (FR-019). */
-    seconds: () => sent / SAMPLE_RATE,
+    seconds: () => sent / sampleRate,
     waiting: () => queue.length,
   };
 }

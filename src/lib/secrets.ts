@@ -26,6 +26,9 @@ function keys(): Key[] {
   return cache.keys;
 }
 
+/** 015 (SR-001): the newest key, from which the relay↔web signing key is derived (never used to encrypt directly). */
+export const firstEncryptionKey = () => keys()[0].key;
+
 export function encryptSecret(plaintext: string, aad: string): string {
   const { id, key } = keys()[0];
   const iv = randomBytes(12);

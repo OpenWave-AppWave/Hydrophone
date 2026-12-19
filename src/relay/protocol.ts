@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { assistantEvent } from "@/lib/assistant/events";
+import { FALLBACK_REASONS } from "@/lib/assistant/realtime";
 
 /**
  * 011 "Live protocol v1" (FR-026): the frames between the browser and the relay, shared by both ends (imports only
@@ -39,23 +41,41 @@ export const LIMITS = {
   maxTranscript: 10_000,
   // Client `commit` frames per session by the consumed row's purpose (SR-014): a conversation commits every turn.
   commits: { note: 5, assistant: 100 },
+  // 015 (FR-024, SR-008): realtime conversations at once, upstream connects per minute, downstream audio queued.
+  maxRealtime: 8,
+  connectBudget: 16,
+  maxQueuedDown: 4 * 1024 * 1024,
+  maxDownFrame: 6400,
 } as const;
 
 export const ticketSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+// 015: an upstream response id (SR-007).
+export const responseId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const playedMs = z.number().int().min(0).max(600_000);
 
 export const clientFrame = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("auth"), v: z.literal(LIVE_PROTOCOL), ticket: ticketSchema }),
   z.strictObject({ type: z.literal("commit") }),
   z.strictObject({ type: z.literal("stop") }),
+  // 015 (FR-016, FR-017): the browser played a response to the end, or the member tapped to interrupt it.
+  z.strictObject({ type: z.literal("played"), responseId, playedMs }),
+  z.strictObject({ type: z.literal("interrupt"), responseId, playedMs }),
 ]);
 export type ClientFrame = z.infer<typeof clientFrame>;
 
 const text = z.string().max(LIMITS.maxTranscript);
 export const serverFrame = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("ready"), sessionId: z.uuid(), maxSeconds: z.number().int().min(1).max(600) }),
+  z.strictObject({ type: z.literal("ready"), sessionId: z.uuid(), maxSeconds: z.number().int().min(1).max(600), engine: z.enum(["realtime", "cascaded"]).optional() }),
   z.strictObject({ type: z.literal("partial"), text, turn: z.number().min(0).max(1).optional() }),
   z.strictObject({ type: z.literal("committed"), text }),
   z.strictObject({ type: z.literal("limit") }),
   z.strictObject({ type: z.literal("error"), code: z.enum(ERROR_CODES) }),
+  // 015 (FR-007, FR-018): 014's events built by web; a response's audio between `speak` and `spoken` (binary frames);
+  // the switch to the cascaded engine.
+  z.strictObject({ type: z.literal("assistant"), event: assistantEvent }),
+  z.strictObject({ type: z.literal("speak"), responseId }),
+  z.strictObject({ type: z.literal("spoken"), responseId, ms: playedMs }),
+  z.strictObject({ type: z.literal("engine"), engine: z.literal("cascaded"), reason: z.enum(FALLBACK_REASONS), retryText: z.string().max(2_000).optional() }),
 ]);
 export type ServerFrame = z.infer<typeof serverFrame>;

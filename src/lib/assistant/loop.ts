@@ -6,9 +6,9 @@ import { company, deal, person } from "@/db/schema";
 import { chatTools as requestTools, type ToolChatMessage, type ToolChoice } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
 import { aiConfig } from "@/lib/ai/settings";
-import { cancelPending, confirmPending, pendingView, proposeChange, undoAssistantChange, UNDO_MS } from "@/lib/assistant/confirm";
+import { cancelPending, type ConfirmError, confirmPending, pendingView, proposeChange, undoAssistantChange, UNDO_MS } from "@/lib/assistant/confirm";
 import { addCounters, beginTurn, type ConversationState, conversationFor, holdSentences, recordTurn } from "@/lib/assistant/conversations";
-import type { AssistantEvent, EndReason } from "@/lib/assistant/events";
+import type { AssistantEvent } from "@/lib/assistant/events";
 import { matchConfirmation, matchGoodbye, normalise } from "@/lib/assistant/match";
 import { assistantMessages } from "@/lib/assistant/prompt";
 import { refOf } from "@/lib/assistant/refs";
@@ -34,14 +34,14 @@ type Chat = typeof requestTools;
 const MESSAGES = { pl, en } as const;
 type Values = Record<string, string | number>;
 /** Keys built from codes at run time (both message files hold every one); `as never` lifts the typed-key check. */
-function translator(locale: "pl" | "en") {
+export function translator(locale: "pl" | "en") {
   const t = createTranslator({ locale, messages: MESSAGES[locale] });
   return (key: string, values?: Values) => t(`assistant.server.${key}` as never, values as never) as string;
 }
 const ERROR_CODES = new Set(["invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "invalid_output", "not_configured"]);
 
 /** Speaks (and shows) template sentences: matcher answers, limits, errors. */
-function say(state: ConversationState, emit: Emit, text: string, readback = false, cap = SPEECH_CAP) {
+export function say(state: ConversationState, emit: Emit, text: string, readback = false, cap = SPEECH_CAP) {
   for (const s of holdSentences(state, sentences(text, cap).map((p) => ({ ...p, readback })))) emit({ type: "say", seq: s.seq, text: s.text, readback, speak: s.speak });
 }
 
@@ -87,48 +87,64 @@ export async function setPage(state: ConversationState, page: { type: "person" |
 
 type Options = { signal?: AbortSignal; chat?: Chat; now?: () => number };
 
-/** Matcher turns (FR-020): handled without the model and without counting; true when the turn is done. */
-async function matched(state: ConversationState, memberId: string, text: string, via: "voice" | "typed", emit: Emit, now: number) {
-  const t = translator(state.locale);
-  const done = (ended?: EndReason) => emit({ type: "done", turnsLeft: state.turnsLeft, ...(ended && { ended }) });
+export type MatchOutcome =
+  | { kind: "confirmed"; card: Extract<AssistantEvent, { type: "card" }>["card"] }
+  | { kind: "refused"; error: Exclude<ConfirmError, "not_heard">; pendingId: string }
+  | { kind: "cancelled"; pendingId: string }
+  | { kind: "undone"; ok: boolean }
+  | { kind: "goodbye" };
+
+/**
+ * Matcher turns (FR-020), shared with 015's realtime `turn` op: yes, no, undo and goodbye are decided here, without the
+ * model and without counting; null is a normal turn. Past the heard window "tak" is a normal turn too.
+ */
+export async function matchTurn(state: ConversationState, memberId: string, text: string, via: "voice" | "typed", now: number): Promise<MatchOutcome | null> {
   const answer = via === "voice" ? matchConfirmation(text, state.locale) : null;
   const pending = state.pending && state.pending.expiresAt > now ? state.pending : null;
   if (pending && answer === "yes") {
     const result = await confirmPending(state.id, memberId, "voice", text, pending.id, now);
-    if (result.ok) {
-      emit({ type: "card", card: result.card });
-      say(state, emit, t("saved"));
-      done();
-      return true;
-    }
-    // Past the heard window "tak" is a normal turn (FR-020); every other refusal is said.
-    if (result.error !== "not_heard") {
-      say(state, emit, result.error === "tap_only" ? t("tapOnly") : t(`confirm.${result.error}`));
-      if (result.error !== "tap_only") emit({ type: "card", card: { kind: "cancelled", pendingId: pending.id, reason: result.error } });
-      done();
-      return true;
-    }
+    if (result.ok) return { kind: "confirmed", card: result.card };
+    if (result.error !== "not_heard") return { kind: "refused", error: result.error, pendingId: pending.id };
   }
   if (pending && answer === "no") {
     cancelPending(state.id, memberId, pending.id);
-    emit({ type: "card", card: { kind: "cancelled", pendingId: pending.id, reason: "cancelled" } });
-    say(state, emit, t("cancelled"));
-    done();
-    return true;
+    return { kind: "cancelled", pendingId: pending.id };
   }
   if (answer === "undo" && state.lastUndo && now - state.lastUndo.at <= UNDO_MS) {
     const result = await undoAssistantChange(state.lastUndo.token, memberId, now);
     state.lastUndo = null;
-    say(state, emit, result.ok ? t("undone") : t("undoChanged"));
-    done();
-    return true;
+    return { kind: "undone", ok: result.ok };
   }
-  if (matchGoodbye(text, state.locale)) {
-    say(state, emit, t("goodbye"));
-    done("goodbye");
-    return true;
+  return matchGoodbye(text, state.locale) ? { kind: "goodbye" } : null;
+}
+
+/** The cascaded rendering of a matcher turn: template sentences; true when the turn is done. */
+async function matched(state: ConversationState, memberId: string, text: string, via: "voice" | "typed", emit: Emit, now: number) {
+  const outcome = await matchTurn(state, memberId, text, via, now);
+  if (!outcome) return false;
+  const t = translator(state.locale);
+  switch (outcome.kind) {
+    case "confirmed":
+      emit({ type: "card", card: outcome.card });
+      say(state, emit, t("saved"));
+      break;
+    case "refused":
+      say(state, emit, outcome.error === "tap_only" ? t("tapOnly") : t(`confirm.${outcome.error}`));
+      if (outcome.error !== "tap_only") emit({ type: "card", card: { kind: "cancelled", pendingId: outcome.pendingId, reason: outcome.error } });
+      break;
+    case "cancelled":
+      emit({ type: "card", card: { kind: "cancelled", pendingId: outcome.pendingId, reason: "cancelled" } });
+      say(state, emit, t("cancelled"));
+      break;
+    case "undone":
+      say(state, emit, outcome.ok ? t("undone") : t("undoChanged"));
+      break;
+    case "goodbye":
+      say(state, emit, t("goodbye"));
+      break;
   }
-  return false;
+  emit({ type: "done", turnsLeft: state.turnsLeft, ...(outcome.kind === "goodbye" && { ended: "goodbye" as const }) });
+  return true;
 }
 
 /** One turn: matcher, count, model loop, answer. `emit` writes one NDJSON line per event. */

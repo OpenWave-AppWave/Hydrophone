@@ -158,6 +158,53 @@ export function createPlayback(audio: AudioContext, node: AudioWorkletNode, conv
   };
 }
 
+/**
+ * 015 (FR-007, FR-016, FR-017): the realtime engine's speech: PCM16 24 kHz frames pushed as they arrive from the relay
+ * into the same worklet. `end()` after `spoken`; `drained` once it has all played. `heardMs()` is what the member heard
+ * of the current response (the AudioContext clock since its first sample, at most what was pushed), for `interrupt`.
+ */
+export function createStreamPlayback(audio: AudioContext, node: AudioWorkletNode, on: Pick<Handlers, "start" | "drained" | "level">) {
+  let playing = false;
+  let startedAt = 0;
+  let pushedMs = 0;
+  node.port.onmessage = (event: MessageEvent<{ type: string; value?: number }>) => {
+    if (event.data.type === "level") on.level(event.data.value ?? 0);
+    else if (event.data.type === "drained" && playing) {
+      playing = false;
+      on.drained();
+    }
+  };
+  return {
+    push(data: ArrayBuffer) {
+      const samples = new Int16Array(data.byteLength >> 1);
+      new Uint8Array(samples.buffer).set(new Uint8Array(data, 0, samples.length * 2));
+      if (!samples.length) return;
+      if (!playing) {
+        playing = true;
+        startedAt = audio.currentTime;
+        pushedMs = 0;
+        void audio.resume();
+        on.start();
+      }
+      pushedMs += samples.length / 24;
+      node.port.postMessage({ type: "pcm", rate: 24_000, samples }, [samples.buffer]);
+    },
+    end() {
+      if (playing) node.port.postMessage({ type: "end" });
+    },
+    stop() {
+      playing = false;
+      node.port.postMessage({ type: "stop" });
+      on.level(0);
+    },
+    heardMs: () => Math.round(Math.min(pushedMs, Math.max(0, (audio.currentTime - startedAt) * 1000))),
+    get playing() {
+      return playing;
+    },
+  };
+}
+export type StreamPlayback = ReturnType<typeof createStreamPlayback>;
+
 /** FR-039: two short tones on the playback context, no file: rising for "heard", falling for "ended". */
 export function earcon(audio: AudioContext, kind: "heard" | "ended") {
   const tones = kind === "heard" ? [660, 880] : [880, 660];

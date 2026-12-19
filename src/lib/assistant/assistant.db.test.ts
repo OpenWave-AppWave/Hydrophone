@@ -90,7 +90,7 @@ describe("settings (FR-030, FR-032)", () => {
     await saveAssistantSetting({ turnsPerDay: 3 }, me);
     expect((await assistantSetting()).turnsPerDay).toBe(3);
     const [event] = await db.select({ type: accountEvent.type, detail: accountEvent.detail }).from(accountEvent).where(eq(accountEvent.actorId, me));
-    expect(event).toEqual({ type: "assistant_saved", detail: "3 turns/day" });
+    expect(event).toEqual({ type: "assistant_saved", detail: "3 turns/day, engine cascaded" });
     const who = await member("days");
     const midnight = warsawMidnight("2026-12-19");
     await db.insert(assistantConversation).values([

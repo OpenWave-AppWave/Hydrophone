@@ -340,7 +340,30 @@
       "turns": "Rozmowy z asystentem: tury na osobę dziennie",
       "turnsHelp": "Od 0 do 1000; 0 wyłącza asystenta i ukrywa jego przycisk.",
       "save": "Zapisz",
-      "saved": "{turns, plural, =0 {Asystent jest wyłączony.} one {Asystent: # tura na osobę dziennie.} few {Asystent: # tury na osobę dziennie.} many {Asystent: # tur na osobę dziennie.} other {Asystent: # tury na osobę dziennie.}}"
+      "saved": "{turns, plural, =0 {Asystent jest wyłączony.} one {Asystent: # tura na osobę dziennie.} few {Asystent: # tury na osobę dziennie.} many {Asystent: # tur na osobę dziennie.} other {Asystent: # tury na osobę dziennie.}}",
+      "engine": {
+        "legend": "Tryb asystenta",
+        "cascaded": "Standardowy",
+        "cascadedHelp": "Mowa na tekst, model asystenta z narzędziami, potem synteza mowy zdanie po zdaniu. Odpowiedź zaczyna się 2–4 s po tym, jak skończysz mówić.",
+        "realtime": "Szybki (realtime, alfa)",
+        "realtimeHelp": "Jeden model mowa na mowę (OpenAI GPT-Realtime 2.1 na Azure przez OpenRouter) słyszy cię i odpowiada po około sekundzie, z tymi samymi narzędziami i potwierdzeniami.",
+        "unavailable": "Niedostępny: {reason}.",
+        "fix": "Popraw wyżej",
+        "reasons": {
+          "no_key": "podłącz klucz OpenRouter (Dostawcy AI)",
+          "not_listed": "model realtime nie jest dostępny dla tego klucza OpenRouter",
+          "not_zdr": "OpenRouter nie podaje punktu Azure modelu realtime jako bez przechowywania danych (ZDR)",
+          "relay_gate": "głos na żywo przez OpenRouter jest niedozwolony (Głos na żywo)",
+          "live_off": "minuty głosu na żywo wynoszą 0 (Głos na żywo)"
+        },
+        "alpha": "OpenRouter Realtime jest w wersji alfa i może się zmienić bez zapowiedzi. Przy każdej awarii rozmowa sama przechodzi na tryb standardowy.",
+        "cost": "Koszt: około 0,03–0,06 $ za minutę rozmowy w trybie szybkim wobec poniżej 0,02 $ w standardowym. Jedna rozmowa ma limit 0,75 $ trybu szybkiego, potem trwa dalej w standardowym.",
+        "balance": "Trzymaj około 2 $ salda OpenRouter na każdą rozmowę otwartą w tym samym czasie (OpenRouter blokuje 0,50 $ na sesję realtime, rozmowa używa dwóch).",
+        "region": "Tryb szybki działa w regionie Global OpenRouter, jak głos na żywo przez przekaźnik: dźwięk opuszcza UE.",
+        "lastFallback": "Ostatnie przejście na tryb standardowy: {reason}, {date}.",
+        "paused": "Tryb szybki wstrzymany po powtarzających się błędach: rozmowy zaczynają się w trybie standardowym przez maksymalnie 30 minut.",
+        "typed": "Pytania pisane (⌘K) zawsze używają trybu standardowego."
+      }
     }
   },
   "connection": {
@@ -544,6 +567,7 @@
     "research_pending": "Wywiad o tej firmie już trwa.",
     "gus_key_invalid": "Wpisz klucz GUS (od 10 do 300 znaków, bez spacji).",
     "assistant_turns_invalid": "Podaj liczbę całkowitą od 0 do 1000.",
+    "assistant_engine_unavailable": "Tryb szybki jest niedostępny; wybierz standardowy.",
     "assistant_off": "Asystent jest wyłączony.",
     "assistant_no_key": "Asystent potrzebuje klucza OpenRouter.",
     "assistant_used_up": "Limit rozmów na dziś wykorzystany.",
@@ -1639,6 +1663,26 @@
     "busyRecording": "Zakończ nagrywanie, aby rozmawiać z asystentem",
     "offline": "Asystent działa tylko online",
     "region": "Asystent",
+    "engine": {
+      "fast": "Tryb szybki"
+    },
+    "fallback": {
+      "notice": "Przełączono na tryb standardowy ({reason}).",
+      "reasons": {
+        "unavailable": "tryb szybki jest teraz niedostępny",
+        "capacity": "za dużo szybkich rozmów naraz",
+        "breaker": "tryb szybki wstrzymany po powtarzających się błędach",
+        "quota_exceeded": "za niskie saldo OpenRouter",
+        "access_denied": "OpenRouter odmówił dostępu do modelu realtime",
+        "rate_limited": "OpenRouter ogranicza nowe połączenia",
+        "connect_failed": "nie udało się połączyć z modelem realtime",
+        "schema_rejected": "usługa realtime się zmieniła",
+        "upstream_closed": "połączenie z modelem realtime zostało zerwane",
+        "stalled": "model realtime przestał odpowiadać",
+        "cost_cap": "aby ograniczyć koszt",
+        "internal_error": "błąd wewnętrzny"
+      }
+    },
     "state": {
       "connecting": "Łączę…",
       "listening": "Słucham",

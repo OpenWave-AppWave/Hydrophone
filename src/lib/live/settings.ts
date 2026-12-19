@@ -74,30 +74,35 @@ export async function cleanupLiveSessions(now = new Date()) {
 }
 
 const zdrList = z.object({ data: z.array(z.object({ model_id: z.string().max(200).nullish(), provider_name: z.string().max(200).nullish() })).max(10_000) });
-// Per OpenRouter key (a different account has its own data policy): allowed or not, checked at most every 10 minutes.
-const zdrCache = new Map<string, { allowed: boolean; at: number }>();
+type ZdrEntry = z.infer<typeof zdrList>["data"][number];
+// Per OpenRouter key (a different account has its own data policy): the parsed list, fetched at most every 10 minutes.
+const zdrCache = new Map<string, { data: ZdrEntry[]; at: number }>();
 
 /**
- * SR-015: true when OpenRouter lists the live model's ElevenLabs endpoint (the only one the relay allows) among its
+ * SR-015, 015 FR-002: true when OpenRouter lists `model` under a provider matching `provider` among its
  * zero-data-retention endpoints. A failed check is not cached and counts as not confirmed.
  */
-export async function zdrAllowed(key: string, now = Date.now()) {
+export async function zdrListed(key: string, model: string, provider: RegExp, now = Date.now()) {
   const id = createHash("sha256").update(key).digest("base64url");
   const cached = zdrCache.get(id);
-  if (cached && now - cached.at < 600_000) return cached.allowed;
-  try {
-    // The whole endpoint list (over a thousand entries, near 2 MB): read without readJson's 2 MB cap, from the fixed host.
-    const response = await aiRequest({ provider: "openrouter", key }, "/endpoints/zdr", { timeoutMs: 5_000 });
-    if (Number(response.headers.get("content-length") ?? 0) > 16 * 1024 * 1024) return false;
-    const { data } = zdrList.parse(await response.json());
-    const allowed = data.some((e) => e.model_id === LIVE_MODEL && /^elevenlabs$/i.test(e.provider_name ?? ""));
+  let data = cached && now - cached.at < 600_000 ? cached.data : null;
+  if (!data) {
+    try {
+      // The whole endpoint list (over a thousand entries, near 2 MB): read without readJson's 2 MB cap, from the fixed host.
+      const response = await aiRequest({ provider: "openrouter", key }, "/endpoints/zdr", { timeoutMs: 5_000 });
+      if (Number(response.headers.get("content-length") ?? 0) > 16 * 1024 * 1024) return false;
+      data = zdrList.parse(await response.json()).data;
+    } catch {
+      return false;
+    }
     if (zdrCache.size > 50) zdrCache.clear();
-    zdrCache.set(id, { allowed, at: now });
-    return allowed;
-  } catch {
-    return false;
+    zdrCache.set(id, { data, at: now });
   }
+  return data.some((e) => e.model_id === model && provider.test(e.provider_name ?? ""));
 }
+
+/** The live model's ElevenLabs endpoint, the only one the relay allows for Scribe. */
+export const zdrAllowed = (key: string, now = Date.now()) => zdrListed(key, LIVE_MODEL, /^elevenlabs$/i, now);
 
 /** The path (b) gate: ZDR confirmed, or the owner opted in knowingly. */
 export const relayAllowed = async (key: string, setting: { allowNonZdr: boolean }) => setting.allowNonZdr || zdrAllowed(key);

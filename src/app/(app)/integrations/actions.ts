@@ -6,7 +6,8 @@ import { z } from "zod";
 import { AI_PROVIDERS, type AiFunctions, type AiProvider, functionsSchema } from "@/lib/ai/models";
 import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
-import { assistantSchema, saveAssistantSetting } from "@/lib/assistant/settings";
+import { realtimeAvailable } from "@/lib/assistant/realtime-gate";
+import { assistantSchema, assistantSetting, saveAssistantSetting } from "@/lib/assistant/settings";
 import { withoutQueryValues } from "@/lib/db";
 import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
@@ -118,11 +119,16 @@ export async function saveLiveVoiceAction(input: { minutesPerDay: number; allowN
   return { ok: true } as const;
 }
 
-/** 014: the assistant's turns per member and day (0–1 000, 0 turns it off); audited. */
-export async function saveAssistantAction(input: { turnsPerDay: number }) {
+/**
+ * 014: the assistant's turns per member and day (0–1 000, 0 turns it off); 015 (FR-001): its engine. Switching to fast
+ * needs the gate to pass; a fast setting saved earlier may stay while unavailable (conversations then start standard).
+ * Audited.
+ */
+export async function saveAssistantAction(input: { turnsPerDay: number; engine: "cascaded" | "realtime" }) {
   const { user } = await requireMember();
   const parsed = assistantSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "assistant_turns_invalid" } as const;
+  if (parsed.data.engine === "realtime" && (await assistantSetting()).engine !== "realtime" && !(await realtimeAvailable()).ok) return { ok: false, error: "assistant_engine_unavailable" } as const;
   await withoutQueryValues(saveAssistantSetting(parsed.data, user.id));
   revalidatePath("/integrations");
   revalidatePath("/", "layout");

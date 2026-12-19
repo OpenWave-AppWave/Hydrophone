@@ -264,8 +264,9 @@ realtime engine ships with tap-only confirmation and Integrations says so.
   - Worst case per member per day: 60 min = 6 conversations × $0.75 = $4.50. The owner lowers the minutes to spend less.
 - **How the relay prices usage**: for each `response.done`, it prices `usage` from a pinned table (`REALTIME_PRICES`,
   dated, with the model id). Cached tokens are priced at the cached rate. If the realtime usage object breaks down
-  cached tokens per modality, each modality's share is priced separately. Otherwise cached tokens are taken from audio
-  first, which overestimates the cost and so errs on the safe side.
+  cached tokens per modality, each modality's share is priced separately. Otherwise cached tokens are taken from text
+  first (text is the cheaper fresh input), which overestimates the cost and so errs on the safe side (corrected at
+  implementation, 2026-12-19: taking them from audio first would underestimate).
 - **Rejected: rewriting history to cut cost** (replacing old audio items with Scribe text via
   `conversation.item.delete` and `create`). It breaks the cached prefix, and cached input is 10–80 times cheaper than
   fresh input. The cap is simpler and safer.

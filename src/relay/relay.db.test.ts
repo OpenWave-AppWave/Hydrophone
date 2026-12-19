@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { liveSession, user } from "@/db/schema";
+import { assistantConversation, liveSession, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { secondsUsedToday } from "@/lib/live/settings";
 import { createMember } from "@/lib/team";
@@ -45,10 +45,16 @@ describe("consumeTicket (SR-010)", () => {
     expect((await consumeTicket(ticket))?.purpose).toBe("assistant");
   });
 
+  it("015: an assistant session carries its conversation and engine", async () => {
+    const { ticket, id } = await ticketFor(memberId, { purpose: "assistant" });
+    const [conversation] = await db.insert(assistantConversation).values({ memberId, mode: "voice", engine: "realtime", liveSessionId: id }).returning({ id: assistantConversation.id });
+    expect(await consumeTicket(ticket)).toMatchObject({ id, purpose: "assistant", conversationId: conversation.id, engine: "realtime" });
+  });
+
   it("succeeds once and only once under two concurrent calls", async () => {
     const { ticket, id } = await ticketFor(memberId);
     const results = await Promise.all([consumeTicket(ticket), consumeTicket(ticket)]);
-    expect(results.filter(Boolean)).toEqual([{ id, memberId, reservedSeconds: 60, language: "pl", purpose: "note" }]);
+    expect(results.filter(Boolean)).toEqual([{ id, memberId, reservedSeconds: 60, language: "pl", purpose: "note", conversationId: null, engine: null }]);
     expect(await consumeTicket(ticket)).toBeNull();
     const [row] = await db.select().from(liveSession).where(eq(liveSession.id, id));
     expect(row.ticketHash).toBeNull();

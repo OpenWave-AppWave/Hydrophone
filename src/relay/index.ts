@@ -7,6 +7,7 @@ import { liveVoiceSetting, relayAllowed } from "@/lib/live/settings";
 import { LIMITS } from "@/relay/protocol";
 import { type Deps, serve } from "@/relay/session";
 import { consumeTicket, recordMeasured } from "@/relay/ticket";
+import { relayWeb } from "@/relay/web";
 
 /**
  * 011: the live voice relay (FR-025, path b), its own process and compose service. HTTP only for `/health`; WebSocket
@@ -69,6 +70,8 @@ export const relayDeps: Deps = {
   connect: (url, key) => new WebSocket(url, { headers: { Authorization: `Bearer ${key}` }, perMessageDeflate: false, maxPayload: 65_536, handshakeTimeout: 10_000, followRedirects: false }),
   measured: recordMeasured,
   log: (line) => console.log(line),
+  // 015: web's internal route at ASSISTANT_INTERNAL_URL (default http://web:3000, the compose network).
+  web: (conversationId, memberId) => relayWeb(conversationId, memberId),
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

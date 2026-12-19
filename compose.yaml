@@ -51,6 +51,9 @@ services:
     environment:
       <<: *app-env
       PORT: "3008"
+      # 015: web's internal route for realtime assistant conversations, on the compose network (never the public URL:
+      # requests through the proxy are refused, and every call is signed).
+      ASSISTANT_INTERNAL_URL: ${ASSISTANT_INTERNAL_URL:-http://web:3000}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3008/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s

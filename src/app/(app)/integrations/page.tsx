@@ -4,6 +4,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { AI_PROVIDERS } from "@/lib/ai/models";
 import { aiConfig, providerStatus } from "@/lib/ai/settings";
+import { realtimeStatus } from "@/lib/assistant/realtime-gate";
 import { assistantSetting } from "@/lib/assistant/settings";
 import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
 import { researchStatus } from "@/lib/research/settings";
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, live, { stt, tts }, research, assistant, t, format] = await Promise.all([
+  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, t, tAll, format] = await Promise.all([
     smtpStatus(),
     providerStatus(),
     recordingRetention(),
@@ -31,7 +32,9 @@ export default async function IntegrationsPage() {
     aiConfig(),
     researchStatus(),
     assistantSetting(),
+    realtimeStatus(),
     getTranslations("integrations"),
+    getTranslations(),
     getFormatter(),
   ]);
   // 011: the live path follows the speech function's provider (FR-001, FR-028); its gate notice names the failed check.
@@ -198,8 +201,25 @@ export default async function IntegrationsPage() {
           <p className="text-text-secondary">{t("assistant.privacy")}</p>
           {tts.provider === "elevenlabs" && <p className="text-warning">{t("assistant.historyNotice")}</p>}
         </div>
+        {/* 015 (FR-026, US4): what the fast mode means before it is chosen, and how it went. */}
+        <div className="grid gap-1.5 text-sm" data-assistant-engine-status="">
+          <p className="text-text-secondary">{t("assistant.engine.alpha")}</p>
+          <p className="text-text-secondary">{t("assistant.engine.cost")}</p>
+          <p className="text-text-secondary">{t("assistant.engine.balance")}</p>
+          <p className="text-text-secondary">{t("assistant.engine.region")}</p>
+          <p className="text-text-secondary">{t("assistant.engine.typed")}</p>
+          {realtime.paused && <p className="text-warning">{t("assistant.engine.paused")}</p>}
+          {realtime.lastFallback && (
+            <p className="text-xs text-muted-foreground">
+              {t("assistant.engine.lastFallback", {
+                reason: tAll(`assistant.fallback.reasons.${realtime.lastFallback.reason}`),
+                date: format.dateTime(realtime.lastFallback.at, { dateStyle: "medium", timeStyle: "short" }),
+              })}
+            </p>
+          )}
+        </div>
         {assistant.updatedAt && <p className="text-xs text-muted-foreground">{changed(assistant.updatedBy, assistant.updatedAt)}</p>}
-        <AssistantForm turns={assistant.turnsPerDay} />
+        <AssistantForm turns={assistant.turnsPerDay} engine={assistant.engine} unavailable={realtime.reason} />
       </section>
     </div>
   );

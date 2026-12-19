@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, PendingCard } from "./cards";
 import { type Conversation, MAX_TYPED } from "./conversation";
@@ -109,6 +110,12 @@ export function AssistantPanel({ c }: { c: Conversation }) {
             {c.listening && c.phase === "listening" && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-destructive" title={t("micOn")} />}
             {c.listening && c.phase === "listening" && <span className="sr-only">{t("micOn")}</span>}
             {stateText}
+            {/* 015 (FR-025): the only difference the realtime engine makes to the panel. */}
+            {c.engine === "realtime" && (
+              <Badge variant="neutral" className="ml-1">
+                {t("engine.fast")}
+              </Badge>
+            )}
           </p>
           {c.speakOn && c.speech.available && <p className="truncate text-xs text-text-secondary">{t("spokenAloud")}</p>}
         </div>
@@ -138,6 +145,11 @@ export function AssistantPanel({ c }: { c: Conversation }) {
       </div>
 
       <div className="grid min-h-0 content-start gap-2 overflow-y-auto">
+        {c.fallback && (
+          <p className="text-sm text-warning" data-notice="fallback.notice">
+            {t("fallback.notice", { reason: t(`fallback.reasons.${c.fallback}`) })}
+          </p>
+        )}
         {c.notice && (
           <p className={cn("text-sm", c.notice.tone === "error" ? "text-destructive" : c.notice.tone === "warning" ? "text-warning" : "text-text-secondary")} data-notice={c.notice.key}>
             {c.notice.key === "offline" ? t("offline") : t(c.notice.key as "notices.lost", c.notice.values as never)}

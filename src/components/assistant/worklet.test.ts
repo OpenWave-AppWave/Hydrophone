@@ -32,6 +32,36 @@ function load(sampleRate: number) {
 const sine = (rate: number, seconds: number, hz = 440) => Int16Array.from({ length: Math.round(rate * seconds) }, (_, i) => Math.round(0.5 * 0x7fff * Math.sin((2 * Math.PI * hz * i) / rate)));
 const crossings = (samples: number[]) => samples.reduce((n, s, i) => n + (i > 0 && (samples[i - 1] < 0) !== (s < 0) ? 1 : 0), 0);
 
+/** The live-voice capture processor with `targetRate` (015), and the frames it posts. */
+function capture(sampleRate: number, targetRate?: number) {
+  const frames: Int16Array[] = [];
+  let Cls: new (options?: unknown) => Processor;
+  class AudioWorkletProcessor {
+    port = { postMessage: (m: Int16Array) => frames.push(m), onmessage: null };
+  }
+  runInNewContext(SOURCE, { AudioWorkletProcessor, sampleRate, registerProcessor: (name: string, cls: typeof Cls) => name === "live-voice" && (Cls = cls) });
+  const processor = new Cls!(targetRate ? { processorOptions: { targetRate } } : undefined);
+  return { frames, processor };
+}
+
+describe("live-voice capture worklet (015 FR-006)", () => {
+  for (const [target, size] of [
+    [undefined, 1_600],
+    [24_000, 2_400],
+  ] as const) {
+    it(`frames 100 ms at ${target ?? 16_000} Hz from a 48 kHz microphone, frequency kept`, () => {
+      const { frames, processor } = capture(48_000, target);
+      const input = Float32Array.from({ length: 48_000 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48_000));
+      for (let at = 0; at < input.length; at += 128) processor.process([[input.subarray(at, at + 128)]], [[new Float32Array(128)]]);
+      expect(frames.every((f) => f.length === size)).toBe(true);
+      expect(frames.length).toBeGreaterThanOrEqual(9);
+      const samples = frames.flatMap((f) => [...f]);
+      // 440 Hz crosses zero 880 times a second.
+      expect(Math.abs(crossings(samples) / (samples.length / (target ?? 16_000)) - 880)).toBeLessThan(10);
+    });
+  }
+});
+
 describe("assistant playback worklet (FR-024)", () => {
   for (const rate of [48_000, 44_100]) {
     it(`plays 24 kHz PCM at ${rate} Hz with the length ratio and frequency kept, then drains after end`, () => {

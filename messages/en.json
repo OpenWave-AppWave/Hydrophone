@@ -340,7 +340,30 @@
       "turns": "Assistant conversations: turns per person per day",
       "turnsHelp": "0 to 1000; 0 turns the assistant off and hides its button.",
       "save": "Save",
-      "saved": "{turns, plural, =0 {The assistant is off.} one {Assistant: # turn per person per day.} other {Assistant: # turns per person per day.}}"
+      "saved": "{turns, plural, =0 {The assistant is off.} one {Assistant: # turn per person per day.} other {Assistant: # turns per person per day.}}",
+      "engine": {
+        "legend": "Assistant mode",
+        "cascaded": "Standard",
+        "cascadedHelp": "Speech to text, the assistant model with tools, then speech sentence by sentence. Answers start 2–4 s after you stop talking.",
+        "realtime": "Fast (realtime, alpha)",
+        "realtimeHelp": "One speech-to-speech model (OpenAI GPT-Realtime 2.1 on Azure through OpenRouter) hears you and answers in about a second, with the same tools and confirmations.",
+        "unavailable": "Not available: {reason}.",
+        "fix": "Fix it above",
+        "reasons": {
+          "no_key": "connect an OpenRouter key (AI providers)",
+          "not_listed": "the realtime model is not available to this OpenRouter key",
+          "not_zdr": "OpenRouter does not list the realtime model's Azure endpoint with zero data retention",
+          "relay_gate": "live voice over OpenRouter is not allowed (Live voice)",
+          "live_off": "live voice minutes are 0 (Live voice)"
+        },
+        "alpha": "OpenRouter Realtime is in alpha and may change without notice. On any failure the conversation switches to the standard mode by itself.",
+        "cost": "Cost: about $0.03–0.06 per minute of conversation in fast mode, against under $0.02 in standard mode. One conversation is capped at $0.75 of fast mode, then continues in standard mode.",
+        "balance": "Keep about $2 of OpenRouter balance per conversation open at the same time (OpenRouter holds $0.50 per realtime session; a conversation uses two).",
+        "region": "Fast mode runs in OpenRouter's Global region, like live voice over the relay: audio leaves the EU.",
+        "lastFallback": "Last switch to standard mode: {reason}, {date}.",
+        "paused": "Fast mode is paused after repeated errors: conversations start in standard mode for up to 30 minutes.",
+        "typed": "Typed questions (⌘K) always use the standard mode."
+      }
     }
   },
   "connection": {
@@ -544,6 +567,7 @@
     "research_pending": "A research of this company is already running.",
     "gus_key_invalid": "Enter the GUS key (10–300 characters, no spaces).",
     "assistant_turns_invalid": "Enter a whole number from 0 to 1000.",
+    "assistant_engine_unavailable": "Fast mode is not available; choose Standard.",
     "assistant_off": "The assistant is off.",
     "assistant_no_key": "The assistant needs an OpenRouter key.",
     "assistant_used_up": "Today's assistant turns are used up.",
@@ -1639,6 +1663,26 @@
     "busyRecording": "Finish recording to talk to the assistant",
     "offline": "The assistant works only online",
     "region": "Assistant",
+    "engine": {
+      "fast": "Fast mode"
+    },
+    "fallback": {
+      "notice": "Switched to standard mode ({reason}).",
+      "reasons": {
+        "unavailable": "fast mode is not available now",
+        "capacity": "too many fast conversations at once",
+        "breaker": "fast mode is paused after repeated errors",
+        "quota_exceeded": "the OpenRouter balance is too low",
+        "access_denied": "OpenRouter refused access to the realtime model",
+        "rate_limited": "OpenRouter is limiting new connections",
+        "connect_failed": "could not connect to the realtime model",
+        "schema_rejected": "the realtime service changed",
+        "upstream_closed": "the realtime connection dropped",
+        "stalled": "the realtime model stopped answering",
+        "cost_cap": "to limit cost",
+        "internal_error": "an internal error"
+      }
+    },
     "state": {
       "connecting": "Connecting…",
       "listening": "Listening",

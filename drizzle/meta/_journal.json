@@ -127,6 +127,13 @@
       "when": 1797665307767,
       "tag": "0017_voice_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797679270663,
+      "tag": "0018_realtime_voice",
+      "breakpoints": true
     }
   ]
 }

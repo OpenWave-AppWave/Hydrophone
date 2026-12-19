@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { liveSession, user } from "@/db/schema";
+import { assistantConversation, liveSession, user } from "@/db/schema";
 import { db, withoutQueryValues } from "@/lib/db";
 import { ticketSchema } from "@/relay/protocol";
 
@@ -11,7 +11,8 @@ import { ticketSchema } from "@/relay/protocol";
  */
 export const hashTicket = (ticket: string) => createHash("sha256").update(ticket).digest("base64url");
 
-export type Consumed = { id: string; memberId: string; reservedSeconds: number; language: "pl" | "en"; purpose: "note" | "assistant" };
+/** 015: an assistant session carries its conversation and engine (null for notes). */
+export type Consumed = { id: string; memberId: string; reservedSeconds: number; language: "pl" | "en"; purpose: "note" | "assistant"; conversationId?: string | null; engine?: "cascaded" | "realtime" | null };
 
 export async function consumeTicket(ticket: string): Promise<Consumed | null> {
   // Malformed tickets never reach the database.
@@ -33,7 +34,12 @@ export async function consumeTicket(ticket: string): Promise<Consumed | null> {
       )
       .returning({ id: liveSession.id, memberId: liveSession.memberId, reservedSeconds: liveSession.reservedSeconds, language: liveSession.language, purpose: liveSession.purpose }),
   );
-  return row ?? null;
+  if (!row) return null;
+  if (row.purpose !== "assistant") return { ...row, conversationId: null, engine: null };
+  const [conversation] = await withoutQueryValues(
+    db.select({ id: assistantConversation.id, engine: assistantConversation.engine }).from(assistantConversation).where(eq(assistantConversation.liveSessionId, row.id)).limit(1),
+  );
+  return { ...row, conversationId: conversation?.id ?? null, engine: conversation?.engine ?? null };
 }
 
 /** On close: the seconds from `ready` to close, capped at the reservation (FR-027), and the last activity. */

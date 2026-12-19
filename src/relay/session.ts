@@ -1,8 +1,10 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { realtimeUrl } from "@/lib/ai/providers";
-import type { Consumed } from "@/relay/ticket";
+import { countConnect, type RealtimeEngine, realtimeEngine } from "@/relay/assistant";
 import { clientFrame, LIMITS, type RelayError, type ServerFrame } from "@/relay/protocol";
+import type { Consumed } from "@/relay/ticket";
+import type { RelayWeb } from "@/relay/web";
 
 /**
  * 011: one browser connection of the relay (FR-025, SR-010–SR-014): await_auth → connecting_upstream → live → closing.
@@ -14,7 +16,7 @@ export type Socket = {
   on(event: "message", listener: (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => void): unknown;
   on(event: "close", listener: (code: number, reason: Buffer) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
-  send(data: string): void;
+  send(data: string | Buffer): void;
   close(code?: number, reason?: string): void;
   terminate(): void;
   readonly bufferedAmount: number;
@@ -32,6 +34,8 @@ export type Deps = {
   connect(url: string, key: string): Upstream;
   measured(id: string, seconds: number): Promise<void>;
   log(line: string): void;
+  /** 015: the signed client of web's internal route for a realtime conversation. */
+  web?(conversationId: string, memberId: string): RelayWeb;
 };
 
 export const UPSTREAM_MODEL = "elevenlabs/scribe-v3-live";
@@ -60,8 +64,8 @@ const upstreamFrame = z.object({ message_type: z.string().max(100), text: z.stri
  * `provider` parameter was accepted live on 2026-12-18, research.md).
  */
 export const UPSTREAM_PROVIDER = JSON.stringify({ only: ["elevenlabs"], allow_fallbacks: false });
-export const upstreamUrl = (language: "pl" | "en") =>
-  `${realtimeUrl("openrouter")}?${new URLSearchParams({ model: UPSTREAM_MODEL, audio_format: "pcm_16000", language_code: language, commit_strategy: "vad", provider: UPSTREAM_PROVIDER })}`;
+export const upstreamUrl = (language: "pl" | "en", sampleRate: 16000 | 24000 = 16000) =>
+  `${realtimeUrl("openrouter")}?${new URLSearchParams({ model: UPSTREAM_MODEL, audio_format: `pcm_${sampleRate}`, language_code: language, commit_strategy: "vad", provider: UPSTREAM_PROVIDER })}`;
 
 /** HTTP refusals of the upstream handshake as v1 codes. */
 export function statusCode(status: number): RelayError {
@@ -91,6 +95,9 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
   let readyAt = 0;
   let commitPending = false;
   let commits = 0;
+  // 015: a realtime conversation's second upstream; its audio is 24 kHz (also after a fallback).
+  let engine: RealtimeEngine | null = null;
+  let sampleRate: 16000 | 24000 = 16000;
   const timers: Record<"auth" | "idle" | "cap" | "stop", NodeJS.Timeout | undefined> = { auth: undefined, idle: undefined, cap: undefined, stop: undefined };
   // Token buckets over two seconds (SR-012), full at the start.
   const bucket = { bytes: LIMITS.bytesPerSecond * LIMITS.windowSeconds, frames: LIMITS.framesPerSecond * LIMITS.windowSeconds, at: Date.now() };
@@ -104,6 +111,7 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     if (state === "closed") return;
     state = "closed";
     for (const t of Object.values(timers)) clearTimeout(t);
+    engine?.close();
     if (error === "limit") send({ type: "limit" });
     else if (error) send({ type: "error", code: error });
     if (upstream) {
@@ -118,7 +126,7 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       const id = session.id;
       deps.measured(id, Math.min(session.reservedSeconds, seconds)).catch(() => deps.log(`live-relay ${id} measure_failed`));
     }
-    deps.log(`live-relay ${session?.id ?? "-"} ${reason} ${Math.min(session?.reservedSeconds ?? 0, seconds)}s`);
+    deps.log(`live-relay ${session?.id ?? "-"} ${reason} ${Math.min(session?.reservedSeconds ?? 0, seconds)}s${engine ? ` ${engine.summary()}` : ""}`);
     hooks.closed();
   }
 
@@ -129,8 +137,18 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
   timers.auth = setTimeout(() => finish(1008, "auth_timeout", "auth_failed"), LIMITS.authMs);
   idle();
 
+  /** Both upstreams ready (or Scribe alone for 011/014 and after a realtime fallback): audio may flow. */
+  function ready(live: Consumed, mode?: "realtime" | "cascaded") {
+    if (state !== "connecting") return;
+    state = "live";
+    readyAt = Date.now();
+    send({ type: "ready", sessionId: live.id, maxSeconds: live.reservedSeconds, ...(mode && { engine: mode }) });
+    timers.cap = setTimeout(() => finish(1000, "limit", "limit"), live.reservedSeconds * 1000);
+  }
+
   function openUpstream(key: string, live: Consumed) {
-    const up = deps.connect(upstreamUrl(live.language), key);
+    countConnect();
+    const up = deps.connect(upstreamUrl(live.language, sampleRate), key);
     upstream = up;
     up.on("unexpected-response", (request, response) => {
       // The body is never read or logged (SR-014).
@@ -157,10 +175,8 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       if (!parsed.success) return;
       const { message_type: type, text, turn_probability: turn } = parsed.data;
       if (type === "session_started" && state === "connecting") {
-        state = "live";
-        readyAt = Date.now();
-        send({ type: "ready", sessionId: live.id, maxSeconds: live.reservedSeconds });
-        timers.cap = setTimeout(() => finish(1000, "limit", "limit"), live.reservedSeconds * 1000);
+        if (engine) engine.scribeReady();
+        else ready(live);
       } else if ((type === "partial_transcript" || type === "committed_transcript") && text !== undefined) {
         // Longer than any real segment: dropped rather than forwarded (SR-014).
         if (text.length > LIMITS.maxTranscript) return;
@@ -169,10 +185,13 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
         else send({ type: "partial", text, ...(typeof turn === "number" && turn >= 0 && turn <= 1 && { turn }) });
         if (type === "committed_transcript") {
           commitPending = false;
+          engine?.committed(text);
           if (state === "closing") finish(1000, "stop");
         }
         if (overflow()) finish(1011, "buffer_overflow");
       } else if (type === "session_time_limit_exceeded") finish(1000, "limit", "limit");
+      // 015: the relay's own manual commit found nothing to transcribe: the turn has no words (the model heard it).
+      else if (engine?.active && (type === "commit_throttled" || type === "insufficient_audio_activity")) engine.committed("");
       else if (SCRIBE_ERRORS.has(type)) {
         // During the final commit an error only ends the session; otherwise the preview falls back.
         if (state === "closing") finish(1000, "stop");
@@ -196,6 +215,19 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     if (!key) return finish(1011, "no_key", "upstream_unavailable");
     if (!(await deps.allowed(key))) return finish(1011, "not_allowed", "access_denied");
     if (state !== "connecting") return;
+    if (live.engine === "realtime" && live.conversationId && deps.web) {
+      sampleRate = 24000;
+      const web = deps.web;
+      engine = realtimeEngine({ id: live.id, memberId: live.memberId, conversationId: live.conversationId }, key, { connect: deps.connect, web, log: deps.log }, {
+        send,
+        sendAudio: (bytes) => {
+          if (socket.readyState === OPEN) socket.send(bytes);
+        },
+        buffered: () => socket.bufferedAmount,
+        scribeCommit: () => upstream?.readyState === OPEN && upstream.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: sampleRate })),
+        ready: (mode) => ready(live, mode),
+      });
+    }
     openUpstream(key, live);
   }
 
@@ -207,7 +239,9 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     bucket.bytes = Math.min(LIMITS.bytesPerSecond * LIMITS.windowSeconds, bucket.bytes + elapsed * LIMITS.bytesPerSecond) - frame.length;
     bucket.frames = Math.min(LIMITS.framesPerSecond * LIMITS.windowSeconds, bucket.frames + elapsed * LIMITS.framesPerSecond) - 1;
     if (bucket.bytes < 0 || bucket.frames < 0) return finish(1008, "rate_exceeded", "rate_exceeded");
-    upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: frame.toString("base64"), commit: false, sample_rate: 16000 }));
+    // 015 (FR-016): while the assistant speaks, the member's audio reaches neither model.
+    if (engine && !engine.audio(frame)) return;
+    upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: frame.toString("base64"), commit: false, sample_rate: sampleRate }));
     if (overflow()) finish(1011, "buffer_overflow");
   }
 
@@ -232,17 +266,24 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       return;
     }
     if (!frame?.success || frame.data.type === "auth") return finish(1008, "bad_frame", "bad_frame");
+    // 015: playback reports for the realtime engine; checked against the responses it announced (SR-007).
+    if (frame.data.type === "played" || frame.data.type === "interrupt") {
+      if (frame.data.type === "played") engine?.played(frame.data.responseId);
+      else engine?.interrupt(frame.data.responseId, frame.data.playedMs);
+      return;
+    }
     if (frame.data.type === "stop") {
       if (state !== "live" || !commitPending) return finish(1000, "stop");
       state = "closing";
       timers.stop = setTimeout(() => finish(1000, "stop"), 3_000);
       return;
     }
-    if (state === "live") {
+    // The realtime engine commits Scribe itself, on the model's VAD (FR-008); the browser's commits wait for a fallback.
+    if (state === "live" && !engine?.active) {
       // A note commits once, on Stop (a few more tolerated); a conversation once per turn (SR-012, SR-014).
       if (++commits > LIMITS.commits[session!.purpose]) return finish(1008, "rate_exceeded", "rate_exceeded");
       commitPending = true;
-      upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: 16000 }));
+      upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: sampleRate }));
     }
   });
   socket.on("close", () => finish(1000, "client_closed"));

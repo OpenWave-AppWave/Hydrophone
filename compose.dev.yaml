@@ -63,7 +63,10 @@ services:
 
   # The live voice relay (011) on the loopback; 3007 is taken by the owner's demo.
   relay:
-    environment: *local-env
+    environment:
+      <<: *local-env
+      # 015: the realtime breaker opens for 20 s instead of 30 min, so the e2e breaker case does not block later runs.
+      REALTIME_BREAKER_OPEN_MS: "20000"
     ports:
       - "127.0.0.1:3008:3008"
 

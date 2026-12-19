@@ -34,7 +34,9 @@ export default function globalSetup() {
       `begin;
        create temporary table gone on commit drop as select id from "user" where (email like '%@example.com' or email like '%@db-test.example') and deactivated_at is not null and created_at < now() - interval '15 minutes';
        delete from saved_view where owner_id in (select id from gone);
-       create temporary table gone_deal on commit drop as select id from deal where created_by_id in (select id from gone) or owner_id in (select id from gone);
+       create temporary table gone_deal on commit drop as select id from deal where created_by_id in (select id from gone) or owner_id in (select id from gone)
+         -- Specs insert fixture deals by SQL without a creator or owner; the app always sets the creator, so such a deal from an earlier run is a fixture.
+         or (created_by_id is null and owner_id is null and created_at < now() - interval '15 minutes');
        create temporary table gone_person on commit drop as select id from person where created_by_id in (select id from gone);
        create temporary table gone_company on commit drop as select id from company where created_by_id in (select id from gone);
        delete from task where created_by_id in (select id from gone) or assignee_id in (select id from gone) or deal_id in (select id from gone_deal) or person_id in (select id from gone_person) or company_id in (select id from gone_company);

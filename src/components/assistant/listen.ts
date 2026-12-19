@@ -1,5 +1,5 @@
 import { loadWorklet } from "@/components/assistant/playback";
-import { elevenlabsTransport, framePump, type LiveEvent, type LiveMint, READY_MS, relayTransport, type Transport } from "@/components/recorder/live";
+import { elevenlabsTransport, framePump, type LiveEvent, type LiveMint, type PlaybackFrame, READY_MS, relayTransport, type Transport } from "@/components/recorder/live";
 
 /**
  * 014 (FR-005, FR-006, FR-008): the assistant's listening on 011's transports. The capture worklet's frames go through
@@ -122,13 +122,20 @@ export function turnTracker(on: { commit(): void; turn(text: string): void; part
 }
 
 export type Listening = Awaited<ReturnType<typeof openListening>>;
-type Handlers = { ready(): void; partial(text: string): void; turn(text: string): void; lost(reason: string): void; limit(): void; level(value: number): void };
+export type RealtimeEvent = Extract<LiveEvent, { type: "assistant" | "speak" | "spoken" | "engine" | "audio" }>;
+type Handlers = { ready(): void; partial(text: string): void; turn(text: string): void; lost(reason: string): void; limit(): void; level(value: number): void; realtime?(event: RealtimeEvent): void };
 
-/** Opens the transport on the conversation's context and microphone; frames flow through the gate. */
+/**
+ * Opens the transport on the conversation's context and microphone; frames flow through the gate. 015: a 24 kHz relay
+ * mint is a realtime session: the relay decides the turns (each Scribe commit is the member's words, no manual commits)
+ * until its `engine` frame switches to 014's rules.
+ */
 export async function openListening(mint: LiveMint, audio: AudioContext, stream: MediaStream, on: Handlers) {
   await loadWorklet(audio);
+  const sampleRate = mint.transport === "relay" && mint.sampleRate === 24_000 ? 24_000 : 16_000;
+  let realtime = sampleRate === 24_000;
   const source = audio.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(audio, "live-voice", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+  const node = new AudioWorkletNode(audio, "live-voice", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { targetRate: sampleRate } });
   const analyser = audio.createAnalyser();
   analyser.fftSize = 512;
   source.connect(node);
@@ -136,7 +143,7 @@ export async function openListening(mint: LiveMint, audio: AudioContext, stream:
   // The capture node writes silence; connected so every browser keeps pulling it.
   node.connect(audio.destination);
   const transport: Transport = mint.transport === "elevenlabs" ? elevenlabsTransport(mint.url, mint.keyterms) : relayTransport(mint.url, mint.ticket);
-  const pump = framePump((frame) => transport.send(frame));
+  const pump = framePump((frame) => transport.send(frame), sampleRate);
   const tracker = turnTracker({ commit: () => transport.commit(), turn: on.turn, partial: on.partial });
   node.port.onmessage = (event: MessageEvent<Int16Array>) => pump.push(tracker.closed ? new Int16Array(event.data.length) : event.data);
 
@@ -148,7 +155,7 @@ export async function openListening(mint: LiveMint, audio: AudioContext, stream:
     let sum = 0;
     for (const value of samples) sum += ((value - 128) / 128) ** 2;
     const rms = Math.sqrt(sum / samples.length);
-    tracker.level(rms);
+    if (!realtime) tracker.level(rms);
     if (!tracker.closed) on.level(Math.min(1, rms * 4));
     frame = requestAnimationFrame(draw);
   };
@@ -177,7 +184,15 @@ export async function openListening(mint: LiveMint, audio: AudioContext, stream:
       status = "live";
       pump.ready();
       on.ready();
+    } else if ((event.type === "partial" || event.type === "committed") && realtime) {
+      if (tracker.closed || !event.text.trim()) return;
+      if (event.type === "partial") on.partial(event.text);
+      else on.turn(event.text.trim());
     } else if (event.type === "partial" || event.type === "committed") tracker.event(event);
+    else if (event.type === "engine") {
+      realtime = false;
+      on.realtime?.(event);
+    } else if (event.type === "assistant" || event.type === "speak" || event.type === "spoken" || event.type === "audio") on.realtime?.(event);
     else if (event.type === "limit") lose("limit", true);
     else if (event.type === "error") lose(event.code);
     else if (event.type === "closed") lose("closed");
@@ -187,6 +202,8 @@ export async function openListening(mint: LiveMint, audio: AudioContext, stream:
   return {
     gate: (closed: boolean) => tracker.gate(closed),
     seconds: () => pump.seconds(),
+    /** 015: `played` or `interrupt` for a realtime response. */
+    report: (frame: PlaybackFrame) => transport.sendJson?.(frame),
     close,
     get live() {
       return status === "live";

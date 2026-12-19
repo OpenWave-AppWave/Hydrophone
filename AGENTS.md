@@ -71,9 +71,20 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   like 011), the turn events (`events.ts`), matchers (`match.ts`), the cascaded loop (`loop.ts`). 015 calls `callTool`,
   never `runTool`. Routes under `src/app/api/assistant`; browser side `components/assistant/*`, `voice-dock.tsx`,
   `mic-lock.ts`.
+- The realtime engine (015, "Fast" in Integrations, `engine` in the `assistant` setting): a voice conversation whose
+  gate passes (`realtime-gate.ts`: key, model listed, Azure endpoint ZDR-listed, Scribe relay gate, minutes) runs on
+  OpenRouter Realtime `openai/gpt-realtime-2.1` pinned to Azure, next to Scribe on the same 24 kHz audio. Constants,
+  rules, read-back match and the op schemas in `realtime.ts` (pure, the relay imports it). The relay reaches 014's
+  store and tools only through the signed internal route `POST /api/assistant/[id]/relay` (`relay-ops.ts`; HMAC with a
+  key derived from the first `ENCRYPTION_KEYS` entry, `relay-auth.ts`; public in `src/proxy.ts`, refused through the
+  proxy). Any failure falls back to the cascaded engine in the same conversation; typed conversations are always
+  cascaded.
 - `src/relay`: the live voice relay (path b), its own process and compose service `relay`: browser WebSockets on
   `/live` (ticket in the first frame, exact Origin check, frame and rate limits) to OpenRouter Realtime with the stored
-  key. `protocol.ts` (live protocol v1) is shared with the browser.
+  key. `protocol.ts` (live protocol v1) is shared with the browser. 015: `assistant.ts` (the realtime engine of a
+  session: second upstream, turns, held function calls, half-duplex, fallback, the in-process breaker and capacity
+  counters), `realtime.ts` (URL, `session.update`, upstream event schemas, the cancelled-call rule, prices) and
+  `web.ts` (the signed client of web's internal route at `ASSISTANT_INTERNAL_URL`, default `http://web:3000`).
 - `src/lib/registry`: company facts from public registers by NIP (013): `clients.ts` (fixed hosts, VAT list and KRS),
   `gus.ts` (GUS REGON BIR SOAP, optional key), `lookup.ts` (the chain, merge precedence, the VAT list's daily cap in
   `registry_quota`, the sealed token the company form saves with). Facts are written straight into `company` columns.
@@ -157,6 +168,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   only with `AI_TEST_HOST` and a loopback host) and `LIVE_RELAY_URL` (the relay as the browser reaches it, default
   `wss://<BETTER_AUTH_URL host>/live`). Both also widen `connect-src` exactly (`src/proxy.ts`). The fake's realtime
   scripts are chosen with `POST http://localhost:3006/__live`.
+- Realtime assistant (015): the relay calls web at `ASSISTANT_INTERNAL_URL` (compose.yaml defaults it to
+  `http://web:3000`); never point it at the public URL (requests through the proxy are refused, the conversation falls
+  back with `internal_error`). The breaker (3 counted failures in 15 min → 30 min standard) and the 8-conversation
+  cap live in the relay process and reset on restart; compose.dev.yaml shortens the breaker to 20 s
+  (`REALTIME_BREAKER_OPEN_MS`) for e2e. Rotating the first `ENCRYPTION_KEYS` key needs web and relay restarted
+  together. The fake model plays `rtScript` turns from `/__live` (e2e/fake-ai/server.mjs).
 - Live session state (keys, aliases, the final transcript before upload) lives in the web process's memory, like
   `rate-limit.ts`: correct for the single web container; a restart only sends notes through the 005/006 path.
 - `ENCRYPTION_KEYS` must be set (compose fails fast without it); losing the key makes stored secrets unreadable.

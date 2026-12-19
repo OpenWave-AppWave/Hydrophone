@@ -71,7 +71,8 @@ const LIVE_SCRIPTS = {
 };
 // 014: the open realtime sessions that /__live { say } speaks into.
 const sockets = new Set();
-let live = { script: "default", tag: "", readyDelayMs: 0, zdr: true };
+const LIVE_DEFAULTS = { script: "default", tag: "", readyDelayMs: 0, zdr: true, rtListed: true, rtZdr: true, rtRefuse: 0, rtSchema: "ok", rtDropAfter: 0, rtScript: [], paraphrase: false };
+let live = { ...LIVE_DEFAULTS };
 const tokens = new Map();
 
 /** The script as ticks, one per 4 audio chunks: partial texts, commits, silence and actions. */
@@ -177,6 +178,12 @@ function realtime(req, socket, entry, maxSeconds) {
         return ws.send(JSON.stringify({ message_type: "keyterms_updated" }));
       }
       if (message.message_type !== "input_audio_chunk" || !started) return;
+      // 015: the relay's manual commit on the realtime model's VAD commit: the scripted turn's words.
+      if (message.commit && entry.body.audio_format === "pcm_24000") {
+        ws.send(JSON.stringify({ message_type: "committed_transcript", text: rt.userText ?? "" }));
+        rt.userText = null;
+        return;
+      }
       if (message.commit && session.said) {
         // A manual commit during an utterance pushed through /__live commits its text at once (as Scribe does).
         clearTimeout(session.said.timer);
@@ -250,6 +257,196 @@ function say(text, turn) {
     setTimeout(() => (s.said = { text, timer }), 100);
   }
   return open.length;
+}
+
+// --- 015: the realtime model (OpenAI Realtime GA events on OpenRouter's path) ---
+
+// The rtScript of /__live: turns { user, steps, hold? }. The model's VAD commits a turn after 12 appended chunks (speech
+// starts at 6), counted from the end of the last response; a `hold` turn waits for /__live { rtGo: true }. Scribe's
+// 24 kHz session answers the relay's manual commit with the turn's `user` text. Each response.create plays the turn's
+// next step: { call: { name, args } } (a function call, args "$first:D" take the first deal ref of the last tool
+// output, "$tomorrow" the Warsaw date), { say } (2 s of audio in 10 deltas, then its transcript), { stall: true } (no
+// answer), { slow: true } on a call or say (audio at real time, held until response.cancel: the cancelled-call case),
+// { cost: true } (usage past the $0.75 cap). A response.create with the read-back rule speaks the «quoted» sentence
+// (every number changed under `paraphrase`); one with no step left says a short acknowledgement. `rtDropAfter: n` closes
+// 1011 on the (n+1)th response.create. Logged per session without audio: session keys, appends (and those while a
+// response was being spoken), creates (tools, rule), cancels, truncates, function outputs and system items.
+const rt = { userText: null, scribe: null, sessions: new Set() };
+const READ_BACK = /(Powiedz dokładnie poniższe zdanie|Say exactly the following sentence)/;
+const BETA_KEYS = ["modalities", "voice", "input_audio_format", "output_audio_format", "input_audio_transcription", "turn_detection", "max_response_output_tokens"];
+const warsawDate = (offsetDays) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offsetDays * 86_400_000));
+const toneBase64 = (ms) => {
+  const samples = Math.round((24_000 * ms) / 1000);
+  const pcm = Buffer.alloc(samples * 2);
+  for (let i = 0; i < samples; i++) pcm.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 330 * i) / 24_000) * 2_000), i * 2);
+  return pcm.toString("base64");
+};
+
+function realtimeModel(req, socket, entry) {
+  const turns = live.rtScript ?? [];
+  let turn = -1;
+  let step = 0;
+  let appends = 0;
+  let creates = 0;
+  let configured = false;
+  let speakingUntil = 0;
+  let lastOutput = null;
+  let lastSystem = "";
+  let waitingCancel = null;
+  const timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  Object.assign(entry, { sessionKeys: [], appends: 0, appendsWhileSpeaking: 0, creates: [], cancels: 0, truncates: [], outputs: [], systemItems: 0, closed: null });
+  // `go` releases a held turn now, or the next one to reach its hold.
+  const session = { held: false, released: false, go: () => (session.held ? commitTurn() : (session.released = true)) };
+  const send = (event) => ws.send(JSON.stringify(event));
+  const id = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+  const usage = (big) => ({ input_tokens: 300, output_tokens: big ? 12_000 : 120, input_token_details: { text_tokens: 250, audio_tokens: 50, cached_tokens: 100 }, output_token_details: { text_tokens: 20, audio_tokens: big ? 11_980 : 100 } });
+  const substitute = (value) => {
+    if (value === "$tomorrow") return warsawDate(1);
+    if (typeof value === "string" && value.startsWith("$first:")) {
+      const prefix = value.slice(7);
+      const refs = JSON.stringify(lastOutput ?? {}).match(new RegExp(`"ref":"(${prefix}\\d+)"`));
+      return refs?.[1] ?? `${prefix}1`;
+    }
+    return value;
+  };
+
+  // Appends count again from each response's end: the next turn begins once the relay listens again.
+  function finish(responseId, status, big) {
+    appends = 0;
+    send({ type: "response.done", response: { id: responseId, status, usage: usage(big) } });
+  }
+
+  function commitTurn() {
+    session.held = false;
+    turn += 1;
+    step = 0;
+    appends = 0;
+    rt.userText = turns[turn]?.user ?? null;
+    send({ type: "input_audio_buffer.committed", item_id: id("item") });
+  }
+
+  function speak(responseId, text, { slow = false } = {}) {
+    const item = id("item");
+    const deltas = slow ? 20 : 10;
+    for (let i = 0; i < deltas; i++) later(() => send({ type: "response.output_audio.delta", response_id: responseId, item_id: item, delta: toneBase64(200) }), (slow ? 200 : 40) * i);
+    // The relay listens again only after the browser played it all: no append may arrive before the audio's end.
+    speakingUntil = Date.now() + 200 * deltas - 200;
+    return { item, after: (slow ? 200 : 40) * deltas, text };
+  }
+
+  function respond(options) {
+    creates += 1;
+    const tools = options.tools === undefined ? null : options.tools.length;
+    const readBack = typeof options.instructions === "string" && READ_BACK.test(options.instructions);
+    entry.creates.push({ tools, readBack, instructions: typeof options.instructions === "string" });
+    if (live.rtDropAfter && creates > live.rtDropAfter) {
+      entry.closed = 1011;
+      return ws.close(1011, "relay_error");
+    }
+    const responseId = id("resp");
+    const current = turns[turn] ?? { steps: [] };
+    let plan;
+    if (readBack) {
+      const sentence = /«([\s\S]*)»/.exec(options.instructions)?.[1] ?? "";
+      // A paraphrase changes the date and the time (every number), as a model rewording "jutro o dziesiątej" would.
+      plan = { say: live.paraphrase ? sentence.replace(/\d+/g, "7") : sentence };
+    } else plan = current.steps?.[step++] ?? { say: /(Pożegnaj się|goodbye)/.test(options.instructions ?? "") ? "Do usłyszenia." : /It is saved/.test(lastSystem) ? "Zapisane." : /Nothing (was|is) saved|Nothing was written/.test(lastSystem) ? "Dobrze, nic nie zapisuję." : "Dobrze." };
+    if (plan.stall) return;
+    send({ type: "response.created", response: { id: responseId, status: "in_progress" } });
+    if (plan.call) {
+      const args = Object.fromEntries(Object.entries(plan.call.args ?? {}).map(([k, v]) => [k, substitute(v)]));
+      const done = () => finish(responseId, "completed", plan.cost);
+      later(() => send({ type: "response.function_call_arguments.done", response_id: responseId, item_id: id("item"), call_id: id("call"), name: plan.call.name, arguments: JSON.stringify(args) }), 20);
+      if (plan.slow) {
+        // Audio while the call waits: the member can tap to interrupt; a cancel ends it `cancelled`.
+        const { after } = speak(responseId, "", { slow: true });
+        waitingCancel = { responseId, timer: setTimeout(done, after + 500) };
+        timers.push(waitingCancel.timer);
+      } else later(done, 60);
+      return;
+    }
+    const { after, text } = speak(responseId, plan.say ?? "", { slow: plan.slow });
+    later(() => send({ type: "response.output_audio_transcript.done", response_id: responseId, item_id: id("item"), transcript: text }), after + 10);
+    const done = () => finish(responseId, "completed", plan.cost);
+    if (plan.slow) {
+      waitingCancel = { responseId, timer: setTimeout(done, after + 30) };
+      timers.push(waitingCancel.timer);
+    } else later(done, after + 30);
+  }
+
+  const ws = accept(
+    req,
+    socket,
+    (text) => {
+      let event;
+      try {
+        event = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (event.type === "session.update") {
+        entry.sessionKeys = Object.keys(event.session ?? {});
+        const flat = JSON.stringify(event);
+        const beta = BETA_KEYS.find((k) => k in (event.session ?? {})) ?? (/transcription/.test(flat) ? "transcription" : null);
+        if (beta || event.session?.type !== "realtime") return send({ type: "error", error: { type: "invalid_request_error", code: "unknown_parameter", param: `session.${beta ?? "type"}` } });
+        if (live.rtSchema === "reject") return send({ type: "error", error: { type: "invalid_request_error", code: "unsupported_option", param: "session.audio.input.turn_detection" } });
+        configured = true;
+        return send({ type: "session.updated", session: { type: "realtime" } });
+      }
+      if (!configured) return;
+      if (event.type === "input_audio_buffer.append") {
+        entry.appends += 1;
+        if (Date.now() < speakingUntil) entry.appendsWhileSpeaking += 1;
+        appends += 1;
+        const next = turns[turn + 1];
+        if (!next || session.held) return;
+        if (appends === 6) send({ type: "input_audio_buffer.speech_started", item_id: id("item") });
+        if (appends >= 12) {
+          if (next.hold && !session.released) {
+            session.held = true;
+            return;
+          }
+          session.released = false;
+          commitTurn();
+        }
+        return;
+      }
+      if (event.type === "response.create") return respond(event.response ?? {});
+      if (event.type === "response.cancel") {
+        entry.cancels += 1;
+        if (waitingCancel) {
+          clearTimeout(waitingCancel.timer);
+          finish(waitingCancel.responseId, "cancelled", false);
+          waitingCancel = null;
+        }
+        return;
+      }
+      if (event.type === "conversation.item.truncate") return entry.truncates.push(event.audio_end_ms);
+      if (event.type === "conversation.item.create") {
+        const item = event.item ?? {};
+        if (item.type === "function_call_output") {
+          entry.outputs.push(item.call_id);
+          try {
+            lastOutput = JSON.parse(/<tool_data untrusted="true">([\s\S]*)<\/tool_data>/.exec(item.output)?.[1] ?? "null");
+          } catch {
+            lastOutput = null;
+          }
+        } else if (item.role === "system") {
+          entry.systemItems += 1;
+          lastSystem = item.content?.[0]?.text ?? "";
+        }
+        return;
+      }
+    },
+    () => {
+      timers.forEach(clearTimeout);
+      rt.sessions.delete(session);
+      if (entry.closed === null) entry.closed = "client";
+    },
+  );
+  rt.sessions.add(session);
+  send({ type: "session.created", session: { type: "realtime" } });
 }
 
 const refuseUpgrade = (socket, status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}`);
@@ -594,7 +791,9 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/__live" && req.method === "POST") {
     const sent = JSON.parse((await body(req)) || "{}");
     if (sent.say) return json(res, 200, { sessions: say(sent.say, sent.turn ?? 0.95) });
-    live = { script: "default", tag: "", readyDelayMs: 0, zdr: true, ...sent };
+    // 015: releases a held realtime turn.
+    if (sent.rtGo) return json(res, 200, { sessions: [...rt.sessions].map((s) => s.go()).length });
+    live = { ...LIVE_DEFAULTS, ...sent };
     return json(res, 200, live);
   }
   const peek = url.pathname.match(/^\/__push\/([\w-]+)$/)?.[1];
@@ -611,6 +810,13 @@ const server = createServer(async (req, res) => {
     return res.end();
   }
   const raw = await body(req);
+  // 015: the realtime model list for a key (OpenRouter's alpha path, beside /api/v1).
+  if (req.method === "GET" && url.pathname === "/openrouter/api/alpha/realtime/models") {
+    const rtKey = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+    log.push({ method: "GET", path: url.pathname, keyed: Boolean(rtKey), body: {} });
+    if (!rtKey || rtKey.startsWith("bad")) return json(res, 401, { error: { code: 401, message: "Invalid key" } });
+    return json(res, 200, { data: live.rtListed ? [{ id: "openai/gpt-realtime-2.1", endpoints: [{ provider_slug: "azure", event_schema: "openai" }] }] : [] });
+  }
   const openrouter = url.pathname.startsWith("/openrouter/api/v1/");
   const key = openrouter ? (req.headers.authorization ?? "").replace(/^Bearer /, "") : String(req.headers["xi-api-key"] ?? "");
   let sent = {};
@@ -684,7 +890,14 @@ const server = createServer(async (req, res) => {
     }
     case "GET /endpoints/zdr":
       // Without ZDR the live model is listed only under another provider, which must not count.
-      return json(res, 200, { data: [{ model_id: "google/gemini-3.8-flash", provider_name: "Google" }, { model_id: "elevenlabs/scribe-v3-live", provider_name: live.zdr ? "ElevenLabs" : "Other" }] });
+      return json(res, 200, {
+        data: [
+          { model_id: "google/gemini-3.8-flash", provider_name: "Google" },
+          { model_id: "elevenlabs/scribe-v3-live", provider_name: live.zdr ? "ElevenLabs" : "Other" },
+          // 015: only the Azure endpoint of the realtime model is ZDR-listed; the OpenAI one never is.
+          { model_id: "openai/gpt-realtime-2.1", provider_name: live.rtZdr ? "Azure" : "OpenAI" },
+        ],
+      });
     case "GET /key":
       return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
     case "POST /chat/completions": {
@@ -766,6 +979,13 @@ server.on("upgrade", (req, socket) => {
     if (!key || key.startsWith("bad")) return refuseUpgrade(socket, 401, "Unauthorized");
     if (key.startsWith("noaccess")) return refuseUpgrade(socket, 403, "Forbidden");
     if (key.startsWith("broke")) return refuseUpgrade(socket, 402, "Payment Required");
+    // 015: the realtime model, pinned to Azure without fallback (SR-005); `rtRefuse` answers the upgrade with a status.
+    if (query.model === "openai/gpt-realtime-2.1") {
+      entry.provider = "openrouter-realtime";
+      if (live.rtRefuse) return refuseUpgrade(socket, live.rtRefuse, "Refused");
+      if (query.provider !== '{"only":["azure"],"allow_fallbacks":false}' || Object.keys(query).some((k) => k !== "model" && k !== "provider")) return refuseUpgrade(socket, 400, "Bad Request");
+      return realtimeModel(req, socket, entry);
+    }
     // The relay pins ElevenLabs' own endpoint without fallback (SR-015).
     if ("keyterms" in query || query.model !== "elevenlabs/scribe-v3-live" || query.provider !== '{"only":["elevenlabs"],"allow_fallbacks":false}') return refuseUpgrade(socket, 400, "Bad Request");
     return realtime(req, socket, entry, 0);

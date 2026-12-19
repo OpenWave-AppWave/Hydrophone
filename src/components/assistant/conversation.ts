@@ -7,8 +7,9 @@ import { micLock } from "@/components/mic-lock";
 import { type LiveMint, type LiveRefusal } from "@/components/recorder/live";
 import { parentOf } from "@/components/recorder/recorder";
 import { type AssistantCard, assistantEvent, type AssistantEvent, type EndReason, type PendingView } from "@/lib/assistant/events";
-import { type Listening, openListening, SILENCE_MS } from "./listen";
-import { createPlayback, earcon, loadWorklet, type Playback } from "./playback";
+import type { Engine, FallbackReason } from "@/lib/assistant/realtime";
+import { type Listening, openListening, type RealtimeEvent, SILENCE_MS } from "./listen";
+import { createPlayback, createStreamPlayback, earcon, loadWorklet, type Playback, type StreamPlayback } from "./playback";
 
 /**
  * 014: the conversation in the browser (FR-002–FR-008, FR-026, FR-027, FR-034, FR-035): opening in the tap, the state
@@ -18,12 +19,25 @@ import { createPlayback, earcon, loadWorklet, type Playback } from "./playback";
 export type Phase = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "typed" | "ended";
 export type Item = { id: string; role: "member" | "assistant"; text: string; partial?: boolean; cards: AssistantCard[] };
 export type Notice = { key: string; values?: Record<string, string | number>; tone?: "warning" | "error"; link?: "integrations" };
-type Opened = { ok: true; conversationId: string; mode: "voice" | "typed"; live: LiveMint | null; liveRefusal?: LiveRefusal; tts: { available: true; sampleRate: number } | { available: false; reason: string }; turnsLeft: number };
+type Opened = {
+  ok: true;
+  conversationId: string;
+  mode: "voice" | "typed";
+  // 015: the engine the server chose; `fallback` when the saved fast mode was unavailable.
+  engine?: Engine;
+  fallback?: FallbackReason;
+  live: LiveMint | null;
+  liveRefusal?: LiveRefusal;
+  tts: { available: true; sampleRate: number } | { available: false; reason: string };
+  turnsLeft: number;
+};
 
 export const SPEAK_KEY = "hydrophone.assistant.speak";
 export const MAX_TYPED = 500;
 const GATE_REOPEN_MS = 250;
 const TURN_TIMEOUT_MS = 40_000;
+// 015: a realtime turn whose answer never comes (or a goodbye never spoken) does not leave the panel waiting.
+const REALTIME_WAIT_MS = 15_000;
 
 function speakPreference(mode: "voice" | "typed") {
   try {
@@ -85,6 +99,9 @@ export function useConversation() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [speech, setSpeech] = useState<{ available: boolean; reason?: string }>({ available: false });
+  const [engine, setEngine] = useState<Engine | null>(null);
+  // 015 (FR-025): why the conversation switched to the standard engine, shown apart from the passing notices.
+  const [fallback, setFallback] = useState<FallbackReason | null>(null);
 
   const r = useRef({
     id: null as string | null,
@@ -111,6 +128,14 @@ export function useConversation() {
     send: null as ((text: string, via: "voice" | "typed", item?: string) => Promise<void>) | null,
     // Read in callbacks made before the latest render (listening, playback).
     ttsOk: false,
+    // 015: the realtime engine's state in the browser (FR-007, FR-016, FR-017, FR-025).
+    engine: "cascaded" as Engine,
+    rtPlay: null as StreamPlayback | null,
+    response: null as string | null,
+    heardAudio: false,
+    answer: null as string | null,
+    answerText: "",
+    wait: 0,
   });
   const [conversationId, setConversationId] = useState<string | null>(null);
   useEffect(() => {
@@ -136,10 +161,14 @@ export function useConversation() {
       const id = s.id;
       window.clearTimeout(s.silence);
       window.clearTimeout(s.reopen);
+      window.clearTimeout(s.wait);
       const seconds = s.listen?.seconds() ?? 0;
       s.listen?.close();
       s.listen = null;
       s.playback?.stop();
+      // Bound to this conversation's id: the next conversation on this page gets its own.
+      s.playback = null;
+      s.rtPlay?.stop();
       s.stream?.getTracks().forEach((track) => track.stop());
       s.stream = null;
       void s.wake?.release().catch(() => undefined);
@@ -161,7 +190,8 @@ export function useConversation() {
 
   const reportHeard = useCallback(() => {
     const s = r.current;
-    if (!s.id || !s.pending || s.heardSent === s.pending.id) return;
+    // 015 (SR-004): in realtime the relay reports the read-back, after checking its words.
+    if (s.engine === "realtime" || !s.id || !s.pending || s.heardSent === s.pending.id) return;
     s.heardSent = s.pending.id;
     void post(`/api/assistant/${s.id}/heard`, { pendingId: s.pending.id }).catch(() => undefined);
   }, []);
@@ -337,6 +367,161 @@ export function useConversation() {
   }, [sendTurn]);
 
   const partialItem = useRef<string | null>(null);
+
+  /** 015: the realtime answer's bubble, made on its first caption or card. */
+  const answerItem = useCallback(() => {
+    const s = r.current;
+    s.answer ??= addItem({ role: "assistant", text: "", cards: [] });
+    return s.answer;
+  }, [addItem]);
+
+  /** 015 (FR-016): the realtime response played to the end: the relay may listen again, and so may the gate. */
+  const realtimeDrained = useCallback(() => {
+    const s = r.current;
+    if (s.response && s.rtPlay) s.listen?.report({ type: "played", responseId: s.response, playedMs: Math.min(600_000, s.rtPlay.heardMs()) });
+    afterSpeech();
+  }, [afterSpeech]);
+
+  const ensureStream = useCallback(() => {
+    const s = r.current;
+    if (s.rtPlay || !s.audio) return s.rtPlay;
+    const node = new AudioWorkletNode(s.audio, "assistant-playback", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    node.connect(s.audio.destination);
+    s.rtPlay = createStreamPlayback(s.audio, node, {
+      start: () => {
+        window.clearTimeout(s.wait);
+        s.listen?.gate(true);
+        go("speaking");
+      },
+      drained: realtimeDrained,
+      level: setLevel,
+    });
+    return s.rtPlay;
+  }, [go, realtimeDrained, setLevel]);
+
+  /** 015 (FR-018, FR-020): the relay switched to 014's engine: one notice, and the unanswered words go to /turn. */
+  const toCascaded = useCallback(
+    (reason: FallbackReason, retryText?: string) => {
+      const s = r.current;
+      if (s.engine !== "realtime") return;
+      s.engine = "cascaded";
+      setEngine("cascaded");
+      window.clearTimeout(s.wait);
+      if (s.rtPlay?.playing) {
+        s.rtPlay.stop();
+        afterSpeech();
+      }
+      setFallback(reason);
+      say(t("fallback.notice", { reason: t(`fallback.reasons.${reason}`) }));
+      if (retryText) void s.send?.(retryText, "voice");
+    },
+    [afterSpeech, say, t],
+  );
+
+  /** 015: what the relay sends for a realtime response: 014's events (one reducer), its audio and its framing. */
+  const onRealtime = useCallback(
+    (event: RealtimeEvent) => {
+      const s = r.current;
+      if (s.phase === "ended") return;
+      if (event.type === "engine") return toCascaded(event.reason, event.retryText);
+      if (s.engine !== "realtime") return;
+      if (event.type === "speak") {
+        s.response = event.responseId;
+        s.heardAudio = false;
+        return;
+      }
+      if (event.type === "audio") {
+        if (!s.speakOn) return;
+        ensureStream()?.push(event.data);
+        s.heardAudio = true;
+        return;
+      }
+      if (event.type === "spoken") {
+        if (event.responseId !== s.response) return;
+        if (s.heardAudio && s.rtPlay?.playing) s.rtPlay.end();
+        else if (event.ms > 0) {
+          // Not played aloud (speech off): the captions were the answer.
+          s.listen?.report({ type: "played", responseId: event.responseId, playedMs: 0 });
+          afterSpeech();
+        }
+        return;
+      }
+      const e = event.event;
+      switch (e.type) {
+        case "tool":
+          setNotice({ key: "notices.thinking" });
+          return;
+        case "card": {
+          const id = answerItem();
+          updateItem(id, (i) => ({ ...i, cards: [...i.cards, e.card] }));
+          if (e.card.kind === "applied") say(t("announce.saved"));
+          if (e.card.kind === "cancelled" && e.card.reason === "cancelled") say(t("announce.cancelled"));
+          if (e.card.kind === "applied" || e.card.kind === "cancelled") {
+            s.pending = null;
+            setPending(null);
+          }
+          return;
+        }
+        case "navigate":
+          if (r.current.pathname === s.turnPath) router.push(e.href);
+          return;
+        case "pending":
+          s.pending = e.pending;
+          setPending(e.pending);
+          if (!e.pending.requiresTap || s.heardSent !== e.pending.id) say(e.pending.readback);
+          s.heardSent = e.pending.id;
+          return;
+        case "say": {
+          s.answerText = s.answerText ? `${s.answerText} ${e.text}` : e.text;
+          const id = answerItem();
+          const text = s.answerText;
+          updateItem(id, (i) => ({ ...i, text }));
+          setNotice((n) => (n?.key === "notices.thinking" ? null : n));
+          // FR-037: each answer once; spoken answers get the short note instead.
+          say(s.heardAudio ? t("announce.spoken") : e.text);
+          if (!s.heardAudio && s.phase === "thinking") go(resting());
+          return;
+        }
+        case "error":
+          if (e.code === "not_found") {
+            setNotice({ key: "notices.lost", tone: "error" });
+            end("error");
+          }
+          return;
+        case "done":
+          setTurnsLeft(e.turnsLeft);
+          if (!e.ended) return;
+          // A goodbye is spoken first; a limit ends at once unless something plays.
+          if (e.ended === "goodbye" || s.rtPlay?.playing) {
+            s.endAfterSpeech = e.ended;
+            window.clearTimeout(s.wait);
+            s.wait = window.setTimeout(() => end(e.ended!), REALTIME_WAIT_MS);
+          } else end(e.ended);
+          return;
+      }
+    },
+    [afterSpeech, answerItem, end, ensureStream, go, resting, router, say, t, toCascaded, updateItem],
+  );
+
+  /** 015: the member's words of a realtime turn (the relay already took the turn): a bubble, the earcon, thinking. */
+  const realtimeTurn = useCallback(
+    (text: string, item: string | null) => {
+      const s = r.current;
+      if (item) updateItem(item, (i) => ({ ...i, text, partial: false }));
+      else addItem({ role: "member", text, cards: [] });
+      if (s.audio) earcon(s.audio, "heard");
+      s.turnPath = s.pathname;
+      s.answer = null;
+      s.answerText = "";
+      go("thinking");
+      window.clearTimeout(s.wait);
+      s.wait = window.setTimeout(() => {
+        if (r.current.phase === "thinking") go(resting());
+      }, REALTIME_WAIT_MS);
+    },
+    [addItem, go, resting, updateItem],
+  );
+
   const startListening = useCallback(
     async (mint: LiveMint, stream: MediaStream) => {
       const s = r.current;
@@ -355,8 +540,10 @@ export function useConversation() {
         turn: (text) => {
           const item = partialItem.current;
           partialItem.current = null;
-          void s.send?.(text, "voice", item ?? undefined);
+          if (s.engine === "realtime") realtimeTurn(text, item);
+          else void s.send?.(text, "voice", item ?? undefined);
         },
+        realtime: onRealtime,
         lost: (reason) => {
           setListening(false);
           s.listen = null;
@@ -374,7 +561,7 @@ export function useConversation() {
         },
       });
     },
-    [addItem, go, setLevel, t, updateItem],
+    [addItem, go, onRealtime, realtimeTurn, setLevel, t, updateItem],
   );
 
   /** The microphone and audio session, synchronously inside the tap (FR-002). */
@@ -459,15 +646,26 @@ export function useConversation() {
         }
         s.id = opened.conversationId;
         setConversationId(opened.conversationId);
+        s.engine = opened.engine ?? "cascaded";
+        setEngine(s.engine);
+        setFallback(null);
+        s.endAfterSpeech = null;
+        window.clearTimeout(s.wait);
+        s.response = null;
+        s.answer = null;
+        s.answerText = "";
         s.sampleRate = opened.tts.available ? opened.tts.sampleRate : 24_000;
         s.ttsOk = opened.tts.available;
-        setSpeech(opened.tts.available ? { available: true } : { available: false, reason: opened.tts.reason });
-        if (!opened.tts.available && s.speakOn) setNotice({ key: "notices.ttsOff", values: { reason: t(`ttsReasons.${opened.tts.reason}`) }, tone: "warning" });
+        // The realtime model speaks itself; text-to-speech matters only for the standard engine.
+        setSpeech(opened.tts.available || s.engine === "realtime" ? { available: true } : { available: false, reason: opened.tts.reason });
+        if (!opened.tts.available && s.speakOn && s.engine !== "realtime") setNotice({ key: "notices.ttsOff", values: { reason: t(`ttsReasons.${opened.tts.reason}`) }, tone: "warning" });
         setTurnsLeft(opened.turnsLeft);
         if (media) {
           go("connecting");
           await connectVoice(opened, media);
           say(t(r.current.listen ? "announce.open" : "announce.openTyped"));
+          // 015 (US4): the saved fast mode was unavailable: one notice, the conversation runs standard.
+          if (opened.fallback) setFallback(opened.fallback);
         } else {
           go("typed");
           say(t("announce.openTyped"));
@@ -504,6 +702,12 @@ export function useConversation() {
   const interrupt = useCallback(() => {
     const s = r.current;
     if (s.phase !== "speaking") return;
+    // 015 (FR-017): the relay cancels the response and cuts its history at what was heard.
+    if (s.rtPlay?.playing && s.response) {
+      const playedMs = Math.min(600_000, s.rtPlay.heardMs());
+      s.rtPlay.stop();
+      s.listen?.report({ type: "interrupt", responseId: s.response, playedMs });
+    }
     s.playback?.stop();
     window.clearTimeout(s.reopen);
     s.listen?.gate(false);
@@ -607,6 +811,8 @@ export function useConversation() {
     open,
     busy,
     speech,
+    engine,
+    fallback,
     conversationId,
     attachOrb,
     start,
