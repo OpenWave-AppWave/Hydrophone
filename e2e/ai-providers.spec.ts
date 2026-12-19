@@ -117,9 +117,9 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   const events = sql(`select type || ' ' || coalesce(detail, '') from account_event where actor_id = (select id from "user" where email = '${member.email}') order by created_at;`);
   expect(events.trim().split("\n")).toEqual([
     "ai_key_saved openrouter",
-    "ai_settings_saved llm openrouter/anthropic/claude-haiku-5.5 · stt openrouter/elevenlabs/scribe-v2 · tts openrouter/elevenlabs/eleven-v4 (alloy)",
+    "ai_settings_saved llm openrouter/anthropic/claude-haiku-5.5 · stt openrouter/elevenlabs/scribe-v2 · tts openrouter/microsoft/mai-voice-2.1-flash (alloy) · assistant openrouter/anthropic/claude-haiku-5.5",
     "ai_key_saved elevenlabs (EU)",
-    "ai_settings_saved llm openrouter/anthropic/claude-haiku-5.5 · stt elevenlabs/scribe_v3 · tts elevenlabs/eleven_multilingual_v2 (pl-voice-1)",
+    "ai_settings_saved llm openrouter/anthropic/claude-haiku-5.5 · stt elevenlabs/scribe_v3 · tts elevenlabs/eleven_multilingual_v2 (pl-voice-1) · assistant openrouter/anthropic/claude-haiku-5.5",
     "ai_key_removed elevenlabs",
   ]);
   for (const key of [OPENROUTER_KEY, ELEVENLABS_KEY]) expect(events).not.toContain(key.slice(0, -4));

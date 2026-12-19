@@ -126,7 +126,8 @@ test("offline, a recording waits on the device and uploads once when the connect
   await context.setOffline(false);
   await expect.poll(() => sql(`select count(*) from note where person_id = '${personId}';`).trim(), { timeout: 10_000 }).toBe("1");
   await expect(badge).toBeVisible();
-  await context.unroute("**/api/voice-notes");
+  // A retry may still be inside the handler (fetched, not yet aborted): wait for it instead of racing it.
+  await context.unrouteAll({ behavior: "wait" });
 
   // The app closed and opened again: the upload is repeated and recognised, still one note.
   await page.close();

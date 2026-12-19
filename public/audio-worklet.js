@@ -34,3 +34,98 @@ class LiveVoiceProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor("live-voice", LiveVoiceProcessor);
+
+// 014 assistant speech: PCM16 mono chunks at the provider's rate (24 kHz) → the context rate, linear interpolation, from
+// a ring buffer of 30 s. Messages in: { type: "pcm", rate, samples: Int16Array } (transferred), { type: "end" } (no more
+// for this turn), { type: "stop" } (drop everything). Out: { type: "level", value } every 50 ms while playing,
+// { type: "drained" } once the buffer is empty after "end", { type: "starved" } once per underrun before "end".
+class AssistantPlaybackProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ring = new Float32Array(24000 * 30);
+    this.read = 0;
+    this.write = 0;
+    this.size = 0;
+    this.rate = 24000;
+    this.t = 0;
+    this.ended = false;
+    this.playing = false;
+    this.starved = false;
+    this.sum = 0;
+    this.count = 0;
+    this.port.onmessage = (event) => {
+      const message = event.data;
+      if (message.type === "pcm") {
+        this.rate = message.rate;
+        this.ended = false;
+        this.starved = false;
+        const samples = message.samples;
+        for (let i = 0; i < samples.length && this.size < this.ring.length; i++) {
+          this.ring[this.write] = samples[i] / 0x8000;
+          this.write = (this.write + 1) % this.ring.length;
+          this.size++;
+        }
+        this.playing = true;
+      } else if (message.type === "end") {
+        this.ended = true;
+        if (this.size === 0 && this.playing) this.drain();
+      } else if (message.type === "stop") {
+        this.read = this.write = this.size = 0;
+        this.t = 0;
+        this.ended = false;
+        this.playing = false;
+      }
+    };
+  }
+
+  drain() {
+    this.playing = false;
+    this.ended = false;
+    this.t = 0;
+    this.port.postMessage({ type: "level", value: 0 });
+    this.port.postMessage({ type: "drained" });
+  }
+
+  process(_inputs, outputs) {
+    const output = outputs[0] && outputs[0][0];
+    if (!output) return true;
+    const step = this.rate / sampleRate;
+    for (let i = 0; i < output.length; i++) {
+      if (!this.playing || this.size < 2) {
+        output[i] = 0;
+        continue;
+      }
+      const a = this.ring[this.read];
+      const b = this.ring[(this.read + 1) % this.ring.length];
+      const s = a + (b - a) * this.t;
+      output[i] = s;
+      this.sum += s * s;
+      this.count++;
+      this.t += step;
+      while (this.t >= 1 && this.size >= 2) {
+        this.t -= 1;
+        this.read = (this.read + 1) % this.ring.length;
+        this.size--;
+      }
+    }
+    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(output);
+    if (this.playing && this.size < 2) {
+      if (this.ended) {
+        this.read = this.write;
+        this.size = 0;
+        this.drain();
+      } else if (!this.starved) {
+        this.starved = true;
+        this.port.postMessage({ type: "starved" });
+      }
+    }
+    if (this.count >= sampleRate / 20) {
+      this.port.postMessage({ type: "level", value: Math.min(1, Math.sqrt(this.sum / this.count) * 4) });
+      this.sum = 0;
+      this.count = 0;
+    }
+    return true;
+  }
+}
+
+registerProcessor("assistant-playback", AssistantPlaybackProcessor);

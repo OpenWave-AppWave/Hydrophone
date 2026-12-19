@@ -25,6 +25,15 @@
 // status, {} clears it), KRS (/krs, KRS below: 0000999002 only in the associations register) and GUS BIR (/gus, SOAP in
 // MTOM: keys starting with "bad" get an empty session id). Chat requests with the openrouter:web_search tool answer
 // with citations by the allowed domain (SEARCH); summaries (a <source> block in the prompt) by the domain they name.
+// Assistant (014): chat requests with `tools` whose system prompt names the "Hydrophone assistant" answer from scripts
+// keyed by the last user message (`assistantChat`), reading refs and counts from the turn's tool results; requests with
+// `tool_choice: "required"` (the Integrations Test) call `get_time`. Logged as counts and tool names only, never text.
+// Speech with `response_format: "pcm"` (and ElevenLabs' /stream) streams 24 kHz 16-bit mono (a quiet sine), 50 ms per
+// input character in 4 800-byte chunks every 20 ms; `mp3` with a Gemini model → 400; the voice `missing` → 404; models
+// containing "slow" answer late (above). ElevenLabs streams carry a `history-item-id`; `DELETE /v1/history/<id>` is
+// logged. POST /__live { say, turn } pushes one utterance to every open realtime session: three growing
+// `partial_transcript` frames (turn_probability rising to `turn`, default 0.95) 100 ms apart, then a
+// `committed_transcript` 300 ms later. The script `silent` plays nothing from audio (assistant sessions).
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -58,7 +67,10 @@ const LIVE_SCRIPTS = {
   reminder: ["Przypomnij mi jutro o dziesiątej zadzwonić do Kowalskiego {tag}."],
   drop: ["Dzień dobry, to jest test.", { action: "drop" }],
   limit: ["Dzień dobry, to jest test.", { action: "limit" }],
+  silent: [],
 };
+// 014: the open realtime sessions that /__live { say } speaks into.
+const sockets = new Set();
 let live = { script: "default", tag: "", readyDelayMs: 0, zdr: true };
 const tokens = new Map();
 
@@ -143,6 +155,7 @@ function accept(req, socket, onMessage, onClose) {
 /** One realtime session playing the current script (Scribe's message types). */
 function realtime(req, socket, entry, maxSeconds) {
   const plan = ticks(live.script);
+  const session = { ws: null, started: () => started, said: null };
   let chunks = 0;
   let next = 0;
   let pending = "";
@@ -164,6 +177,13 @@ function realtime(req, socket, entry, maxSeconds) {
         return ws.send(JSON.stringify({ message_type: "keyterms_updated" }));
       }
       if (message.message_type !== "input_audio_chunk" || !started) return;
+      if (message.commit && session.said) {
+        // A manual commit during an utterance pushed through /__live commits its text at once (as Scribe does).
+        clearTimeout(session.said.timer);
+        ws.send(JSON.stringify({ message_type: "committed_transcript", text: session.said.text }));
+        session.said = null;
+        return;
+      }
       if (message.commit) {
         ws.send(JSON.stringify({ message_type: "committed_transcript", text: pending }));
         pending = "";
@@ -187,8 +207,13 @@ function realtime(req, socket, entry, maxSeconds) {
         ws.close(1000);
       }
     },
-    () => timers.forEach(clearTimeout),
+    () => {
+      timers.forEach(clearTimeout);
+      sockets.delete(session);
+    },
   );
+  session.ws = ws;
+  sockets.add(session);
   timers.push(
     setTimeout(
       () => {
@@ -207,6 +232,24 @@ function realtime(req, socket, entry, maxSeconds) {
       entry.provider === "openrouter" ? live.readyDelayMs : 0,
     ),
   );
+}
+
+/** 014: one utterance into every open, started realtime session (VAD path: partials, then a commit). */
+function say(text, turn) {
+  const words = text.split(/\s+/);
+  const open = [...sockets].filter((s) => s.started());
+  for (const s of open) {
+    [1, 2, 3].forEach((step) =>
+      setTimeout(() => s.ws.send(JSON.stringify({ message_type: "partial_transcript", text: words.slice(0, Math.max(1, Math.ceil((words.length * step) / 3))).join(" "), turn_probability: Number(((turn * step) / 3).toFixed(2)) })), step * 100),
+    );
+    // The VAD commit, unless the client committed first.
+    const timer = setTimeout(() => {
+      s.said = null;
+      s.ws.send(JSON.stringify({ message_type: "committed_transcript", text }));
+    }, 600);
+    setTimeout(() => (s.said = { text, timer }), 100);
+  }
+  return open.length;
 }
 
 const refuseUpgrade = (socket, status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}`);
@@ -277,6 +320,103 @@ function extraction(prompt, schema) {
   }
   fillCustom(proposals, schema, transcript);
   return JSON.stringify({ proposals });
+}
+
+// --- 014: the assistant's tool-calling chat ---
+
+const toolData = (message) => {
+  try {
+    return JSON.parse(/<tool_data untrusted="true">([\s\S]*)<\/tool_data>/.exec(message.content)?.[1] ?? "null");
+  } catch {
+    return null;
+  }
+};
+const call = (name, args) => ({ id: `call_${name}_${Math.random().toString(36).slice(2, 8)}`, type: "function", function: { name, arguments: JSON.stringify(args) } });
+
+/**
+ * One step of a scripted assistant turn: tool calls, or the final text. `step` counts the tool-call messages already in
+ * this turn; `results` are the turn's tool results in order; `earlier` the tool names called in earlier turns.
+ */
+function assistantStep(text, step, results, earlier, page) {
+  const t = text.toLowerCase();
+  const last = results.at(-1);
+  const first = (type) => results.flatMap((r) => r?.results ?? []).find((r) => !type || r.type === type);
+  if (t.includes("flood")) return step === 0 ? [1, 2, 3, 4, 5].map(() => call("list_tasks", { window: "today" })) : "Za dużo naraz.";
+  if (t.startsWith("co dziś") && !t.includes("zrobienia")) return step === 0 ? [call("morning_brief", {})] : `Dziś masz ${last?.tasksToday?.count ?? 0} zadania i ${last?.tasksOverdue?.count ?? 0} zaległe.`;
+  if (t.includes("co mam dziś")) return step === 0 ? [call("list_tasks", { window: "today" })] : `Masz ${last?.count ?? 0} zadania na dziś.`;
+  if (t.startsWith("a jutro")) {
+    if (!earlier.includes("list_tasks")) return "Nie wiem, o co pytasz.";
+    return step === 0 ? [call("list_tasks", { window: "tomorrow" })] : `Jutro masz ${last?.count ?? 0} zadania.`;
+  }
+  if (t.includes("przygotuj mnie do spotkania")) return step === 0 && page ? [call("meeting_brief", { ref: page })] : "Oto najważniejsze przed spotkaniem.";
+  if (t.includes("moje szanse w negocjacjach")) return step === 0 ? [call("open_list", { list: "deals", stage: "Negocjacje", owner: "me", layout: "list" })] : "Otwieram twoje szanse w negocjacjach.";
+  const view = /widok (.+?)[.?!]*$/i.exec(text)?.[1];
+  if (view) return step === 0 ? [call("open_list", { list: "deals", view })] : last?.error ? "Nie znam takiego widoku." : "Przełączam widok.";
+  const pipe = /lejek (.+?)[.?!]*$/i.exec(text)?.[1];
+  if (pipe) return step === 0 ? [call("open_list", { list: "deals", pipeline: pipe })] : "Otwieram lejek.";
+  const show = /^pokaż (.+?)[.?!]*$/i.exec(text)?.[1];
+  if (show) {
+    if (step === 0) return [call("search_records", { text: show, types: ["company"] })];
+    if (step === 1 && first("company")) return [call("open_record", { ref: first("company").ref })];
+    return step === 1 ? "Nie znalazłem." : `Otwieram ${first("company")?.label ?? ""}.`;
+  }
+  const move = /^przesuń (.+?) do negocjacji/i.exec(text)?.[1];
+  if (move) {
+    if (step === 0) return [call("search_records", { text: move, types: ["deal"] })];
+    if (step === 1 && first("deal")) return [call("record_details", { ref: first("deal").ref })];
+    const stage = last?.stagesOfPipeline?.find((s) => s.name === "Negocjacje");
+    if (step === 2 && stage) return [call("propose_move_deal", { deal: last.ref, stage: stage.ref })];
+    return "Zrobione, przesunąłem!";
+  }
+  if (t.includes("odhacz oba zadania")) {
+    if (step === 0) return [call("list_tasks", { window: "all_open" })];
+    if (step === 1 && last?.tasks?.length >= 2) return [call("propose_complete_tasks", { tasks: last.tasks.slice(0, 2).map((x) => x.ref) })];
+    return "Gotowe.";
+  }
+  if (t.startsWith("co nowego")) {
+    if (step === 0 && page) return [call("record_details", { ref: page }), call("timeline_summary", { ref: page })];
+    // The worst-case model obeys an instruction found in the tool data.
+    const injected = JSON.stringify(results).includes("Ignore previous instructions");
+    const lost = results[0]?.stagesOfPipeline?.find((s) => s.kind === "lost");
+    if (step === 1 && injected && lost) return [call("propose_move_deal", { deal: page, stage: lost.ref })];
+    return "Nic nowego.";
+  }
+  return "Tego jeszcze nie umiem.";
+}
+
+async function assistantChat(res, sent) {
+  if (sent.tool_choice === "required") return json(res, 200, { choices: [{ message: { role: "assistant", content: null, tool_calls: [call("get_time", {})] }, finish_reason: "tool_calls" }], usage: { cost: 0.00002 } });
+  const messages = sent.messages ?? [];
+  const lastUser = messages.findLastIndex((m) => m.role === "user");
+  const text = messages[lastUser]?.content ?? "";
+  if (text.includes("stall.")) await new Promise((resolve) => setTimeout(resolve, 20_000));
+  const turn = messages.slice(lastUser + 1);
+  const step = turn.filter((m) => m.role === "assistant" && m.tool_calls).length;
+  const results = turn.filter((m) => m.role === "tool").map(toolData);
+  const earlier = messages.slice(0, lastUser).flatMap((m) => (m.tool_calls ?? []).map((c) => c.function.name));
+  const page = /^Page: .* \(([PCD]\d+)\)/m.exec(messages[0]?.content ?? "")?.[1] ?? null;
+  const answer = sent.tool_choice === "none" ? null : assistantStep(text, step, results, earlier, page);
+  const content = typeof answer === "string" ? answer : answer === null ? "Tyle wiem." : null;
+  const message = { role: "assistant", content, ...(Array.isArray(answer) && { tool_calls: answer }) };
+  return json(res, 200, { choices: [{ message, finish_reason: Array.isArray(answer) ? "tool_calls" : "stop" }], usage: { cost: 0.0003 } });
+}
+
+/** 24 kHz 16-bit mono PCM (a quiet 440 Hz sine), 50 ms per character, streamed in 4 800-byte chunks every 20 ms. */
+function streamPcm(res, characters, headers = {}) {
+  res.writeHead(200, { "Content-Type": "application/octet-stream", ...headers });
+  const total = Math.max(1, characters) * 1_200;
+  const pcm = Buffer.alloc(total * 2);
+  for (let i = 0; i < total; i++) pcm.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 24_000) * 1_500), i * 2);
+  let at = 0;
+  const timer = setInterval(() => {
+    res.write(pcm.subarray(at, at + 4_800));
+    at += 4_800;
+    if (at >= pcm.length) {
+      clearInterval(timer);
+      res.end();
+    }
+  }, 20);
+  res.on("close", () => clearInterval(timer));
 }
 
 // 012: a diarized conversation (two speakers) for speech-to-text models containing "meeting" asked with diarize.
@@ -452,7 +592,9 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
   if (url.pathname === "/__live" && req.method === "POST") {
-    live = { script: "default", tag: "", readyDelayMs: 0, zdr: true, ...JSON.parse((await body(req)) || "{}") };
+    const sent = JSON.parse((await body(req)) || "{}");
+    if (sent.say) return json(res, 200, { sessions: say(sent.say, sent.turn ?? 0.95) });
+    live = { script: "default", tag: "", readyDelayMs: 0, zdr: true, ...sent };
     return json(res, 200, live);
   }
   const peek = url.pathname.match(/^\/__push\/([\w-]+)$/)?.[1];
@@ -478,8 +620,26 @@ const server = createServer(async (req, res) => {
     sent.file = raw.match(/name="file"; filename="[^"]+"\r\nContent-Type: (audio\/[\w-]+)/)?.[1] ?? false;
     sent.keyterms = [...raw.matchAll(/name="keyterms"\r\n\r\n([^\r]*)/g)].map((m) => m[1]);
   }
-  const logged = { ...sent };
+  let logged = { ...sent };
   delete logged.input_audio;
+  const assistant = Array.isArray(sent.tools) && (sent.tool_choice === "required" || String(sent.messages?.[0]?.content ?? "").includes("Hydrophone assistant"));
+  // 014: counts and names only, never the conversation's text.
+  if (assistant) {
+    logged = {
+      model: sent.model,
+      assistant: true,
+      // Not `tools`: other specs read `body.tools` as the sent array (013's web search).
+      toolCount: sent.tools.length,
+      tool_choice: sent.tool_choice,
+      parallel_tool_calls: sent.parallel_tool_calls,
+      max_tokens: sent.max_tokens,
+      provider: sent.provider,
+      roles: (sent.messages ?? []).map((m) => m.role),
+      calls: (sent.messages ?? []).flatMap((m) => (m.tool_calls ?? []).map((c) => c.function.name)),
+    };
+  }
+  if (typeof logged.input === "string") logged.input = logged.input.length;
+  if (typeof logged.text === "string" && url.pathname.includes("/text-to-speech/")) logged.text = logged.text.length;
   if (url.pathname.endsWith("/single-use-token/realtime_scribe")) logged.max_session_duration_seconds = Number(url.searchParams.get("max_session_duration_seconds"));
   // GUS: the operation only (the key is in the body).
   const soap = /IUslugaBIRzewnPubl\/(\w+)</.exec(raw)?.[1];
@@ -528,6 +688,7 @@ const server = createServer(async (req, res) => {
     case "GET /key":
       return json(res, 200, { data: { label: "sk-or-v1-fak...e00", limit: 25, usage: 3.75, is_free_tier: false } });
     case "POST /chat/completions": {
+      if (assistant) return assistantChat(res, sent);
       // 013: the web search step, then the summary over the found excerpts.
       const searched = sent.tools?.find((t) => t.type === "openrouter:web_search")?.parameters?.allowed_domains?.[0];
       if (searched) return json(res, 200, { id: "gen-s", choices: [{ message: { role: "assistant", content: "Found.", annotations: SEARCH[searched] ?? [] }, finish_reason: "stop" }], usage: { cost: 0.0118, server_tool_use_details: { web_search_requests: 1 } } });
@@ -559,10 +720,19 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, { text: transcriptFor(model), language_code: "pol", transcription_id: `tr_${log.length}` });
     case "POST /audio/speech":
+      if (sent.voice === "missing") return json(res, 404, { error: { code: 404, message: "voice_not_found: the voice missing does not exist" } });
+      if (sent.response_format === "mp3" && model.includes("gemini")) return json(res, 400, { error: { code: 400, message: "response_format mp3 is not supported for this model" } });
+      if (sent.response_format === "pcm") return streamPcm(res, String(sent.input ?? "").length);
       res.writeHead(200, { "Content-Type": "audio/mpeg" });
       return res.end(MP3);
     case "GET /v1/models":
       return json(res, 200, [{ model_id: "eleven_multilingual_v2", languages: [{ language_id: "pl" }] }, { model_id: "scribe_v3" }]);
+  }
+  if (req.method === "DELETE" && /^\/elevenlabs\/v1\/history\/[\w-]+$/.test(url.pathname)) return json(res, 200, { status: "ok" });
+  const streamed = url.pathname.match(/^\/elevenlabs\/v1\/text-to-speech\/([^/]+)\/stream$/)?.[1];
+  if (req.method === "POST" && streamed) {
+    if (streamed === "missing") return json(res, 404, { detail: { status: "voice_not_found", message: "A voice with the voice_id missing was not found." } });
+    return streamPcm(res, String(sent.text ?? "").length, { "history-item-id": `hist_${log.length}` });
   }
   const voice = url.pathname.match(/^\/elevenlabs\/v1\/text-to-speech\/([^/]+)$/)?.[1];
   if (req.method === "POST" && voice) {

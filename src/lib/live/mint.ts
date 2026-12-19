@@ -26,7 +26,8 @@ export type Mint =
   | { ok: true; transport: "relay"; sessionId: string; ticket: string; url: string; secondsLeft: number }
   | { ok: false; error: "live_off" | "live_used_up" | "live_unavailable" | AiErrorCode; reason?: "no_key" | "zdr" };
 
-export async function mintLive(member: { id: string; locale?: string | null }, parent: NoteParentIds): Promise<Mint> {
+/** `purpose` (014): an assistant conversation's listening session; it is not a 011 note session (no `remember`). */
+export async function mintLive(member: { id: string; locale?: string | null }, parent: NoteParentIds, purpose: "note" | "assistant" = "note"): Promise<Mint> {
   const { stt } = await aiConfig();
   if (!stt.key) return { ok: false, error: "live_unavailable", reason: "no_key" };
   const transport = stt.provider === "elevenlabs" ? "elevenlabs" : "relay";
@@ -45,7 +46,7 @@ export async function mintLive(member: { id: string; locale?: string | null }, p
     const reserved = Math.min(MAX_SECONDS, left);
     const [row] = await tx
       .insert(liveSession)
-      .values({ memberId: member.id, reservedSeconds: reserved, transport, language, ...(ticket && { ticketHash: hashTicket(ticket), ticketExpiresAt: sql`now() + make_interval(secs => ${TICKET_SECONDS})` }) })
+      .values({ memberId: member.id, reservedSeconds: reserved, transport, language, purpose, ...(ticket && { ticketHash: hashTicket(ticket), ticketExpiresAt: sql`now() + make_interval(secs => ${TICKET_SECONDS})` }) })
       .returning({ id: liveSession.id });
     return { id: row.id, left, reserved };
   });
@@ -53,7 +54,7 @@ export async function mintLive(member: { id: string; locale?: string | null }, p
   const { id, left, reserved } = reservation;
 
   if (ticket) {
-    remember(newState(id, member.id, parent, reserved));
+    if (purpose === "note") remember(newState(id, member.id, parent, reserved));
     return { ok: true, transport: "relay", sessionId: id, ticket, url: relayUrl(), secondsLeft: left };
   }
   let token: string;
@@ -68,7 +69,7 @@ export async function mintLive(member: { id: string; locale?: string | null }, p
     if (error instanceof AiError) return { ok: false, error: error.code };
     throw error;
   }
-  remember(newState(id, member.id, parent, reserved));
+  if (purpose === "note") remember(newState(id, member.id, parent, reserved));
   const query = new URLSearchParams({ model_id: "scribe_v3_live", audio_format: "pcm_16000", language_code: language, commit_strategy: "vad", token });
   return { ok: true, transport: "elevenlabs", sessionId: id, token, url: `${realtimeUrl("elevenlabs", stt.eu)}?${query}`, keyterms: keyterms(await recentNames()), secondsLeft: left };
 }

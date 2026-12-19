@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { AiChoice, AiFunction } from "@/lib/ai/models";
+import { chatTools } from "@/lib/ai/chat";
 import { AiError, type AiErrorCode, type AiTarget, aiRequest, readBytes, readJson, ZDR } from "@/lib/ai/providers";
 import { SAMPLE_PL_OGG } from "@/lib/ai/sample-pl";
 import { providerKey } from "@/lib/ai/settings";
+import { deleteHistoryItem, speak, ttsFormat, wav } from "@/lib/ai/speech";
 
 /**
  * The Test buttons: one tiny real request per function with the saved key and the model (and voice) on the form.
@@ -35,17 +37,25 @@ async function testStt(target: AiTarget, { model }: AiChoice) {
   return { text: (await readJson(await aiRequest(target, "/v1/speech-to-text", { form }), textAnswer)).text.slice(0, 500) };
 }
 
-async function testTts(target: AiTarget, { model, voice }: AiChoice) {
-  const input = "Dzień dobry!";
-  const response =
-    target.provider === "openrouter"
-      ? await aiRequest(target, "/audio/speech", { json: { model, input, response_format: "mp3", ...(voice && { voice }), ...ZDR } })
-      : await aiRequest(target, `/v1/text-to-speech/${encodeURIComponent(voice ?? "")}?output_format=mp3_44100_64`, { json: { text: input, model_id: model } });
+async function testTts(target: AiTarget, choice: AiChoice) {
+  // 014 (FR-025): the same PCM request the assistant streams, wrapped in a WAV header for the preview.
+  const response = await speak(target, choice, "Dzień dobry!");
+  const pcm = await readBytes(response);
+  await deleteHistoryItem(target, response.headers.get("history-item-id"));
   // Sent back to the browser as base64 for an <audio> element; never stored.
-  return { audio: (await readBytes(response)).toString("base64") };
+  return { audio: wav(pcm, ttsFormat(choice).sampleRate).toString("base64") };
 }
 
-const TESTS = { llm: testLlm, stt: testStt, tts: testTts };
+const GET_TIME = { type: "function" as const, function: { name: "get_time", description: "Returns the current time.", parameters: { type: "object", properties: {}, additionalProperties: false } } };
+
+/** 014 (US6.3): one tool-calling request under ZDR with a dummy tool the model must call. */
+async function testAssistant(target: AiTarget, { model }: AiChoice) {
+  const { toolCalls } = await chatTools(target, model, [{ role: "user", content: "Która godzina?" }], [GET_TIME], { toolChoice: "required" });
+  if (!toolCalls.some((c) => c.function.name === "get_time")) throw new AiError("bad_response");
+  return { text: "get_time" };
+}
+
+const TESTS = { llm: testLlm, stt: testStt, tts: testTts, assistant: testAssistant };
 
 export async function testFunction(fn: AiFunction, choice: AiChoice): Promise<TestResult> {
   const { state, key, eu } = await providerKey(choice.provider);

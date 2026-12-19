@@ -380,7 +380,7 @@ Tools
   | `propose_reschedule_task` | propose | `task` ref, `due` date, `dueTime` | the read-back text | pending change |
   | `propose_move_deal` | propose | `deal` ref, `stage` ref, `lostReason` ≤ 200 | the read-back text | pending change |
   | `propose_update_deal` | propose | `deal` ref, `amount` decimal, `currency` (the app's list), `expectedClose` date | the read-back text | pending change |
-  | `propose_add_note` | propose | `about` ref, `text` ≤ 2 000 | the read-back text | pending change |
+  | `propose_add_note` | propose | `about` ref, `text` ≤ 300 (all of it on the card and in the read-back) | the read-back text | pending change |
 
   There is no delete tool, no tool that creates people, companies or deals (the Record button does that through 006),
   no tool that sends anything outside Hydrophone, and no generic query tool.

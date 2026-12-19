@@ -37,6 +37,8 @@ export const LIMITS = {
   perMember: 2,
   maxBuffered: 256 * 1024,
   maxTranscript: 10_000,
+  // Client `commit` frames per session by the consumed row's purpose (SR-014): a conversation commits every turn.
+  commits: { note: 5, assistant: 100 },
 } as const;
 
 export const ticketSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -51,7 +53,7 @@ export type ClientFrame = z.infer<typeof clientFrame>;
 const text = z.string().max(LIMITS.maxTranscript);
 export const serverFrame = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("ready"), sessionId: z.uuid(), maxSeconds: z.number().int().min(1).max(600) }),
-  z.strictObject({ type: z.literal("partial"), text }),
+  z.strictObject({ type: z.literal("partial"), text, turn: z.number().min(0).max(1).optional() }),
   z.strictObject({ type: z.literal("committed"), text }),
   z.strictObject({ type: z.literal("limit") }),
   z.strictObject({ type: z.literal("error"), code: z.enum(ERROR_CODES) }),

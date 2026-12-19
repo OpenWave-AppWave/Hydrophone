@@ -65,6 +65,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`run.ts`), the page view (`read.ts`) and speaker labels of recorded conversations (`labels.ts`). Recordings upload
   to `src/app/api/recordings` (streamed, notice version required) and are diarized in the `transcribe-conversation`
   queue; the browser side is `components/recorder/conversation-*.tsx`, `notice-dialog.tsx`, `upload-recording.tsx`.
+- `src/lib/assistant`: the voice assistant (014), shared with 015: the tool allow-list (`tools.ts`, `define.ts`,
+  `reads.ts`, `briefs.ts`, `nav.ts`, `changes.ts`, refs in `refs.ts`), the pending change and its confirmation
+  (`confirm.ts`, the only writer), the in-memory conversation store (`conversations.ts`; shortcut: single web container,
+  like 011), the turn events (`events.ts`), matchers (`match.ts`), the cascaded loop (`loop.ts`). 015 calls `callTool`,
+  never `runTool`. Routes under `src/app/api/assistant`; browser side `components/assistant/*`, `voice-dock.tsx`,
+  `mic-lock.ts`.
 - `src/relay`: the live voice relay (path b), its own process and compose service `relay`: browser WebSockets on
   `/live` (ticket in the first frame, exact Origin check, frame and rate limits) to OpenRouter Realtime with the stored
   key. `protocol.ts` (live protocol v1) is shared with the browser.

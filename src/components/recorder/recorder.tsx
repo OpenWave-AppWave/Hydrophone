@@ -5,6 +5,7 @@ import { CloudOff, Mic, RotateCw, Square, Trash2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { micLock } from "@/components/mic-lock";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -22,7 +23,7 @@ const PARENT = /^\/(people|companies|deals)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4
 const TYPES = { people: "person", companies: "company", deals: "deal" } as const;
 
 /** The record whose page is open (the note belongs to it), or null for the Voice inbox. */
-function parentOf(pathname: string): VoiceParent | null {
+export function parentOf(pathname: string): VoiceParent | null {
   const match = pathname.match(PARENT);
   return match ? { type: TYPES[match[1] as keyof typeof TYPES], id: match[2] } : null;
 }
@@ -75,7 +76,7 @@ const lostKey = (reason: string) => (reason === "access_denied" || reason === "q
  * The microphone, on every signed-in page: a 56 px floating button on phones, a button in the top bar from `md`. Records
  * up to 10 minutes (warning at 9) with elapsed time and a level meter, keeps the recording on the device and uploads it.
  */
-export function VoiceControls({ memberId }: { memberId: string }) {
+export function VoiceControls({ memberId, blocked = false }: { memberId: string; blocked?: boolean }) {
   const t = useTranslations("voice");
   const tRoot = useTranslations();
   const format = useFormatter();
@@ -277,6 +278,7 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     if (s.live && !s.liveStop && !s.discard && !s.interrupted) s.liveStop = s.live.stop();
     document.removeEventListener("visibilitychange", s.interrupt);
     s.stream.getTracks().forEach((track) => track.stop());
+    micLock.release("record");
     cancelAnimationFrame(s.frame);
     clearInterval(s.timer);
     void s.audio.close();
@@ -297,6 +299,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
       setStatus(t("unsupported"));
       return toast({ variant: "error", title: t("unsupported") });
     }
+    // 014: the assistant may hold the microphone.
+    if (!micLock.take("record")) return;
     setState("starting");
     kept.current = null;
     setPanel(null);
@@ -304,6 +308,7 @@ export function VoiceControls({ memberId }: { memberId: string }) {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (error) {
+      micLock.release("record");
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
       const message = denied ? t("denied") : t("noMicrophone");
       setState("idle");
@@ -395,7 +400,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
 
   const recording = state === "recording";
   return (
-    <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 lg:top-2.5 lg:right-6 lg:bottom-auto [&>*]:pointer-events-auto">
+    // 014: placed by the voice dock (fixed, next to the Assistant button).
+    <div className="flex items-center gap-2">
       {/* 011: positioned on its own (fixed), above the button on phones and under it from lg. */}
       {panel && <LivePanel panel={panel} root={panelRoot} onClose={closePanel} onSaveAsNote={saveAsNote} />}
       {/* A live region without role=status: toasts already carry that role and repeat the outcome visibly. */}
@@ -431,6 +437,8 @@ export function VoiceControls({ memberId }: { memberId: string }) {
           type="button"
           onClick={start}
           pending={state !== "idle"}
+          disabled={blocked}
+          title={blocked ? t("assistantBusy") : undefined}
           aria-label={t("record")}
           className="size-14 rounded-full shadow-lg lg:h-9 lg:w-auto lg:px-3 lg:shadow-none [&_svg:not([class*='size-'])]:size-6 lg:[&_svg:not([class*='size-'])]:size-4"
         >

@@ -261,7 +261,10 @@
         "sample": "Voice sample",
         "failed": "Test failed: {reason} ({code}).",
         "sttHelp": "Recordings of whole conversations are transcribed only with this function, and only if it tells speakers apart: ElevenLabs, or an OpenRouter model that does (such as elevenlabs/scribe-v2, files up to 25 MB). Otherwise they wait.",
-        "llmHelp": "Google endpoints may keep prompts their safety filters flag for up to 90 days even with zero data retention. For strict privacy set your OpenRouter account to ZDR only, or pick a model whose ZDR endpoints do not keep flagged prompts (Anthropic models, for example)."
+        "llmHelp": "Google endpoints may keep prompts their safety filters flag for up to 90 days even with zero data retention. For strict privacy set your OpenRouter account to ZDR only, or pick a model whose ZDR endpoints do not keep flagged prompts (Anthropic models, for example).",
+        "assistant": "Assistant (model with tools)",
+        "assistantHelp": "A fast model that calls the CRM tools in assistant conversations. Test sends one request with one tool and checks that a zero-data-retention endpoint serves tool calling for it.",
+        "voiceHelpOpenrouter": "The model's voice id (letters, digits, _ - . :), e.g. pl-PL-Harper:MAI-Voice-2.1-Flash. Suggestions depend on the model."
       },
       "errors": {
         "invalid_key": "the provider refused the key",
@@ -326,6 +329,18 @@
         "on": "Web research is on.",
         "off": "Web research is off."
       }
+    },
+    "assistant": {
+      "title": "Assistant",
+      "intro": "Talk to Hydrophone: ask by voice or type (⌘K); the assistant answers aloud, opens pages and proposes changes it writes only after you confirm.",
+      "minutes": "Listening uses the same live voice minutes as notes (section above). Without minutes the assistant works typed only.",
+      "cost": "Each turn is one to four requests to the assistant model plus speech for the answer; a 10-minute conversation usually costs a few cents. The turns per person per day cap the cost.",
+      "privacy": "A conversation lives only in server and browser memory until it ends; only counters (turns, cost) and confirmed changes in the record history are stored.",
+      "historyNotice": "Answers are spoken through ElevenLabs directly: each one is deleted from the ElevenLabs account history after playback, but it is not yet confirmed that ElevenLabs always returns its id.",
+      "turns": "Assistant conversations: turns per person per day",
+      "turnsHelp": "0 to 1000; 0 turns the assistant off and hides its button.",
+      "save": "Save",
+      "saved": "{turns, plural, =0 {The assistant is off.} one {Assistant: # turn per person per day.} other {Assistant: # turns per person per day.}}"
     }
   },
   "connection": {
@@ -527,7 +542,13 @@
     "registry_unavailable": "The registries did not answer. Try again later, or fill in the fields by hand.",
     "registry_not_found": "No registry knows this NIP. You can still save the company by hand.",
     "research_pending": "A research of this company is already running.",
-    "gus_key_invalid": "Enter the GUS key (10–300 characters, no spaces)."
+    "gus_key_invalid": "Enter the GUS key (10–300 characters, no spaces).",
+    "assistant_turns_invalid": "Enter a whole number from 0 to 1000.",
+    "assistant_off": "The assistant is off.",
+    "assistant_no_key": "The assistant needs an OpenRouter key.",
+    "assistant_used_up": "Today's assistant turns are used up.",
+    "assistant_busy": "You already have a conversation open in another tab.",
+    "busy": "The assistant is still answering."
   },
   "offline": {
     "title": "You are offline",
@@ -1031,7 +1052,11 @@
       "changed": "Changed by voice note",
       "field": "{field}: {before} → {after}",
       "linkChanged": "{field} changed",
-      "fromVoice": "from voice note"
+      "fromVoice": "from voice note",
+      "assistantChanged": "Changed by the assistant",
+      "assistantCreated": "Created by the assistant",
+      "viaVoice": "confirmed by voice",
+      "viaTap": "confirmed by tap"
     },
     "live": {
       "region": "Live transcript",
@@ -1087,7 +1112,8 @@
       "choice": "Several records match. Which one did you mean?",
       "total": "Total: {amounts}",
       "more": "See the full list"
-    }
+    },
+    "assistantBusy": "End the assistant conversation to record a note"
   },
   "settings": {
     "title": "CRM settings",
@@ -1606,6 +1632,248 @@
       "play": "Play {speaker}",
       "saved": "Labels saved",
       "samples": "What they said"
+    }
+  },
+  "assistant": {
+    "button": "Assistant",
+    "busyRecording": "Finish recording to talk to the assistant",
+    "offline": "The assistant works only online",
+    "region": "Assistant",
+    "state": {
+      "connecting": "Connecting…",
+      "listening": "Listening",
+      "thinking": "Thinking",
+      "speaking": "Speaking",
+      "confirming": "Waiting for confirmation",
+      "typed": "Type a question",
+      "ended": "Conversation ended"
+    },
+    "orb": {
+      "interrupt": "Interrupt",
+      "end": "End conversation"
+    },
+    "end": "End",
+    "close": "Close the assistant",
+    "newConversation": "New conversation",
+    "speak": "Speak",
+    "read": "Read answers aloud",
+    "input": "Type…",
+    "inputLabel": "Message to the assistant",
+    "send": "Send",
+    "counter": "{count}/500",
+    "micOn": "Microphone on",
+    "spokenAloud": "Answers are read aloud",
+    "you": "You",
+    "assistant": "Assistant",
+    "empty": "Ask about tasks, deals or contacts, or say what to open.",
+    "announce": {
+      "open": "Assistant listening",
+      "openTyped": "Assistant ready, type a question",
+      "spoken": "Answer spoken, shown in the conversation",
+      "saved": "Saved",
+      "cancelled": "Cancelled",
+      "ended": "Conversation ended"
+    },
+    "endReasons": {
+      "goodbye": "Conversation ended.",
+      "tap": "Conversation ended.",
+      "silence": "Conversation ended (silence).",
+      "limit": "Conversation ended: limit reached.",
+      "hidden": "Conversation ended: the app went to the background or the microphone was taken.",
+      "error": "Conversation ended: connection error.",
+      "idle": "Conversation ended after inactivity.",
+      "offline": "No connection, conversation ended."
+    },
+    "notices": {
+      "ttsOff": "Answers on screen only: {reason}",
+      "liveRefused": "Typing only: {reason}",
+      "liveLost": "Listening stopped, keep typing: {reason}",
+      "liveLimit": "Today's conversation minutes are used up, keep typing",
+      "lost": "Conversation interrupted, start a new one",
+      "turnsLeft": "{count, plural, one {# turn left today} other {# turns left today}}",
+      "minutesLeft": "{seconds} s of listening left",
+      "noKey": "The assistant needs an OpenRouter key.",
+      "noKeyLink": "Open Integrations",
+      "usedUp": "Today's assistant turns are used up",
+      "busy": "You already have a conversation open in another tab",
+      "off": "The assistant is off",
+      "failed": "Could not open the conversation ({code})",
+      "more": "More on screen",
+      "thinking": "Checking…",
+      "queued": "Sending when the assistant is done",
+      "sendFailed": "Could not send ({code})"
+    },
+    "ttsReasons": {
+      "not_configured": "no voice is set up in Integrations",
+      "voice_required": "no voice id in Integrations",
+      "unreadable": "the voice key cannot be read",
+      "failed": "speech synthesis is not answering"
+    },
+    "liveReasons": {
+      "live_off": "live voice is off",
+      "live_used_up": "today's live minutes are used up",
+      "live_unavailable": "live speech recognition is unavailable",
+      "microphone": "no microphone access",
+      "timeout": "the speech recognition connection did not open",
+      "closed": "the speech recognition connection dropped",
+      "other": "speech recognition is not working"
+    },
+    "chips": {
+      "morning": "Morning brief",
+      "meeting": "Prepare for a meeting"
+    },
+    "chipPrompts": {
+      "morning": "What's on today?",
+      "meeting": "Prepare me for the meeting"
+    },
+    "cards": {
+      "more": "Show all",
+      "total": "Total",
+      "none": "none",
+      "count": "{count, plural, =0 {Nothing} one {# item} other {# items}}",
+      "pending": {
+        "title": "To confirm",
+        "confirm": "Confirm",
+        "cancel": "Cancel",
+        "tapOnly": "This change needs a tap on Confirm",
+        "expires": "Expires in 2 minutes"
+      },
+      "applied": {
+        "title": "Saved",
+        "undo": "Undo",
+        "undone": "Undone",
+        "undoFailed": "Cannot undo: the record changed meanwhile"
+      },
+      "cancelled": {
+        "cancelled": "Cancelled",
+        "replaced": "Replaced",
+        "stale": "The record changed, check again",
+        "not_found": "The record no longer exists",
+        "expired": "The change expired",
+        "not_pending": "The change is no longer waiting",
+        "invalid": "This change cannot be saved",
+        "not_heard": "Confirm with a tap",
+        "tap_only": "Confirm with a tap"
+      },
+      "choice": {
+        "ambiguous_view": "Several views match:",
+        "unknown_view": "I don't know that view. Your views:",
+        "ambiguous_pipeline": "Several pipelines match:",
+        "unknown_pipeline": "I don't know that pipeline. Active pipelines:",
+        "ambiguous_stage": "Several stages match:",
+        "unknown_stage": "I don't know that stage. Stages:"
+      },
+      "sections": {
+        "tasksToday": "Tasks today",
+        "tasksOverdue": "Overdue tasks",
+        "dealsClosing": "Deals closing this week",
+        "dealsQuiet": "No contact for 14 days",
+        "contacts": "Contacts",
+        "openDeals": "Open deals",
+        "openTasks": "Open tasks",
+        "nextSteps": "Next steps from the analysis"
+      },
+      "insight": {
+        "summary": "Summary",
+        "nextSteps": "Next steps",
+        "risks": "Risks"
+      },
+      "notice": {
+        "assistant_used_up": "Today's assistant turns are used up",
+        "turn_limit": "This conversation is too long, start a new one"
+      },
+      "timelineKinds": {
+        "note": "Note",
+        "voice": "Voice note",
+        "task_done": "Task done",
+        "stage": "Stage change"
+      },
+      "open": "Opened"
+    },
+    "fields": {
+      "title": "Title",
+      "company": "Company",
+      "email": "Email",
+      "phone": "Phone",
+      "openDeals": "Open deals",
+      "openTasks": "Open tasks",
+      "lastContact": "Last contact",
+      "nip": "NIP",
+      "city": "City",
+      "website": "Website",
+      "pipeline": "Pipeline",
+      "stage": "Stage",
+      "amount": "Amount",
+      "expectedClose": "Expected close",
+      "owner": "Owner",
+      "contact": "Contact",
+      "due": "Due",
+      "time": "Time",
+      "assignee": "Assignee",
+      "done": "Done",
+      "about": "About",
+      "author": "Author",
+      "text": "Text",
+      "vatStatus": "VAT status",
+      "address": "Address",
+      "description": "Description",
+      "voiceWaiting": "Voice notes to review",
+      "note": "Note",
+      "lostReason": "Lost reason",
+      "currency": "Currency"
+    },
+    "readback": {
+      "create_task": "Add the task “{title}”{due}{about}?",
+      "due": " due {date}",
+      "about": " for {record}",
+      "complete_task": "Mark the task “{title}” as done?",
+      "complete_tasks": "Mark {count} tasks as done: {titles}?",
+      "reschedule_task": "Move the task “{title}” from {from} to {to}?",
+      "move_deal": "Move the deal {deal} from {from} to {to}?",
+      "move_deal_lost": "Move the deal {deal} from {from} to {to} with the reason “{reason}”?",
+      "update_deal": "Change in the deal {deal}: {changes}?",
+      "change": "{field} from {from} to {to}",
+      "fields": {
+        "amount": "the amount",
+        "currency": "the currency",
+        "expectedClose": "the close date"
+      },
+      "add_note": "Add a note to {record}: “{text}”?",
+      "ask": "Say “yes” or tap Confirm.",
+      "tapOnly": "Tap Confirm.",
+      "none": "none"
+    },
+    "server": {
+      "saved": "Saved.",
+      "cancelled": "Cancelled.",
+      "undone": "Undone.",
+      "undoChanged": "I can't undo it: the record changed meanwhile.",
+      "tapOnly": "Please confirm this change with a tap.",
+      "goodbye": "Talk to you later.",
+      "empty": "I'm not sure what to answer. Try asking differently.",
+      "confirm": {
+        "stale": "The record changed, check it again.",
+        "not_found": "The record no longer exists.",
+        "expired": "That change expired.",
+        "not_pending": "There is no change to confirm.",
+        "invalid": "That change cannot be saved."
+      },
+      "limits": {
+        "assistant_used_up": "Today's assistant turns are used up.",
+        "turn_limit": "This conversation is too long, start a new one."
+      },
+      "errors": {
+        "timeout": "I didn't manage to answer in time, try again.",
+        "invalid_output": "I didn't understand, say it differently.",
+        "invalid_key": "The OpenRouter key doesn't work, check Integrations.",
+        "quota_exceeded": "The OpenRouter key's limit is used up.",
+        "no_zdr_endpoint": "The assistant model isn't available without data retention.",
+        "unreachable": "I can't reach the model, try again in a moment.",
+        "model_not_found": "The assistant model doesn't exist, check Integrations.",
+        "rate_limited": "Too many requests, try again in a moment.",
+        "bad_response": "Something went wrong, try again.",
+        "not_configured": "The assistant needs an OpenRouter key."
+      }
     }
   }
 }

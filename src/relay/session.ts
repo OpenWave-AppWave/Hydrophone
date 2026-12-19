@@ -52,7 +52,7 @@ const SCRIBE_ERRORS = new Set([
   "insufficient_audio_activity",
   "transcriber_error",
 ]);
-const upstreamFrame = z.object({ message_type: z.string().max(100), text: z.string().optional() });
+const upstreamFrame = z.object({ message_type: z.string().max(100), text: z.string().optional(), turn_probability: z.unknown().optional() });
 
 /**
  * The upstream URL: the fixed host from resolveBases and fixed parameters; nothing from the browser (SR-013). Only
@@ -81,7 +81,6 @@ export function closeCode(code: number, reason: string): RelayError | "limit" | 
   return "upstream_unavailable";
 }
 
-const MAX_COMMITS = 5;
 // Two authenticated sockets per member, in this process (SR-012).
 const perMember = new Map<string, number>();
 
@@ -156,7 +155,7 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
         return;
       }
       if (!parsed.success) return;
-      const { message_type: type, text } = parsed.data;
+      const { message_type: type, text, turn_probability: turn } = parsed.data;
       if (type === "session_started" && state === "connecting") {
         state = "live";
         readyAt = Date.now();
@@ -165,7 +164,9 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       } else if ((type === "partial_transcript" || type === "committed_transcript") && text !== undefined) {
         // Longer than any real segment: dropped rather than forwarded (SR-014).
         if (text.length > LIMITS.maxTranscript) return;
-        send({ type: type === "partial_transcript" ? "partial" : "committed", text });
+        if (type === "committed_transcript") send({ type: "committed", text });
+        // 014: Scribe's end-of-turn estimate, forwarded only as a number in [0, 1] (SR-014).
+        else send({ type: "partial", text, ...(typeof turn === "number" && turn >= 0 && turn <= 1 && { turn }) });
         if (type === "committed_transcript") {
           commitPending = false;
           if (state === "closing") finish(1000, "stop");
@@ -238,8 +239,8 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       return;
     }
     if (state === "live") {
-      // The browser commits once, on Stop; a few more are tolerated, a stream of them is a flood (SR-012).
-      if (++commits > MAX_COMMITS) return finish(1008, "rate_exceeded", "rate_exceeded");
+      // A note commits once, on Stop (a few more tolerated); a conversation once per turn (SR-012, SR-014).
+      if (++commits > LIMITS.commits[session!.purpose]) return finish(1008, "rate_exceeded", "rate_exceeded");
       commitPending = true;
       upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: 16000 }));
     }

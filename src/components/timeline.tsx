@@ -97,7 +97,11 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
               const labels = FIELD_LABELS[type];
               const fields = entry.rows.filter((r) => r.field && (labels[r.field] || r.field.startsWith("cf:")));
               const home = first.notePersonId ? `/people/${first.notePersonId}` : first.noteCompanyId ? `/companies/${first.noteCompanyId}` : first.noteDealId ? `/deals/${first.noteDealId}` : null;
-              const title = t(created ? "voice.changes.created" : "voice.changes.changed");
+              // 014: "Changed by the assistant · confirmed by voice/tap" (FR-023).
+              const title =
+                first.source === "assistant"
+                  ? `${t(created ? "voice.changes.assistantCreated" : "voice.changes.assistantChanged")} · ${t(first.confirmedVia === "voice" ? "voice.changes.viaVoice" : "voice.changes.viaTap")}`
+                  : t(created ? "voice.changes.created" : "voice.changes.changed");
               return (
                 <li key={entry.id} className="flex items-start gap-3 px-3 py-1">
                   <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">

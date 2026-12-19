@@ -27,7 +27,7 @@ class FakeSocket extends EventEmitter {
 }
 
 const TICKET = "a".repeat(43);
-const SESSION: Consumed = { id: "11111111-1111-4111-8111-111111111111", memberId: "member-1", reservedSeconds: 6, language: "pl" };
+const SESSION: Consumed = { id: "11111111-1111-4111-8111-111111111111", memberId: "member-1", reservedSeconds: 6, language: "pl", purpose: "note" };
 const flush = () => setImmediate();
 
 function setup(overrides: Partial<Deps> = {}, session: Consumed = SESSION) {
@@ -191,6 +191,30 @@ describe("relay session: audio and transcripts", () => {
     s.text({ type: "commit" });
     expect(s.browser.closed).toEqual({ code: 1008, reason: "rate_exceeded" });
     expect(s.upstream.frames().filter((f) => f.commit)).toHaveLength(5);
+  });
+
+  it("allows 100 commit frames for an assistant session, the purpose taken from the consumed row (014)", async () => {
+    const s = setup({}, { ...SESSION, memberId: "m-assistant", purpose: "assistant" });
+    await s.ready();
+    for (let i = 0; i < 100; i++) s.text({ type: "commit" });
+    expect(s.browser.closed).toBeNull();
+    s.text({ type: "commit" });
+    expect(s.browser.closed).toEqual({ code: 1008, reason: "rate_exceeded" });
+  });
+
+  it("forwards turn_probability as turn only when it is a number in [0, 1] (014)", async () => {
+    const s = setup({}, { ...SESSION, memberId: "m-turn" });
+    await s.ready();
+    s.fromUpstream({ message_type: "partial_transcript", text: "Co", turn_probability: 0.42 });
+    s.fromUpstream({ message_type: "partial_transcript", text: "Co mam", turn_probability: 1.5 });
+    s.fromUpstream({ message_type: "partial_transcript", text: "Co mam dziś", turn_probability: "0.9" });
+    s.fromUpstream({ message_type: "committed_transcript", text: "Co mam dziś?", turn_probability: 0.9 });
+    expect(s.browser.frames().slice(1)).toEqual([
+      { type: "partial", text: "Co", turn: 0.42 },
+      { type: "partial", text: "Co mam" },
+      { type: "partial", text: "Co mam dziś" },
+      { type: "committed", text: "Co mam dziś?" },
+    ]);
   });
 
   it("closes on 15 s without a frame either way", async () => {

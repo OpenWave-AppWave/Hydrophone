@@ -13,7 +13,7 @@ import type { VoiceParent } from "./queue";
  */
 export type LiveMint = Extract<Mint, { ok: true }>;
 export type LiveRefusal = { ok: false; error: string; reason?: string };
-export type LiveEvent = { type: "ready" } | { type: "partial"; text: string } | { type: "committed"; text: string } | { type: "limit" } | { type: "error"; code: string } | { type: "closed" };
+export type LiveEvent = { type: "ready" } | { type: "partial"; text: string; turn?: number } | { type: "committed"; text: string } | { type: "limit" } | { type: "error"; code: string } | { type: "closed" };
 export type Transport = { send(frame: Int16Array): void; commit(): void; close(): void; onEvent(listener: (event: LiveEvent) => void): void };
 export type LiveStatus = "connecting" | "live" | "lost" | "limit" | "stopped";
 export type LiveView = { status: LiveStatus; segments: string[]; partial: string; proposals: LiveProposalView[]; llm: boolean; reason?: string; secondsLeft: number };
@@ -49,7 +49,7 @@ function base64(frame: Int16Array) {
 }
 
 // ElevenLabs realtime messages (research.md): only these types matter; anything else is ignored (SR-008).
-const scribeFrame = z.object({ message_type: z.string().max(100), text: z.string().max(10_000).optional() });
+const scribeFrame = z.object({ message_type: z.string().max(100), text: z.string().max(10_000).optional(), turn_probability: z.number().min(0).max(1).optional().catch(undefined) });
 const SCRIBE_ERRORS = /^(error|auth_error|quota_exceeded|commit_throttled|unaccepted_terms|rate_limited|queue_overflow|resource_exhausted|input_error|invalid_request|chunk_size_exceeded|insufficient_audio_activity|transcriber_error)$/;
 
 /** Path (a): the ElevenLabs socket opened with the minted token; keyterms only by message, never in the URL. */
@@ -65,11 +65,11 @@ export function elevenlabsTransport(url: string, keyterms: string[], Socket: typ
       return;
     }
     if (!parsed?.success) return;
-    const { message_type: type, text } = parsed.data;
+    const { message_type: type, text, turn_probability: turn } = parsed.data;
     if (type === "session_started") {
       if (keyterms.length) ws.send(JSON.stringify({ message_type: "update_keyterms", keyterms }));
       listener({ type: "ready" });
-    } else if (type === "partial_transcript" && text !== undefined) listener({ type: "partial", text });
+    } else if (type === "partial_transcript" && text !== undefined) listener({ type: "partial", text, ...(turn !== undefined && { turn }) });
     else if (type === "committed_transcript" && text !== undefined) listener({ type: "committed", text });
     else if (type === "session_time_limit_exceeded") listener({ type: "limit" });
     else if (SCRIBE_ERRORS.test(type)) listener({ type: "error", code: type });

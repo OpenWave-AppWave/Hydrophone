@@ -4,19 +4,26 @@ import type { ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileNav } from "@/components/mobile-nav";
 import { PushSync } from "@/components/push-sync";
-import { VoiceControls } from "@/components/recorder/recorder";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ToastProvider } from "@/components/toast";
+import { VoiceDock } from "@/components/voice-dock";
 import { Wordmark } from "@/components/wave-mark";
+import { assistantSetting } from "@/lib/assistant/settings";
 import { withoutQueryValues } from "@/lib/db";
 import { publicPushKey } from "@/lib/push/send";
 import { dueCount } from "@/lib/tasks";
 import { warsawToday } from "@/lib/warsaw";
 
 export async function AppShell({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
-  const [t, store, tasks, publicKey] = await Promise.all([getTranslations(), cookies(), withoutQueryValues(dueCount(user.id, warsawToday(new Date()))), publicPushKey()]);
+  const [t, store, tasks, publicKey, assistant] = await Promise.all([
+    getTranslations(),
+    cookies(),
+    withoutQueryValues(dueCount(user.id, warsawToday(new Date()))),
+    publicPushKey(),
+    withoutQueryValues(assistantSetting()),
+  ]);
   const account = { name: user.name, email: user.email };
   return (
     <ToastProvider>
@@ -39,7 +46,7 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
               <AccountMenu name={user.name} email={user.email} />
             </div>
           </header>
-          <VoiceControls memberId={user.id} />
+          <VoiceDock memberId={user.id} assistant={assistant.turnsPerDay > 0} />
           <PushSync publicKey={publicKey} />
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 @container/main max-lg:pb-24 md:p-6">
             {children}

@@ -64,3 +64,26 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
     sql(`delete from custom_field where id = '${field}'; delete from pipeline_stage where pipeline_id = '${second}'; delete from pipeline where id = '${second}';`);
   }
 });
+
+// 014: the assistant's typed panel at the six widths: no sideways scroll, the input visible, 44 px targets below md. The
+// open is stubbed (the instance-wide AI settings belong to the "assistant" project).
+test("the assistant panel fits every width", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, createMember("panel"));
+  const id = "55555555-5555-4555-8555-555555555555";
+  await page.route("**/api/assistant", (route) => route.fulfill({ status: 201, json: { ok: true, conversationId: id, mode: "typed", live: null, tts: { available: false, reason: "not_configured" }, turnsLeft: 5 } }));
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    await page.goto("/");
+    await page.keyboard.press("ControlOrMeta+k");
+    const panel = page.locator("[data-assistant-panel]");
+    await expect(panel).toHaveAttribute("data-state", "typed");
+    const input = panel.getByRole("textbox");
+    await expect(input).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBe(0);
+    const box = await panel.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    if (width < 768) for (const control of await panel.getByRole("button").all()) expect((await control.boundingBox())!.height, `${width}px`).toBeGreaterThanOrEqual(44);
+  }
+});

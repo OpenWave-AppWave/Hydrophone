@@ -3,6 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
+import { END_REASONS } from "../lib/assistant/events";
 import type { Diarization, Insight } from "../lib/insights/schema";
 import type { ViewConfig } from "../lib/views/config";
 
@@ -49,6 +50,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "registry_key_saved",
   "registry_key_removed",
   "research_settings_saved",
+  "assistant_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -431,6 +433,8 @@ export const voiceProposal = pgTable(
 );
 
 export const VOICE_RECORD_TYPES = ["person", "company", "deal", "task", "note"] as const;
+export const CHANGE_SOURCES = ["note", "assistant"] as const;
+export const CONFIRMED_VIA = ["voice", "tap"] as const;
 /** 009: the lists that have saved views. */
 export const VIEW_ENTITIES = ["person", "company", "deal", "task"] as const;
 
@@ -450,15 +454,23 @@ export const voiceChange = pgTable(
     after: jsonb("after"),
     actorId: text("actor_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    // 014: changes the assistant wrote after the member confirmed them (no note; how it was confirmed, never the phrase).
+    source: text("source", { enum: CHANGE_SOURCES }).notNull().default("note"),
+    conversationId: uuid("conversation_id").references((): AnyPgColumn => assistantConversation.id, { onDelete: "set null" }),
+    confirmedVia: text("confirmed_via", { enum: CONFIRMED_VIA }),
   },
   (table) => [
     check("voice_change_record_type_check", inList(table.recordType, VOICE_RECORD_TYPES)),
+    check("voice_change_source_check", inList(table.source, CHANGE_SOURCES)),
+    check("voice_change_confirmed_via_check", inList(table.confirmedVia, CONFIRMED_VIA)),
+    check("voice_change_assistant_check", sql`${table.source} = 'assistant' or (${table.conversationId} is null and ${table.confirmedVia} is null)`),
     index("voice_change_record_idx").on(table.recordId, table.createdAt.desc()),
     index("voice_change_note_idx").on(table.noteId),
   ],
 );
 
-export const LIVE_OUTCOMES = ["note", "navigate", "search", "question", "unsupported", "discarded", "fallback"] as const;
+export const LIVE_OUTCOMES = ["note", "navigate", "search", "question", "unsupported", "discarded", "fallback", "assistant"] as const;
+export const LIVE_PURPOSES = ["note", "assistant"] as const;
 export const LIVE_TRANSPORTS = ["elevenlabs", "relay"] as const;
 
 /**
@@ -487,6 +499,8 @@ export const liveSession = pgTable(
     ticketExpiresAt: timestamp("ticket_expires_at"),
     connectedAt: timestamp("connected_at"),
     measuredSeconds: integer("measured_seconds"),
+    // 014: an assistant conversation's listening; the relay takes its commit cap from here (SR-014).
+    purpose: text("purpose", { enum: LIVE_PURPOSES }).notNull().default("note"),
   },
   (table) => [
     check("live_session_reserved_check", sql`${table.reservedSeconds} between 1 and 600`),
@@ -495,8 +509,43 @@ export const liveSession = pgTable(
     check("live_session_outcome_check", inList(table.outcome, LIVE_OUTCOMES)),
     check("live_session_transport_check", inList(table.transport, LIVE_TRANSPORTS)),
     check("live_session_language_check", sql`${table.language} in ('pl', 'en')`),
+    check("live_session_purpose_check", inList(table.purpose, LIVE_PURPOSES)),
     check("live_session_ticket_check", sql`${table.transport} = 'relay' or ${table.ticketHash} is null`),
     index("live_session_member_day_idx").on(table.memberId, table.startedAt),
+  ],
+);
+
+export const CONVERSATION_MODES = ["voice", "typed"] as const;
+
+/**
+ * 014: one assistant conversation, counters only (FR-033): no transcript, answer or tool argument is ever stored here.
+ * The text lives in the web server's memory (`lib/assistant/conversations.ts`). Deleted after 90 days.
+ */
+export const assistantConversation = pgTable(
+  "assistant_conversation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mode: text("mode", { enum: CONVERSATION_MODES }).notNull(),
+    liveSessionId: uuid("live_session_id").references(() => liveSession.id, { onDelete: "set null" }),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(),
+    endedAt: timestamp("ended_at"),
+    endReason: text("end_reason", { enum: END_REASONS }),
+    turns: integer("turns").notNull().default(0),
+    toolCalls: integer("tool_calls").notNull().default(0),
+    writes: integer("writes").notNull().default(0),
+    llmCost: doublePrecision("llm_cost").notNull().default(0),
+    ttsChars: integer("tts_chars").notNull().default(0),
+  },
+  (table) => [
+    check("assistant_conversation_mode_check", inList(table.mode, CONVERSATION_MODES)),
+    check("assistant_conversation_end_reason_check", inList(table.endReason, END_REASONS)),
+    check("assistant_conversation_turns_check", sql`${table.turns} between 0 and 40`),
+    check("assistant_conversation_tts_check", sql`${table.ttsChars} between 0 and 12000`),
+    index("assistant_conversation_member_day_idx").on(table.memberId, table.startedAt),
   ],
 );
 
@@ -617,7 +666,7 @@ export const savedViewDefault = pgTable(
   ],
 );
 
-export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push", "live_voice", "gus_bir", "company_research"] as const;
+export const SETTING_NAMES = ["system_smtp", "openrouter", "elevenlabs", "ai_functions", "recording_retention", "web_push", "live_voice", "gus_bir", "company_research", "assistant"] as const;
 
 /**
  * Settings changed from the panel; `system_smtp` holds the system mail server with its password encrypted, `openrouter`

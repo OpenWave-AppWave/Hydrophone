@@ -120,6 +120,13 @@
       "when": 1797624502012,
       "tag": "0016_company_research",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797665307767,
+      "tag": "0017_voice_assistant",
+      "breakpoints": true
     }
   ]
 }

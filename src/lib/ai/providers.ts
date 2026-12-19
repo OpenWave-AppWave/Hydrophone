@@ -98,7 +98,7 @@ export const ZDR = { provider: { zdr: true } };
 export async function aiRequest(
   target: AiTarget,
   path: string,
-  { json, form, method, timeoutMs = TIMEOUT_MS }: { json?: unknown; form?: FormData; method?: "DELETE"; timeoutMs?: number } = {},
+  { json, form, method, timeoutMs = TIMEOUT_MS, signal }: { json?: unknown; form?: FormData; method?: "DELETE"; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<Response> {
   const url = base(target.provider === "elevenlabs" ? (target.eu ? "elevenlabsEu" : "elevenlabs") : "openrouter") + path;
   const headers: Record<string, string> = target.provider === "openrouter" ? { Authorization: `Bearer ${target.key}` } : { "xi-api-key": target.key };
@@ -110,7 +110,7 @@ export async function aiRequest(
       headers,
       body: json === undefined ? form : JSON.stringify(json),
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new AiError(failure(error));

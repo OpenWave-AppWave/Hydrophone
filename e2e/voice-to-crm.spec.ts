@@ -185,7 +185,11 @@ test("an answer cut off at the token limit fails at once, without a second reque
   await signIn(page, createMember("voicecrmcut"));
   await connect(page);
   useTranscript("cutoff");
-  const chats = async () => ((await (await page.request.get(`${FAKE_AI}/__log`)).json()) as { path: string }[]).filter((c) => c.path.endsWith("/chat/completions")).length;
+  // Only this note's requests: other specs' background jobs (012 analysis) also call the fake chat meanwhile.
+  const chats = async () =>
+    ((await (await page.request.get(`${FAKE_AI}/__log`)).json()) as { path: string; body: unknown }[]).filter(
+      (c) => c.path.endsWith("/chat/completions") && JSON.stringify(c.body).includes("cutoff."),
+    ).length;
   await page.goto(`/people/${personId}`);
   const before = await chats();
   await record(page);

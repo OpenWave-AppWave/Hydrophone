@@ -11,7 +11,7 @@ let memberId = "";
 const t = randomBytes(3).toString("hex");
 
 /** A relay session row with a fresh ticket; `expired`: its 30 s are over. */
-async function ticketFor(owner: string, { expired = false, ended = false } = {}) {
+async function ticketFor(owner: string, { expired = false, ended = false, purpose = "note" as "note" | "assistant" } = {}) {
   const ticket = randomBytes(32).toString("base64url");
   const [row] = await db
     .insert(liveSession)
@@ -20,6 +20,7 @@ async function ticketFor(owner: string, { expired = false, ended = false } = {})
       reservedSeconds: 60,
       transport: "relay",
       language: "pl",
+      purpose,
       ticketHash: hashTicket(ticket),
       ticketExpiresAt: sql`now() + make_interval(secs => ${expired ? -1 : 30})`,
       endedAt: ended ? new Date() : null,
@@ -39,10 +40,15 @@ afterAll(async () => {
 });
 
 describe("consumeTicket (SR-010)", () => {
+  it("returns the purpose stored on the row (014, SR-014)", async () => {
+    const { ticket } = await ticketFor(memberId, { purpose: "assistant" });
+    expect((await consumeTicket(ticket))?.purpose).toBe("assistant");
+  });
+
   it("succeeds once and only once under two concurrent calls", async () => {
     const { ticket, id } = await ticketFor(memberId);
     const results = await Promise.all([consumeTicket(ticket), consumeTicket(ticket)]);
-    expect(results.filter(Boolean)).toEqual([{ id, memberId, reservedSeconds: 60, language: "pl" }]);
+    expect(results.filter(Boolean)).toEqual([{ id, memberId, reservedSeconds: 60, language: "pl", purpose: "note" }]);
     expect(await consumeTicket(ticket)).toBeNull();
     const [row] = await db.select().from(liveSession).where(eq(liveSession.id, id));
     expect(row.ticketHash).toBeNull();

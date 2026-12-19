@@ -181,6 +181,24 @@ describe("mintLive", () => {
   });
 });
 
+describe("mintLive for the assistant (014, FR-031)", () => {
+  it("stores purpose assistant, keeps no 011 note state, and counts against the same daily minutes", async () => {
+    const id = await member("assistant");
+    await speech("openrouter", `sk-or-live-assistant-${t}`, id);
+    await saveLiveVoiceSetting({ minutesPerDay: 2 }, id);
+    zdrList(true);
+    const mint = await mintLive({ id }, noParent, "assistant");
+    if (!mint.ok) throw new Error("expected a mint");
+    const [row] = await db.select().from(liveSession).where(eq(liveSession.id, mint.sessionId));
+    expect(row.purpose).toBe("assistant");
+    expect(await takeFinal(mint.sessionId, id)).toBeNull();
+    await db.update(liveSession).set({ chargedSeconds: 100, endedAt: new Date() }).where(eq(liveSession.id, mint.sessionId));
+    expect(await secondsUsedToday(id)).toBe(100);
+    const note = await mintLive({ id }, noParent);
+    expect(note.ok && note.secondsLeft).toBe(20);
+  });
+});
+
 describe("live notes (FR-004)", () => {
   const audio = { bytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, ...randomBytes(32)]), mime: "audio/webm" as const, ext: "webm" };
 

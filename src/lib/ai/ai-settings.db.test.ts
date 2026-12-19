@@ -84,8 +84,16 @@ describe("AI provider settings", () => {
   it("saves functions and tests them through the provider with zero data retention", async () => {
     const choice = { llm: { provider: "openrouter" as const, model: "anthropic/claude-haiku-5.5" }, stt: { provider: "openrouter" as const, model: "elevenlabs/scribe-v2" }, tts: DEFAULT_FUNCTIONS.tts };
     await saveFunctions(choice, member);
-    expect((await providerStatus()).functions).toEqual(choice);
-    expect((await events())[0]).toEqual({ type: "ai_settings_saved", detail: "llm openrouter/anthropic/claude-haiku-5.5 · stt openrouter/elevenlabs/scribe-v2 · tts elevenlabs/eleven_multilingual_v2" });
+    expect((await providerStatus()).functions).toEqual({ ...choice, assistant: DEFAULT_FUNCTIONS.assistant });
+    expect((await events())[0]).toEqual({ type: "ai_settings_saved", detail: "llm openrouter/anthropic/claude-haiku-5.5 · stt openrouter/elevenlabs/scribe-v2 · tts elevenlabs/eleven_multilingual_v2 · assistant openrouter/anthropic/claude-haiku-5.5" });
+
+    // 014: the assistant model and an OpenRouter MAI voice round-trip and are audited.
+    const assistant = { ...choice, tts: { provider: "openrouter" as const, model: "microsoft/mai-voice-2.1-flash", voice: "pl-PL-Harper:MAI-Voice-2.1-Flash" }, assistant: { provider: "openrouter" as const, model: "openai/gpt-5.4-mini" } };
+    await saveFunctions(assistant, member);
+    expect((await providerStatus()).functions).toEqual(assistant);
+    expect((await aiConfig()).assistant).toMatchObject({ provider: "openrouter", model: "openai/gpt-5.4-mini" });
+    expect((await events())[0].detail).toBe("llm openrouter/anthropic/claude-haiku-5.5 · stt openrouter/elevenlabs/scribe-v2 · tts openrouter/microsoft/mai-voice-2.1-flash (pl-PL-Harper:MAI-Voice-2.1-Flash) · assistant openrouter/openai/gpt-5.4-mini");
+    await saveFunctions(choice, member);
 
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ data: { limit: null, usage: 0 } }));
     await saveKey("openrouter", KEY, member);
@@ -96,5 +104,15 @@ describe("AI provider settings", () => {
 
     fetch.mockResolvedValueOnce(Response.json({ error: { code: 400, message: "nope/x is not a valid model ID" } }, { status: 400 }));
     expect(await testFunction("llm", { provider: "openrouter", model: "nope/x" })).toEqual({ ok: false, error: "model_not_found" });
+
+    // 014: the assistant Test sends one dummy tool with tool_choice required; the TTS Test asks for PCM and returns a WAV.
+    fetch.mockResolvedValueOnce(Response.json({ choices: [{ message: { tool_calls: [{ id: "t", type: "function", function: { name: "get_time", arguments: "{}" } }] } }] }));
+    expect(await testFunction("assistant", { provider: "openrouter", model: "anthropic/claude-haiku-5.5" })).toMatchObject({ ok: true, text: "get_time" });
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ tool_choice: "required", tools: [{ function: { name: "get_time" } }], provider: { zdr: true, require_parameters: true } });
+    fetch.mockResolvedValueOnce(new Response(new Uint8Array([1, 0, 2, 0])));
+    const spoken = await testFunction("tts", { provider: "openrouter", model: "google/gemini-3.8-flash-tts", voice: "Kore" });
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ response_format: "pcm", voice: "Kore" });
+    if (!spoken.ok || !spoken.audio) throw new Error("expected audio");
+    expect(Buffer.from(spoken.audio, "base64").toString("ascii", 0, 4)).toBe("RIFF");
   });
 });

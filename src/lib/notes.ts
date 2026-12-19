@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
 import type { Subject } from "@/lib/queue";
 import { deleteAudio } from "@/lib/recordings";
-import { isForeignKeyViolation, type Tx } from "@/lib/team";
+import { type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 
 export type NoteParent = { personId: string } | { companyId: string } | { dealId: string };
 export type NoteRow = typeof note.$inferInsert;
@@ -27,7 +27,7 @@ export const voiceColumns = {
 };
 
 // A note a confirmed voice note wrote (006). The outer table is named explicitly: Drizzle renders `${note.id}` unqualified.
-const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.record_id = "note"."id" and vc.field is null)`;
+const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.record_id = "note"."id" and vc.field is null and vc.source = 'note')`;
 
 /**
  * Newest first, with the author's name (kept for deactivated members); never the record's analysis (012), which has its
@@ -42,11 +42,12 @@ export function listNotes(parent: NoteParent) {
     .orderBy(desc(note.createdAt), desc(note.id));
 }
 
-/** False when the person, company or deal no longer exists. */
-export async function addNote(authorId: string, parent: NoteParent, body: string) {
+/** The new note's id; false when the person, company or deal no longer exists. `conn`: an outer transaction (014). */
+export async function addNote(authorId: string, parent: NoteParent, body: string, conn: Conn = db) {
   try {
-    await db.insert(note).values({ ...parent, authorId, body });
-    return true;
+    // A savepoint, so a missing parent does not abort the caller's transaction.
+    const [row] = await conn.transaction((tx) => tx.insert(note).values({ ...parent, authorId, body }).returning({ id: note.id }));
+    return row.id;
   } catch (error) {
     if (isForeignKeyViolation(error)) return false;
     throw error;

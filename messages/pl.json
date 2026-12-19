@@ -261,7 +261,10 @@
         "sample": "Próbka głosu",
         "failed": "Test nie powiódł się: {reason} ({code}).",
         "sttHelp": "Nagrania całych rozmów są przepisywane tylko tą funkcją i tylko wtedy, gdy rozróżnia ona mówiących: ElevenLabs albo model OpenRouter, który to potrafi (np. elevenlabs/scribe-v2, pliki do 25 MB). W przeciwnym razie czekają.",
-        "llmHelp": "Usługi Google mogą przechowywać do 90 dni zapytania oznaczone przez ich filtry bezpieczeństwa, także przy zerowym przechowywaniu danych. Dla pełnej prywatności ustaw konto OpenRouter na „ZDR only” albo wybierz model, którego usługi ZDR nie przechowują takich zapytań (np. modele Anthropic)."
+        "llmHelp": "Usługi Google mogą przechowywać do 90 dni zapytania oznaczone przez ich filtry bezpieczeństwa, także przy zerowym przechowywaniu danych. Dla pełnej prywatności ustaw konto OpenRouter na „ZDR only” albo wybierz model, którego usługi ZDR nie przechowują takich zapytań (np. modele Anthropic).",
+        "assistant": "Asystent (model z narzędziami)",
+        "assistantHelp": "Szybki model, który wywołuje narzędzia CRM w rozmowie z asystentem. Test wysyła jedno zapytanie z jednym narzędziem i sprawdza, czy usługa bez przechowywania danych obsługuje wywoływanie narzędzi.",
+        "voiceHelpOpenrouter": "ID głosu modelu (litery, cyfry, _ - . :), np. pl-PL-Harper:MAI-Voice-2.1-Flash. Podpowiedzi zależą od modelu."
       },
       "errors": {
         "invalid_key": "dostawca odrzucił klucz",
@@ -326,6 +329,18 @@
         "on": "Wyszukiwanie w sieci jest włączone.",
         "off": "Wyszukiwanie w sieci jest wyłączone."
       }
+    },
+    "assistant": {
+      "title": "Asystent",
+      "intro": "Rozmowa z Hydrophone: pytasz głosem albo piszesz (⌘K), asystent odpowiada głosem, otwiera strony i proponuje zmiany, które zapisuje dopiero po Twoim potwierdzeniu.",
+      "minutes": "Słuchanie zużywa te same minuty głosu na żywo co notatki (sekcja wyżej). Bez minut asystent działa tylko na piśmie.",
+      "cost": "Każda tura to jedno do czterech zapytań do modelu asystenta i synteza mowy odpowiedzi; 10-minutowa rozmowa kosztuje zwykle kilka centów. Limit tur na osobę dziennie ogranicza koszt.",
+      "privacy": "Rozmowa jest tylko w pamięci serwera i przeglądarki do jej końca; zapisywane są wyłącznie liczniki (tury, koszt) i potwierdzone zmiany w historii rekordu.",
+      "historyNotice": "Głos odpowiedzi idzie bezpośrednio przez ElevenLabs: każda wypowiedź jest usuwana z historii konta ElevenLabs po odtworzeniu, ale nie udało się jeszcze potwierdzić, że ElevenLabs zawsze podaje jej identyfikator.",
+      "turns": "Rozmowy z asystentem: tury na osobę dziennie",
+      "turnsHelp": "Od 0 do 1000; 0 wyłącza asystenta i ukrywa jego przycisk.",
+      "save": "Zapisz",
+      "saved": "{turns, plural, =0 {Asystent jest wyłączony.} one {Asystent: # tura na osobę dziennie.} few {Asystent: # tury na osobę dziennie.} many {Asystent: # tur na osobę dziennie.} other {Asystent: # tury na osobę dziennie.}}"
     }
   },
   "connection": {
@@ -527,7 +542,13 @@
     "registry_unavailable": "Rejestry nie odpowiedziały. Spróbuj później albo uzupełnij pola ręcznie.",
     "registry_not_found": "Żaden rejestr nie zna tego NIP-u. Możesz zapisać firmę ręcznie.",
     "research_pending": "Wywiad o tej firmie już trwa.",
-    "gus_key_invalid": "Wpisz klucz GUS (od 10 do 300 znaków, bez spacji)."
+    "gus_key_invalid": "Wpisz klucz GUS (od 10 do 300 znaków, bez spacji).",
+    "assistant_turns_invalid": "Podaj liczbę całkowitą od 0 do 1000.",
+    "assistant_off": "Asystent jest wyłączony.",
+    "assistant_no_key": "Asystent potrzebuje klucza OpenRouter.",
+    "assistant_used_up": "Limit rozmów na dziś wykorzystany.",
+    "assistant_busy": "Masz już otwartą rozmowę w innej karcie.",
+    "busy": "Asystent jeszcze odpowiada."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -1031,7 +1052,11 @@
       "changed": "Zmieniono z notatki głosowej",
       "field": "{field}: {before} → {after}",
       "linkChanged": "{field}: zmieniono",
-      "fromVoice": "z notatki głosowej"
+      "fromVoice": "z notatki głosowej",
+      "assistantChanged": "Zmienione przez asystenta",
+      "assistantCreated": "Utworzone przez asystenta",
+      "viaVoice": "potwierdzone głosem",
+      "viaTap": "potwierdzone dotknięciem"
     },
     "live": {
       "region": "Transkrypcja na żywo",
@@ -1087,7 +1112,8 @@
       "choice": "Pasuje kilka rekordów. O który chodziło?",
       "total": "Razem: {amounts}",
       "more": "Zobacz całą listę"
-    }
+    },
+    "assistantBusy": "Zakończ rozmowę z asystentem, aby nagrać notatkę"
   },
   "settings": {
     "title": "Ustawienia CRM",
@@ -1606,6 +1632,248 @@
       "play": "Odtwórz: {speaker}",
       "saved": "Zapisano oznaczenia",
       "samples": "Wypowiedzi"
+    }
+  },
+  "assistant": {
+    "button": "Asystent",
+    "busyRecording": "Zakończ nagrywanie, aby rozmawiać z asystentem",
+    "offline": "Asystent działa tylko online",
+    "region": "Asystent",
+    "state": {
+      "connecting": "Łączę…",
+      "listening": "Słucham",
+      "thinking": "Myślę",
+      "speaking": "Mówię",
+      "confirming": "Czekam na potwierdzenie",
+      "typed": "Napisz pytanie",
+      "ended": "Rozmowa zakończona"
+    },
+    "orb": {
+      "interrupt": "Przerwij",
+      "end": "Zakończ rozmowę"
+    },
+    "end": "Zakończ",
+    "close": "Zamknij asystenta",
+    "newConversation": "Nowa rozmowa",
+    "speak": "Mów",
+    "read": "Czytaj odpowiedzi",
+    "input": "Napisz…",
+    "inputLabel": "Wiadomość do asystenta",
+    "send": "Wyślij",
+    "counter": "{count}/500",
+    "micOn": "Mikrofon włączony",
+    "spokenAloud": "Odpowiedzi są czytane na głos",
+    "you": "Ty",
+    "assistant": "Asystent",
+    "empty": "Zapytaj o zadania, szanse albo kontakty, albo powiedz, co otworzyć.",
+    "announce": {
+      "open": "Asystent słucha",
+      "openTyped": "Asystent gotowy, napisz pytanie",
+      "spoken": "Odpowiedź odczytana, jest w rozmowie",
+      "saved": "Zapisano",
+      "cancelled": "Anulowano",
+      "ended": "Rozmowa zakończona"
+    },
+    "endReasons": {
+      "goodbye": "Rozmowa zakończona.",
+      "tap": "Rozmowa zakończona.",
+      "silence": "Rozmowa zakończona (cisza).",
+      "limit": "Rozmowa zakończona: limit wykorzystany.",
+      "hidden": "Rozmowa zakończona: aplikacja przeszła w tło albo mikrofon został przejęty.",
+      "error": "Rozmowa zakończona: błąd połączenia.",
+      "idle": "Rozmowa zakończona po bezczynności.",
+      "offline": "Brak połączenia, rozmowa zakończona."
+    },
+    "notices": {
+      "ttsOff": "Odpowiedzi tylko na ekranie: {reason}",
+      "liveRefused": "Tylko pisanie: {reason}",
+      "liveLost": "Słuchanie zatrzymane, pisz dalej: {reason}",
+      "liveLimit": "Minuty na rozmowę na dziś wykorzystane, pisz dalej",
+      "lost": "Rozmowa przerwana, zacznij nową",
+      "turnsLeft": "{count, plural, one {Na dziś została # tura} few {Na dziś zostały # tury} many {Na dziś zostało # tur} other {Na dziś zostało # tury}}",
+      "minutesLeft": "Słuchania zostało {seconds} s",
+      "noKey": "Asystent potrzebuje klucza OpenRouter.",
+      "noKeyLink": "Otwórz integracje",
+      "usedUp": "Limit rozmów na dziś wykorzystany",
+      "busy": "Masz już otwartą rozmowę w innej karcie",
+      "off": "Asystent jest wyłączony",
+      "failed": "Nie udało się otworzyć rozmowy ({code})",
+      "more": "Więcej na ekranie",
+      "thinking": "Sprawdzam…",
+      "queued": "Wyślę, gdy asystent skończy",
+      "sendFailed": "Nie udało się wysłać ({code})"
+    },
+    "ttsReasons": {
+      "not_configured": "głos nie jest skonfigurowany w integracjach",
+      "voice_required": "brak ID głosu w integracjach",
+      "unreadable": "nie da się odczytać klucza głosu",
+      "failed": "synteza mowy nie odpowiada"
+    },
+    "liveReasons": {
+      "live_off": "głos na żywo jest wyłączony",
+      "live_used_up": "minuty na żywo na dziś wykorzystane",
+      "live_unavailable": "rozpoznawanie mowy na żywo jest niedostępne",
+      "microphone": "brak dostępu do mikrofonu",
+      "timeout": "połączenie z rozpoznawaniem mowy nie powstało",
+      "closed": "połączenie z rozpoznawaniem mowy zostało przerwane",
+      "other": "rozpoznawanie mowy nie działa"
+    },
+    "chips": {
+      "morning": "Poranny brief",
+      "meeting": "Przygotuj do spotkania"
+    },
+    "chipPrompts": {
+      "morning": "Co dziś?",
+      "meeting": "Przygotuj mnie do spotkania"
+    },
+    "cards": {
+      "more": "Pokaż wszystkie",
+      "total": "Razem",
+      "none": "brak",
+      "count": "{count, plural, =0 {Nic} one {# pozycja} few {# pozycje} many {# pozycji} other {# pozycji}}",
+      "pending": {
+        "title": "Do potwierdzenia",
+        "confirm": "Potwierdź",
+        "cancel": "Anuluj",
+        "tapOnly": "Ta zmiana wymaga dotknięcia Potwierdź",
+        "expires": "Wygasa za 2 minuty"
+      },
+      "applied": {
+        "title": "Zapisano",
+        "undo": "Cofnij",
+        "undone": "Cofnięto",
+        "undoFailed": "Nie mogę cofnąć: rekord zmienił się w międzyczasie"
+      },
+      "cancelled": {
+        "cancelled": "Anulowano",
+        "replaced": "Zastąpione",
+        "stale": "Rekord zmienił się, sprawdź ponownie",
+        "not_found": "Rekord już nie istnieje",
+        "expired": "Zmiana wygasła",
+        "not_pending": "Zmiana nie czeka już na potwierdzenie",
+        "invalid": "Tej zmiany nie da się zapisać",
+        "not_heard": "Potwierdź dotknięciem",
+        "tap_only": "Potwierdź dotknięciem"
+      },
+      "choice": {
+        "ambiguous_view": "Kilka widoków pasuje:",
+        "unknown_view": "Nie znam takiego widoku. Twoje widoki:",
+        "ambiguous_pipeline": "Kilka lejków pasuje:",
+        "unknown_pipeline": "Nie znam takiego lejka. Aktywne lejki:",
+        "ambiguous_stage": "Kilka etapów pasuje:",
+        "unknown_stage": "Nie znam takiego etapu. Etapy:"
+      },
+      "sections": {
+        "tasksToday": "Zadania na dziś",
+        "tasksOverdue": "Zaległe zadania",
+        "dealsClosing": "Szanse zamykane w tym tygodniu",
+        "dealsQuiet": "Bez kontaktu od 14 dni",
+        "contacts": "Kontakty",
+        "openDeals": "Otwarte szanse",
+        "openTasks": "Otwarte zadania",
+        "nextSteps": "Następne kroki z analizy"
+      },
+      "insight": {
+        "summary": "Podsumowanie",
+        "nextSteps": "Następne kroki",
+        "risks": "Ryzyka"
+      },
+      "notice": {
+        "assistant_used_up": "Limit rozmów na dziś wykorzystany",
+        "turn_limit": "Ta rozmowa jest za długa, zacznij nową"
+      },
+      "timelineKinds": {
+        "note": "Notatka",
+        "voice": "Notatka głosowa",
+        "task_done": "Zadanie zrobione",
+        "stage": "Zmiana etapu"
+      },
+      "open": "Otwarto"
+    },
+    "fields": {
+      "title": "Tytuł",
+      "company": "Firma",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "openDeals": "Otwarte szanse",
+      "openTasks": "Otwarte zadania",
+      "lastContact": "Ostatni kontakt",
+      "nip": "NIP",
+      "city": "Miasto",
+      "website": "Strona",
+      "pipeline": "Lejek",
+      "stage": "Etap",
+      "amount": "Kwota",
+      "expectedClose": "Planowane zamknięcie",
+      "owner": "Opiekun",
+      "contact": "Kontakt",
+      "due": "Termin",
+      "time": "Godzina",
+      "assignee": "Przypisane do",
+      "done": "Zrobione",
+      "about": "Dotyczy",
+      "author": "Autor",
+      "text": "Treść",
+      "vatStatus": "Status VAT",
+      "address": "Adres",
+      "description": "Opis",
+      "voiceWaiting": "Notatki głosowe do przejrzenia",
+      "note": "Notatka",
+      "lostReason": "Powód przegranej",
+      "currency": "Waluta"
+    },
+    "readback": {
+      "create_task": "Dodać zadanie „{title}”{due}{about}?",
+      "due": " na {date}",
+      "about": " dla {record}",
+      "complete_task": "Oznaczyć zadanie „{title}” jako zrobione?",
+      "complete_tasks": "Oznaczyć jako zrobione {count, plural, few {# zadania} many {# zadań} other {# zadania}}: {titles}?",
+      "reschedule_task": "Przenieść zadanie „{title}” z {from} na {to}?",
+      "move_deal": "Przesunąć szansę {deal} z etapu {from} do {to}?",
+      "move_deal_lost": "Przesunąć szansę {deal} z etapu {from} do {to} z powodem „{reason}”?",
+      "update_deal": "Zmienić w szansie {deal}: {changes}?",
+      "change": "{field} z {from} na {to}",
+      "fields": {
+        "amount": "kwotę",
+        "currency": "walutę",
+        "expectedClose": "datę zamknięcia"
+      },
+      "add_note": "Dodać notatkę do {record}: „{text}”?",
+      "ask": "Powiedz »tak« albo dotknij Potwierdź.",
+      "tapOnly": "Dotknij Potwierdź.",
+      "none": "brak"
+    },
+    "server": {
+      "saved": "Zapisano.",
+      "cancelled": "Anulowano.",
+      "undone": "Cofnięto.",
+      "undoChanged": "Nie mogę cofnąć: rekord zmienił się w międzyczasie.",
+      "tapOnly": "Tę zmianę potwierdź dotknięciem.",
+      "goodbye": "Do usłyszenia.",
+      "empty": "Nie wiem, co odpowiedzieć. Zapytaj inaczej.",
+      "confirm": {
+        "stale": "Rekord zmienił się, sprawdź ponownie.",
+        "not_found": "Rekord już nie istnieje.",
+        "expired": "Ta zmiana wygasła.",
+        "not_pending": "Nie ma zmiany do potwierdzenia.",
+        "invalid": "Tej zmiany nie da się zapisać."
+      },
+      "limits": {
+        "assistant_used_up": "Limit rozmów na dziś wykorzystany.",
+        "turn_limit": "Ta rozmowa jest już za długa, zacznij nową."
+      },
+      "errors": {
+        "timeout": "Nie zdążyłem odpowiedzieć, spróbuj jeszcze raz.",
+        "invalid_output": "Nie zrozumiałem, powiedz inaczej.",
+        "invalid_key": "Klucz OpenRouter nie działa, sprawdź integracje.",
+        "quota_exceeded": "Skończył się limit klucza OpenRouter.",
+        "no_zdr_endpoint": "Model asystenta nie jest dostępny bez przechowywania danych.",
+        "unreachable": "Nie mogę połączyć się z modelem, spróbuj za chwilę.",
+        "model_not_found": "Model asystenta nie istnieje, sprawdź integracje.",
+        "rate_limited": "Za dużo zapytań, spróbuj za chwilę.",
+        "bad_response": "Coś poszło nie tak, spróbuj jeszcze raz.",
+        "not_configured": "Asystent potrzebuje klucza OpenRouter."
+      }
     }
   }
 }

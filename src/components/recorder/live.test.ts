@@ -43,6 +43,17 @@ describe("framePump", () => {
 });
 
 describe("elevenlabsTransport", () => {
+  it("maps turn_probability onto the partial's turn, only as a number in [0, 1] (014)", () => {
+    const events: LiveEvent[] = [];
+    const t = elevenlabsTransport("wss://x/realtime?token=t", [], Socket);
+    const ws = FakeSocket.last;
+    t.onEvent((e) => events.push(e));
+    ws.deliver({ message_type: "partial_transcript", text: "Co mam", turn_probability: 0.91 });
+    ws.deliver({ message_type: "partial_transcript", text: "Co mam dziś", turn_probability: 7 });
+    ws.deliver({ message_type: "partial_transcript", text: "Co" });
+    expect(events).toEqual([{ type: "partial", text: "Co mam", turn: 0.91 }, { type: "partial", text: "Co mam dziś" }, { type: "partial", text: "Co" }]);
+  });
+
   it("sends keyterms after session_started, base64 chunks and an empty final commit, and maps Scribe frames to v1 events", () => {
     const events: LiveEvent[] = [];
     const t = elevenlabsTransport("wss://x/realtime?token=t", ["Acme", "Łukasz Nowak"], Socket);

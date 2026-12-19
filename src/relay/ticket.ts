@@ -11,7 +11,7 @@ import { ticketSchema } from "@/relay/protocol";
  */
 export const hashTicket = (ticket: string) => createHash("sha256").update(ticket).digest("base64url");
 
-export type Consumed = { id: string; memberId: string; reservedSeconds: number; language: "pl" | "en" };
+export type Consumed = { id: string; memberId: string; reservedSeconds: number; language: "pl" | "en"; purpose: "note" | "assistant" };
 
 export async function consumeTicket(ticket: string): Promise<Consumed | null> {
   // Malformed tickets never reach the database.
@@ -31,7 +31,7 @@ export async function consumeTicket(ticket: string): Promise<Consumed | null> {
           isNull(user.deactivatedAt),
         ),
       )
-      .returning({ id: liveSession.id, memberId: liveSession.memberId, reservedSeconds: liveSession.reservedSeconds, language: liveSession.language }),
+      .returning({ id: liveSession.id, memberId: liveSession.memberId, reservedSeconds: liveSession.reservedSeconds, language: liveSession.language, purpose: liveSession.purpose }),
   );
   return row ?? null;
 }

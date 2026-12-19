@@ -179,7 +179,7 @@ describe("deals", () => {
   it("deleting a deal deletes its notes and stage history", async () => {
     const id = await newDeal();
     await moveDeal(id, st.won, actor);
-    expect(await addNote(actor, { dealId: id }, "Signed")).toBe(true);
+    expect(await addNote(actor, { dealId: id }, "Signed")).toEqual(expect.any(String));
     expect((await dealTimeline(id)).map((e) => e.kind)).toEqual(["note", "stage", "stage"]);
     expect(await deleteDeal(id)).toBe(true);
     expect(await db.select().from(note).where(eq(note.dealId, id))).toEqual([]);

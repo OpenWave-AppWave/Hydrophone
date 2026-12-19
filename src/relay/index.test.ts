@@ -101,7 +101,7 @@ describe("relay server", () => {
     const stalled = () => Object.assign(new EventEmitter(), { send() {}, close() {}, terminate() {}, bufferedAmount: 0, readyState: 0 });
     const { connect, relay } = await start({
       ...deps,
-      consume: async () => ({ id: "11111111-1111-4111-8111-111111111111", memberId: `cap-${n++}`, reservedSeconds: 60, language: "pl" }),
+      consume: async () => ({ id: "11111111-1111-4111-8111-111111111111", memberId: `cap-${n++}`, reservedSeconds: 60, language: "pl" as const, purpose: "note" as const }),
       key: async () => "key",
       allowed: async () => true,
       connect: () => stalled() as never,

@@ -21,7 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { AI_FUNCTIONS, type AiFunction, type AiFunctions, type AiProvider, SUGGESTED_MODELS } from "@/lib/ai/models";
+import { AI_FUNCTIONS, type AiFunction, type AiFunctions, type AiProvider, SUGGESTED_MODELS, SUGGESTED_VOICES } from "@/lib/ai/models";
 import { runLong } from "@/lib/run-long";
 import { removeAiKeyAction, removeGusKeyAction, saveAiFunctionsAction } from "./actions";
 
@@ -179,7 +179,7 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
       state = { error: error in AI_ERRORS || error.startsWith("http_") ? t("integrations.ai.functions.failed", { reason: reason(error), code: error }) : t(`errors.${error as "ai_model_invalid" | "generic"}`) };
     } else {
       const seconds = (result.ms / 1000).toFixed(1);
-      const audio = result.audio && URL.createObjectURL(new Blob([Uint8Array.from(atob(result.audio), (c) => c.charCodeAt(0))], { type: "audio/mpeg" }));
+      const audio = result.audio && URL.createObjectURL(new Blob([Uint8Array.from(atob(result.audio), (c) => c.charCodeAt(0))], { type: "audio/wav" }));
       state = audio ? { success: t("integrations.ai.functions.spoken", { seconds }), audio } : { success: t("integrations.ai.functions.answer", { text: result.text ?? "", seconds }) };
     }
     setTests((all) => ({ ...all, [fn]: state }));
@@ -245,7 +245,7 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
                 <Field
                   id={`ai-${fn}-model`}
                   label={t("integrations.ai.functions.model")}
-                  help={fn === "llm" ? t("integrations.ai.functions.llmHelp") : fn === "stt" ? t("integrations.ai.functions.sttHelp") : undefined}
+                  help={fn === "llm" ? t("integrations.ai.functions.llmHelp") : fn === "stt" ? t("integrations.ai.functions.sttHelp") : fn === "assistant" ? t("integrations.ai.functions.assistantHelp") : undefined}
                   list={`ai-${fn}-models`}
                   required
                   maxLength={120}
@@ -263,15 +263,21 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
                   <Field
                     id="ai-tts-voice"
                     label={t("integrations.ai.functions.voice")}
-                    help={t("integrations.ai.functions.voiceHelp")}
+                    help={t(values.tts.provider === "openrouter" ? "integrations.ai.functions.voiceHelpOpenrouter" : "integrations.ai.functions.voiceHelp")}
+                    list="ai-tts-voices"
                     maxLength={120}
-                    pattern="[\w\-]{1,120}"
+                    pattern={values.tts.provider === "openrouter" ? "[\w.:\-]{1,120}" : "[\w\-]{1,120}"}
                     spellCheck={false}
                     autoComplete="off"
                     value={values.tts.voice}
                     onChange={(e) => update("tts", { voice: e.target.value })}
                     className={TAP}
                   />
+                )}
+                {fn === "tts" && (
+                  <datalist id="ai-tts-voices">
+                    {SUGGESTED_VOICES[values.tts.model]?.map((v) => <option key={v} value={v} />)}
+                  </datalist>
                 )}
               </div>
             </div>

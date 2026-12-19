@@ -158,6 +158,27 @@
     /* Static: it changes every frame, and the reduced-motion rule would turn each change into a 0.01 ms transition. */
     transition-property: none;
   }
+  /* Voice orb variants (Hydrophone assistant): the same element. `data-speaker="assistant"` follows the assistant's
+     output level in `--info` instead of `--brand`; `data-state="thinking"` is a static disc (level ignored, no ring).
+     The state is always also given as text next to the orb, never by colour alone. */
+  .voice-orb[data-speaker="assistant"] {
+    background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--info) 55%, white), var(--info));
+  }
+  .voice-orb[data-speaker="assistant"]::after {
+    background-color: color-mix(in oklab, var(--info) 35%, transparent);
+  }
+  .voice-orb[data-state="thinking"] {
+    scale: 1;
+  }
+  .voice-orb[data-state="thinking"]::after {
+    opacity: 0;
+  }
+  .voice-level[data-speaker="assistant"]::before {
+    background-color: var(--info);
+  }
+  .voice-level[data-state="thinking"]::before {
+    transform: scaleX(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

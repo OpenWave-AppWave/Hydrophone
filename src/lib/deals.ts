@@ -243,10 +243,11 @@ export type MoveUndo = { from: string; to: string; closedAt: string | null; lost
  * Moves a deal within its pipeline (FR-005) and records the change, in one transaction with the row locked, so
  * concurrent moves serialize and each records its own from-stage. Same stage: nothing happens. A stage of another
  * pipeline or an archived one is `stage_missing`. `undo`: refuse unless the deal is still in `undo.to` and `undo.from`
- * is still active in its pipeline (SR-009), then restore `undo.from` with its old closed date and lost reason.
+ * is still active in its pipeline (SR-009), then restore `undo.from` with its old closed date and lost reason. `conn`: an
+ * outer transaction (014: one confirm writes several records together); this one becomes a savepoint in it.
  */
-export async function moveDeal(id: string, stageId: string, actorId: string, { lostReason = null, undo }: { lostReason?: string | null; undo?: MoveUndo } = {}) {
-  return db.transaction(async (tx) => {
+export async function moveDeal(id: string, stageId: string, actorId: string, { lostReason = null, undo, conn = db }: { lostReason?: string | null; undo?: MoveUndo; conn?: Conn } = {}) {
+  return conn.transaction(async (tx) => {
     const stage = await lockStage(tx, stageId);
     const [current] = await tx.select({ stageId: deal.stageId, pipelineId: deal.pipelineId, closedAt: deal.closedAt, lostReason: deal.lostReason }).from(deal).where(eq(deal.id, id)).for("update");
     if (!current) return { ok: false, error: "not_found" } as const;

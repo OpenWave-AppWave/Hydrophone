@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AI_PROVIDERS, type AiFunctions, type AiProvider, functionsSchema } from "@/lib/ai/models";
 import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
+import { assistantSchema, saveAssistantSetting } from "@/lib/assistant/settings";
 import { withoutQueryValues } from "@/lib/db";
 import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
@@ -117,10 +118,22 @@ export async function saveLiveVoiceAction(input: { minutesPerDay: number; allowN
   return { ok: true } as const;
 }
 
+/** 014: the assistant's turns per member and day (0–1 000, 0 turns it off); audited. */
+export async function saveAssistantAction(input: { turnsPerDay: number }) {
+  const { user } = await requireMember();
+  const parsed = assistantSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "assistant_turns_invalid" } as const;
+  await withoutQueryValues(saveAssistantSetting(parsed.data, user.id));
+  revalidatePath("/integrations");
+  revalidatePath("/", "layout");
+  return { ok: true } as const;
+}
+
 const testInput = z.discriminatedUnion("fn", [
   z.object({ fn: z.literal("llm"), choice: functionsSchema.shape.llm }),
   z.object({ fn: z.literal("stt"), choice: functionsSchema.shape.stt }),
   z.object({ fn: z.literal("tts"), choice: functionsSchema.shape.tts }),
+  z.object({ fn: z.literal("assistant"), choice: functionsSchema.shape.assistant.unwrap() }),
 ]);
 
 /** One small real request with the saved key and the model on the form (not saved yet): 1 per 5 s per member. */

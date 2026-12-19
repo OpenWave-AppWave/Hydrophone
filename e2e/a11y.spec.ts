@@ -36,6 +36,20 @@ const SIGNED_IN = [
   "/settings/pipelines/:pipeline",
 ];
 
+/** 014: the assistant's open and one turn answered from fixed events (cards, a pending change), no providers. */
+async function stubAssistant(page: Page) {
+  const id = "44444444-4444-4444-8444-444444444444";
+  await page.route("**/api/assistant", (route) => route.fulfill({ status: 201, json: { ok: true, conversationId: id, mode: "typed", live: null, tts: { available: false, reason: "not_configured" }, turnsLeft: 5 } }));
+  const link = { href: "/deals", label: "Acme – wdrożenie" };
+  const events = [
+    { type: "card", card: { kind: "deals", count: 1, totals: [{ currency: "PLN", amountMinor: 2_400_000 }], items: [{ ...link, stage: "Kwalifikacja", amountMinor: 2_400_000, currency: "PLN", expectedClose: null }] } },
+    { type: "pending", pending: { id, kind: "move_deal", rows: [{ record: "Acme – wdrożenie", field: "stage", before: "Kwalifikacja", after: "Negocjacje" }], readback: "Przesunąć?", requiresTap: false, expiresAt: Date.now() + 120_000 } },
+    { type: "say", seq: 0, text: "Przesunąć szansę Acme – wdrożenie z etapu Kwalifikacja do Negocjacje? Powiedz »tak« albo dotknij Potwierdź.", readback: true, speak: false },
+    { type: "done", turnsLeft: 5 },
+  ];
+  await page.route(`**/api/assistant/${id}/**`, (route) => route.fulfill({ status: 200, contentType: "application/x-ndjson", body: events.map((e) => JSON.stringify(e)).join("\n") }));
+}
+
 async function audit(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
@@ -156,6 +170,26 @@ for (const variant of VARIANTS) {
         await insights.getByRole("button", { name: variant.locale === "pl-PL" ? "Nagraj rozmowę" : "Record a conversation" }).click();
         await expect(page.getByRole("alertdialog")).toBeVisible();
         violations = await wcagViolations(page);
+        expect(violations, violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")).toEqual([]);
+      } finally {
+        await page.context().close();
+      }
+    });
+
+    // 014: the assistant's typed panel with a pending change and an applied card (the open is stubbed: instance-wide AI
+    // settings belong to the "assistant" project, which runs meanwhile; scenario 17 audits the live states).
+    test("/ with the assistant panel open", async ({ browser }) => {
+      const page = await newUserPage(browser, { ...variant, storageState: session });
+      try {
+        await stubAssistant(page);
+        await page.goto("/");
+        await page.keyboard.press("ControlOrMeta+k");
+        await expect(page.locator("[data-assistant-panel]")).toHaveAttribute("data-state", "typed");
+        const input = page.locator("[data-assistant-panel] input[type=text], [data-assistant-panel] input:not([type])").first();
+        await input.fill("Przesuń Acme do negocjacji");
+        await input.press("Enter");
+        await expect(page.locator("[data-pending-card]")).toBeVisible();
+        const violations = await wcagViolations(page);
         expect(violations, violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")).toEqual([]);
       } finally {
         await page.context().close();

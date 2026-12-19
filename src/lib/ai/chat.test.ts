@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { chatJson, chatSearch } from "@/lib/ai/chat";
+import { chatJson, chatSearch, chatTools } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
 
 afterEach(() => vi.restoreAllMocks());
@@ -116,4 +116,25 @@ describe("chatSearch (013)", () => {
     await expect(chatSearch(target, "m", messages, "acme.pl")).rejects.toMatchObject({ code: "http_402" });
     await expect(chatSearch(target, "m", messages, "acme.pl")).rejects.toBeInstanceOf(AiError);
   });
+});
+
+describe("chatTools (014, FR-011)", () => {
+  const tools = [{ type: "function" as const, function: { name: "list_tasks", description: "d", parameters: { type: "object" } } }];
+  const toolReply = (message: unknown, cost = 0.0004) => new Response(JSON.stringify({ choices: [{ message, finish_reason: "tool_calls" }], usage: { cost } }), { status: 200 });
+
+  it("sends tools, tool_choice, parallel calls, max_tokens 600 and ZDR with require_parameters; returns text, calls and cost", async () => {
+    const call = { id: "c1", type: "function", function: { name: "list_tasks", arguments: '{"window":"today"}' } };
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(toolReply({ role: "assistant", content: null, tool_calls: [call] }));
+    expect(await chatTools(target, "anthropic/claude-haiku-5.5", messages, tools)).toEqual({ content: "", toolCalls: [call], cost: 0.0004 });
+    expect(body(fetch.mock.calls[0][1])).toEqual({ model: "anthropic/claude-haiku-5.5", messages, tools, tool_choice: "auto", parallel_tool_calls: true, max_tokens: 600, provider: { zdr: true, require_parameters: true } });
+  });
+
+  it("drops tool calls under tool_choice none and maps a 200 with only an error", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(toolReply({ content: "Masz dwa.", tool_calls: [{ id: "x", type: "function", function: { name: "a", arguments: "{}" } }] }));
+    expect(await chatTools(target, "m", messages, tools, { toolChoice: "none" })).toMatchObject({ content: "Masz dwa.", toolCalls: [] });
+    expect(body(fetch.mock.calls[0][1]).tool_choice).toBe("none");
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 429, message: "slow down" } }), { status: 200 }));
+    await expect(chatTools(target, "m", messages, tools)).rejects.toEqual(new AiError("rate_limited"));
+  });
+
 });

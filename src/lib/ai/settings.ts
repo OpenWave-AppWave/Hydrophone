@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { accountEvent, appSetting, user } from "@/db/schema";
-import { AI_PROVIDERS, type AiChoice, type AiFunctions, type AiProvider, DEFAULT_FUNCTIONS, functionsSchema } from "@/lib/ai/models";
+import { AI_PROVIDERS, type AiChoice, type AiFunctions, type AiFunctionsInput, type AiProvider, DEFAULT_FUNCTIONS, functionsSchema } from "@/lib/ai/models";
 import { AiError, type AiErrorCode, checkKey, type KeyInfo } from "@/lib/ai/providers";
 import { db } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -71,9 +71,9 @@ export async function aiConfig() {
   const all = await rows();
   const value = (name: string) => all.find((r) => r.name === name)?.value;
   const keys = { openrouter: unlock("openrouter", parse(value("openrouter"))), elevenlabs: unlock("elevenlabs", parse(value("elevenlabs"))) };
-  const { llm, stt, tts } = functions(value("ai_functions"));
+  const { llm, stt, tts, assistant } = functions(value("ai_functions"));
   const pair = <T extends AiChoice>(choice: T) => ({ ...choice, ...keys[choice.provider] });
-  return { llm: pair(llm), stt: pair(stt), tts: pair(tts) };
+  return { llm: pair(llm), stt: pair(stt), tts: pair(tts), assistant: pair(assistant) };
 }
 
 /** Checks the key with a read-only call, then stores it encrypted. Last save wins; each one is in the audit log. */
@@ -104,13 +104,14 @@ export async function removeKey(provider: AiProvider, memberId: string): Promise
   return removed ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-/** Stores provider and model per function (already validated with `functionsSchema`). */
-export async function saveFunctions(choice: AiFunctions, memberId: string) {
-  const { llm, stt, tts } = choice;
+/** Stores provider and model per function (validated with `functionsSchema`; a missing assistant gets its default). */
+export async function saveFunctions(input: AiFunctionsInput, memberId: string) {
+  const choice = functionsSchema.parse(input);
+  const { llm, stt, tts, assistant } = choice;
   await db.transaction(async (tx) => {
     const row = { value: JSON.stringify(choice), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "ai_functions", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
-    const detail = `llm ${llm.provider}/${llm.model} · stt ${stt.provider}/${stt.model} · tts ${tts.provider}/${tts.model}${tts.voice && ` (${tts.voice})`}`;
+    const detail = `llm ${llm.provider}/${llm.model} · stt ${stt.provider}/${stt.model} · tts ${tts.provider}/${tts.model}${tts.voice && ` (${tts.voice})`} · assistant ${assistant.provider}/${assistant.model}`;
     await tx.insert(accountEvent).values({ type: "ai_settings_saved", actorId: memberId, detail });
   });
   return { ok: true } as const;

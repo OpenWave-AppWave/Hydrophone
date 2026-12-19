@@ -219,7 +219,7 @@ ai_functions (value)    + assistant: { provider: "openrouter", model } (zod defa
   | `reschedule_task` | `taskInput` merged from current values | `updateTask(id, input, undefined, tx)` | restore due date/time if unchanged |
   | `move_deal` | stage active and in the deal's pipeline; `lostReason` only for lost stages | `moveDeal(id, stage, actor, { lostReason, conn: tx })` | `moveDeal(..., { undo })` |
   | `update_deal` | `dealInput` merged into `currentValues(tx, "deal", id)` form | `updateDeal(id, actor, input, stageId, tx)` | restore the before values if unchanged |
-  | `add_note` | `noteInput` (≤ 2 000) | `addNote(actor, parent, body, tx)` | delete the note if unchanged |
+  | `add_note` | `noteInput`, ≤ 300 (shown in full) | `addNote(actor, parent, body, tx)` | delete the note if unchanged |
 
   `before` is read at build time and re-checked under lock at apply time (`stale`). Each apply writes `voice_change`
   rows (`source 'assistant'`, `conversation_id`, `confirmed_via`, `field`, `before`, `after`, `actor_id`), increments

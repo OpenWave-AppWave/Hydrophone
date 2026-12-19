@@ -1,0 +1,32 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * 014: who holds the microphone in this tab, the voice note ("record") or the assistant. The other button is disabled
+ * while one of them has it (spec edge case "Record and Assistant at once").
+ */
+type Owner = "record" | "assistant" | null;
+let owner: Owner = null;
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+
+export const micLock = {
+  take(by: Exclude<Owner, null>) {
+    if (owner && owner !== by) return false;
+    owner = by;
+    notify();
+    return true;
+  },
+  release(by: Exclude<Owner, null>) {
+    if (owner !== by) return;
+    owner = null;
+    notify();
+  },
+  owner: () => owner,
+};
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export const useMicOwner = () => useSyncExternalStore(subscribe, micLock.owner, () => null);

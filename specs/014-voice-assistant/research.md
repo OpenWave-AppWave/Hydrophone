@@ -235,3 +235,10 @@ w tym tygodniu?", "Kiedy ostatnio rozmawialiśmy z Nowakiem?", "Pokaż Acme", "P
 "Przesuń Acme do negocjacji", "Odhacz zadanie oddzwonić do Nowaka", "Przełóż to zadanie na piątek", "Dodaj notatkę do
 Acme: klient prosi o rabat", "Zmień kwotę szansy Acme na 30 tysięcy", "Ile wygraliśmy w tym kwartale?", "Co Nowak
 ostatnio mówił?", "Jakie są następne kroki w szansie Acme?", "Czym zajmuje się firma Bałtyk Logistyka?".
+
+## T003 result (2026-12-19, compose stack, production build, Chromium)
+
+One `AudioContext` created in the tap runs both processors of `/audio-worklet.js` (`live-voice` capture and
+`assistant-playback`); 24 kHz PCM plays on the 48 kHz context (worklet unit test at 48 000 and 44 100 Hz; e2e
+`voice-assistant.spec.ts` plays fake PCM end to end). `Permissions-Policy` now carries `screen-wake-lock=(self)`. Firefox
+and iOS were not checked on this machine (left to T033).

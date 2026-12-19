@@ -131,9 +131,9 @@ export function createTask(actorId: string, input: TaskInput, conn: Conn = db, c
   );
 }
 
-export function updateTask(id: string, input: TaskInput, custom?: CustomValues) {
+export function updateTask(id: string, input: TaskInput, custom?: CustomValues, conn: Conn = db) {
   return saved(() =>
-    db.transaction(async (tx): Promise<TaskResult> => {
+    conn.transaction(async (tx): Promise<TaskResult> => {
       const [current] = await tx.select({ assigneeId: task.assigneeId }).from(task).where(eq(task.id, id)).for("update");
       if (!current) return { ok: false, error: "not_found" };
       const problem = await assigneeProblem(tx, input.assigneeId, current.assigneeId);
@@ -149,8 +149,8 @@ export function updateTask(id: string, input: TaskInput, custom?: CustomValues) 
 }
 
 /** Marks an open task done and, when it is linked, adds "Task done" to the record's timeline; false when already done or gone. */
-export function completeTask(id: string, actorId: string) {
-  return db.transaction(async (tx) => {
+export function completeTask(id: string, actorId: string, conn: Conn = db) {
+  return conn.transaction(async (tx) => {
     const [done] = await tx
       .update(task)
       .set({ doneAt: new Date(), doneById: actorId, updatedAt: new Date() })
@@ -167,8 +167,8 @@ export function completeTask(id: string, actorId: string) {
  * Opens a done task again (also the Undo of completing) and removes its "Task done" entry; false when not done or gone.
  * `purged` collects the analyses that cited that entry (012), for the caller to queue.
  */
-export function reopenTask(id: string, purged: Subject[] = []) {
-  return db.transaction(async (tx) => {
+export function reopenTask(id: string, purged: Subject[] = [], conn: Conn = db) {
+  return conn.transaction(async (tx) => {
     const rows = await tx
       .update(task)
       .set({ doneAt: null, doneById: null, updatedAt: new Date() })

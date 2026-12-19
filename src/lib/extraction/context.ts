@@ -72,7 +72,7 @@ const shared = (a: string, b: string) => {
 };
 const escape = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 // A name matches when one of its words starts like a mentioned word.
-const matching = (column: SQL | typeof company.name, list: string[]) =>
+export const matching = (column: SQL | typeof company.name, list: string[]) =>
   or(...[...new Set(list.map(prefixOf))].flatMap((p) => [ilike(column, `${escape(p)}%`), ilike(column, `% ${escape(p)}%`)]));
 /** How well a name fits the mentioned words: per word, the longest start it shares with a word of the name. */
 export function score(name: string, list: string[]) {

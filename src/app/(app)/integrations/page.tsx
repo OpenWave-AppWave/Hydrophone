@@ -1,15 +1,17 @@
-import { AudioLines, Building2, Mail, Mic, Radio } from "lucide-react";
+import { AudioLines, Building2, Mail, Mic, Radio, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
 import { AI_PROVIDERS } from "@/lib/ai/models";
 import { aiConfig, providerStatus } from "@/lib/ai/settings";
+import { assistantSetting } from "@/lib/assistant/settings";
 import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
 import { researchStatus } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
 import { recordingRetention } from "@/lib/voice-notes";
 import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { AssistantForm } from "./assistant-form";
 import { LiveVoiceForm } from "./live-voice-form";
 import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
@@ -21,13 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, live, { stt }, research, t, format] = await Promise.all([
+  const [smtp, ai, retention, live, { stt, tts }, research, assistant, t, format] = await Promise.all([
     smtpStatus(),
     providerStatus(),
     recordingRetention(),
     liveVoiceSetting(),
     aiConfig(),
     researchStatus(),
+    assistantSetting(),
     getTranslations("integrations"),
     getFormatter(),
   ]);
@@ -178,6 +181,25 @@ export default async function IntegrationsPage() {
         </div>
         {live.updatedAt && <p className="text-xs text-muted-foreground">{changed(live.updatedBy, live.updatedAt)}</p>}
         <LiveVoiceForm minutes={path ? liveMinutes(live, path) : (live.minutesPerDay ?? 0)} allowNonZdr={live.allowNonZdr} showOptIn={path === "relay" && (!zdr || live.allowNonZdr)} />
+      </section>
+      <section aria-labelledby="assistant-title" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <Sparkles aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="assistant-title" className="text-base font-semibold">
+              {t("assistant.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">{t("assistant.intro")}</p>
+        </div>
+        <div className="grid gap-1.5 text-sm">
+          <p className="text-text-secondary">{t("assistant.minutes")}</p>
+          <p className="text-text-secondary">{t("assistant.cost")}</p>
+          <p className="text-text-secondary">{t("assistant.privacy")}</p>
+          {tts.provider === "elevenlabs" && <p className="text-warning">{t("assistant.historyNotice")}</p>}
+        </div>
+        {assistant.updatedAt && <p className="text-xs text-muted-foreground">{changed(assistant.updatedBy, assistant.updatedAt)}</p>}
+        <AssistantForm turns={assistant.turnsPerDay} />
       </section>
     </div>
   );

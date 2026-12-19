@@ -42,8 +42,8 @@ function parseAnswer<T>(content: string, schema: z.ZodType<T>) {
   return parsed.success ? ({ success: true, data: parsed.data } as const) : ({ success: false, issues: z.prettifyError(parsed.error).slice(0, 4_000) } as const);
 }
 
-/** The JSON schema sent: strict-mode shape, without the length limits. */
-function requestSchema(schema: z.ZodType) {
+/** The JSON schema sent: strict-mode shape, without the length limits (also the 014 tool parameters). */
+export function jsonSchemaFor(schema: z.ZodType) {
   const json = z.toJSONSchema(schema, {
     io: "input",
     override: ({ jsonSchema }) => {
@@ -59,7 +59,7 @@ export async function chatJson<T>(target: AiTarget, model: string, schema: z.Zod
   const request = {
     model,
     ...LIMITS,
-    response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: requestSchema(schema) } },
+    response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: jsonSchemaFor(schema) } },
     provider: { ...ZDR.provider, require_parameters: true },
   };
   let cost = 0;
@@ -119,4 +119,37 @@ export async function chatSearch(target: AiTarget, model: string, messages: Chat
   if (!choice) throw new AiError(replyError(reply.error), cost);
   const citations = (choice.message.annotations ?? []).flatMap((a) => (a.type === "url_citation" && a.url_citation ? [a.url_citation] : []));
   return { citations, cost };
+}
+
+/**
+ * 014 (FR-011): one tool-calling chat completion for the assistant: non-streaming, `max_tokens` 600, parallel tool calls,
+ * ZDR endpoints that support every parameter sent, 15 s. Returns the model's text and tool calls as sent (arguments are
+ * a JSON string the caller validates) and the cost. A 200 that carries only an error maps like `chatJson`'s.
+ */
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+export type ToolChatMessage = ChatMessage | { role: "assistant"; content: string | null; tool_calls: ToolCall[] } | { role: "tool"; tool_call_id: string; content: string };
+export type ChatTool = { type: "function"; function: { name: string; description: string; parameters: unknown } };
+export type ToolChoice = "auto" | "none" | "required";
+export const TOOL_TIMEOUT_MS = 15_000;
+
+const toolCall = z.object({ id: z.string().max(200), type: z.literal("function").catch("function"), function: z.object({ name: z.string().max(100), arguments: z.string().max(20_000).catch("") }) });
+const toolCompletion = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullish(), tool_calls: z.array(toolCall).max(20).nullish() }), finish_reason: z.string().nullish() })).nullish(),
+  error: completion.shape.error,
+  usage: completion.shape.usage,
+});
+
+export async function chatTools(
+  target: AiTarget,
+  model: string,
+  messages: ToolChatMessage[],
+  tools: ChatTool[],
+  { toolChoice = "auto", signal }: { toolChoice?: ToolChoice; signal?: AbortSignal } = {},
+): Promise<{ content: string; toolCalls: ToolCall[]; cost: number }> {
+  const request = { model, messages, tools, tool_choice: toolChoice, parallel_tool_calls: true, max_tokens: 600, provider: { ...ZDR.provider, require_parameters: true } };
+  const reply = await readJson(await aiRequest(target, "/chat/completions", { json: request, timeoutMs: TOOL_TIMEOUT_MS, signal }), toolCompletion);
+  const cost = reply.usage?.cost ?? 0;
+  const choice = reply.choices?.[0];
+  if (!choice) throw new AiError(replyError(reply.error), cost);
+  return { content: choice.message.content ?? "", toolCalls: toolChoice === "none" ? [] : (choice.message.tool_calls ?? []), cost };
 }
