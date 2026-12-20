@@ -1,7 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import type { CustomFieldDef } from "@/lib/crm-constants";
-import type { CustomValues } from "@/lib/custom-fields";
 
 /**
  * Stored custom values as text for the locale (FR-008, FR-014): money and numbers through Intl, dates medium, options
@@ -39,20 +38,17 @@ export async function customFormatter() {
 
 const link = "underline-offset-4 hover:underline";
 
-/** `[label, value]` of the filled custom fields, in order, for a detail page's `details` list. */
-export async function customDetails(fields: CustomFieldDef[], custom: CustomValues): Promise<[string, ReactNode][]> {
-  const text = await customFormatter();
-  return fields.flatMap((f): [string, ReactNode][] => {
-    const shown = text(f, custom[f.id]);
-    if (!shown) return [];
-    const raw = String(custom[f.id]);
-    // Only http(s) URLs are stored (the website rule), checked again so a link can never run script (SR-003).
-    if (f.type === "url" && /^https?:\/\//i.test(raw)) {
-      return [[f.label, <a key={f.id} href={raw} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{raw.replace(/^https?:\/\//i, "")}</a>]];
-    }
-    if (f.type === "email") return [[f.label, <a key={f.id} href={`mailto:${raw}`} className={link}>{raw}</a>]];
-    if (f.type === "phone") return [[f.label, <a key={f.id} href={`tel:${raw.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{raw}</a>]];
-    if (f.type === "number" || f.type === "money" || f.type === "date") return [[f.label, <span key={f.id} className="tabular-nums">{shown}</span>]];
-    return [[f.label, shown]];
-  });
+/** A filled custom value as a detail page shows it (016: the display of its inline field); null when empty. */
+export function customDisplay(text: (f: CustomFieldDef, value: unknown) => string | null, f: CustomFieldDef, value: unknown): ReactNode {
+  const shown = text(f, value);
+  if (!shown) return null;
+  const raw = String(value);
+  // Only http(s) URLs are stored (the website rule), checked again so a link can never run script (SR-003).
+  if (f.type === "url" && /^https?:\/\//i.test(raw)) {
+    return <a href={raw} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{raw.replace(/^https?:\/\//i, "")}</a>;
+  }
+  if (f.type === "email") return <a href={`mailto:${raw}`} className={link}>{raw}</a>;
+  if (f.type === "phone") return <a href={`tel:${raw.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{raw}</a>;
+  if (f.type === "number" || f.type === "money" || f.type === "date") return <span className="tabular-nums">{shown}</span>;
+  return shown;
 }

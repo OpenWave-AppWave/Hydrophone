@@ -3,8 +3,11 @@ import { ArrowDown, ArrowUp, Check } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CrmField } from "@/components/crm-field";
+import { type Extra, inlineKit } from "@/components/inline-details";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { type InlineType, unitForColumn } from "@/lib/inline-edit";
 import { encodeSort, type FieldMeta, listHref, sameJson, type Sort, type ViewEntity } from "@/lib/views/config";
 
 type Row = { id: string; custom: Record<string, unknown> } & Record<string, unknown>;
@@ -30,6 +33,7 @@ export async function ViewTable<R extends Row>({
   rows,
   name,
   cells,
+  edit,
 }: {
   entity: ViewEntity;
   path: string;
@@ -41,8 +45,13 @@ export async function ViewTable<R extends Row>({
   rows: R[];
   name: (row: R) => ReactNode;
   cells: Partial<Record<string, (row: R) => ReactNode>>;
+  /**
+   * 016: editable cells (FR-002): the columns whose unit `unitForColumn` names, as inline fields; `countId` takes focus
+   * when a save moves the row out of the view; `extra` adds a row's picker data (current names, the deal's company).
+   */
+  edit?: { type: InlineType; countId: string; extra?: (row: R, unit: string) => Extra };
 }) {
-  const [t, format] = await Promise.all([getTranslations(), getFormatter()]);
+  const [t, format, kit] = await Promise.all([getTranslations(), getFormatter(), edit && inlineKit(edit.type)]);
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const first = fields.find((f) => f.first)!;
   const shown = columns.map((c) => byKey.get(c)).filter((f): f is FieldMeta => Boolean(f));
@@ -66,6 +75,34 @@ export async function ViewTable<R extends Row>({
         </Link>
       </TableHead>
     );
+  };
+
+  // Website, email and phone values link (SR-008: only http(s) websites); 016's pencil edits them.
+  const link = (type: string, v: string): ReactNode => {
+    switch (type) {
+      case "url":
+        return /^https?:\/\//i.test(v) ? (
+          <a href={v} target="_blank" rel="noopener noreferrer" className="text-brand-ink underline-offset-4 hover:underline">
+            {v.replace(/^https?:\/\//i, "")}
+          </a>
+        ) : (
+          v
+        );
+      case "email":
+        return (
+          <a href={`mailto:${v}`} className="text-brand-ink underline-offset-4 hover:underline">
+            {v}
+          </a>
+        );
+      case "phone":
+        return (
+          <a href={`tel:${v.replace(/[^\d+]/g, "")}`} className="underline-offset-4 hover:underline">
+            {v}
+          </a>
+        );
+      default:
+        return v;
+    }
   };
 
   const custom = (f: FieldMeta, row: R): ReactNode => {
@@ -104,25 +141,9 @@ export async function ViewTable<R extends Row>({
           </span>
         );
       case "url":
-        return /^https?:\/\//i.test(String(v)) ? (
-          <a href={String(v)} target="_blank" rel="noopener noreferrer" className="text-brand-ink underline-offset-4 hover:underline">
-            {String(v).replace(/^https?:\/\//i, "")}
-          </a>
-        ) : (
-          String(v)
-        );
       case "email":
-        return (
-          <a href={`mailto:${v}`} className="text-brand-ink underline-offset-4 hover:underline">
-            {String(v)}
-          </a>
-        );
       case "phone":
-        return (
-          <a href={`tel:${String(v).replace(/[^\d+]/g, "")}`} className="underline-offset-4 hover:underline">
-            {String(v)}
-          </a>
-        );
+        return link(f.type, String(v));
       default:
         return String(v);
     }
@@ -134,6 +155,7 @@ export async function ViewTable<R extends Row>({
     if (v instanceof Date) return <time dateTime={v.toISOString()}>{format.dateTime(v, { dateStyle: "medium" })}</time>;
     if (f.type === "date") return <time dateTime={String(v)}>{format.dateTime(new Date(`${v}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" })}</time>;
     if (f.type === "number") return format.number(Number(v));
+    if (f.type === "url" || f.type === "email" || f.type === "phone") return link(f.type, String(v));
     return String(v);
   };
 
@@ -147,15 +169,21 @@ export async function ViewTable<R extends Row>({
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id}>
+          <TableRow key={row.id} className="group/row">
             <TableCell className={STICKY}>
               <div className="max-w-[min(18rem,calc(100cqw-3rem))] min-w-0">{name(row)}</div>
             </TableCell>
-            {shown.map((f) => (
-              <TableCell key={f.key} className={cn("text-text-secondary", NUMERIC.includes(f.type) && "text-right tabular-nums")}>
-                <span className={CELL}>{f.key.startsWith("cf:") ? custom(f, row) : (cells[f.key] ?? ((r: R) => builtIn(f, r)))(row)}</span>
-              </TableCell>
-            ))}
+            {shown.map((f) => {
+              const content = f.key.startsWith("cf:") ? custom(f, row) : (cells[f.key] ?? ((r: R) => builtIn(f, r)))(row);
+              const unit = edit && kit && unitForColumn(edit.type, f.key, kit.fields);
+              // Lost reason only while the deal is in a lost stage (the unit's condition).
+              const props = unit && (unit !== "lostReason" || row.stageKind === "lost") ? kit.props(row, unit, content, { variant: "cell", editHref: `${path}/${row.id}/edit`, focusFallback: edit.countId, ...edit.extra?.(row, unit) }) : null;
+              return (
+                <TableCell key={f.key} className={cn("text-text-secondary", NUMERIC.includes(f.type) && "text-right tabular-nums")}>
+                  {props ? <CrmField key={`${edit!.type}:${row.id}:${unit}`} {...props} /> : <span className={CELL}>{content}</span>}
+                </TableCell>
+              );
+            })}
           </TableRow>
         ))}
       </TableBody>

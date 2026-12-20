@@ -27,7 +27,7 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
     const deal = sql(
       `insert into deal (title, amount_minor, owner_id, company_id, person_id, pipeline_id, stage_id, created_by_id) values ('Wdrożenie systemu CRM w oddziałach regionalnych ${long}', 99999999900, ${me}, '${company}', '${person}', '${pipelineId()}', '${stageId("Lead")}', ${me}) returning id;`,
     ).trim();
-    sql(`insert into task (title, due_date, assignee_id, deal_id, created_by_id) values ('Zadzwonić w sprawie ${long}', current_date, ${me}, '${deal}', ${me});`);
+    const task = sql(`insert into task (title, due_date, assignee_id, deal_id, created_by_id) values ('Zadzwonić w sprawie ${long}', current_date, ${me}, '${deal}', ${me}) returning id;`).trim();
     const pages = [
       "/",
       "/tasks",
@@ -38,6 +38,8 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
       `/people/${person}`,
       `/companies/${company}`,
       `/deals/${deal}`,
+      `/tasks/${task}`,
+      `/tasks/${task}/edit`,
       "/voice",
       "/settings/fields",
       "/settings/pipelines",
@@ -46,16 +48,30 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
       "/account",
     ];
     const wide: string[] = [];
-    const check = async (target: typeof page, path: string) => {
+    const check = async (target: typeof page, path: string, open?: () => Promise<void>) => {
       for (const width of WIDTHS) {
         await target.setViewportSize({ width, height: width < 768 ? 844 : 900 });
         await target.goto(path);
         await target.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        await open?.();
         const over = await target.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        if (over > 0) wide.push(`${path} @${width}px: ${over}px wider`);
+        if (over > 0) wide.push(`${path}${open ? " (editor open)" : ""} @${width}px: ${over}px wider`);
       }
     };
     for (const path of pages) await check(page, path);
+    // 016: with an inline editor open, in Polish: the longest custom field label on the record page, and a list cell.
+    sql(`update "user" set locale = 'pl' where email = '${member.email}';`);
+    const label = `Opis działalności z bardzo długą etykietą ${t}`;
+    await check(page, `/companies/${company}`, async () => {
+      await page.getByRole("button", { name: new RegExp(`^Edytuj: ${label}`) }).click();
+      await expect(page.getByRole("textbox", { name: label })).toBeFocused();
+    });
+    await check(page, `/companies?cols=city,website,phone,people,updatedAt,cf:${field}`, async () => {
+      // By keyboard: on narrow screens the sticky name column covers a cell until the table is scrolled.
+      await page.getByRole("row").filter({ hasText: long }).getByRole("button", { name: /^Edytuj: Miasto/ }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("row").getByRole("textbox", { name: "Miasto" })).toBeVisible();
+    });
     const signedOut = await browser.newPage();
     for (const path of ["/sign-in", "/forgot-password"]) await check(signedOut, path);
     await signedOut.close();

@@ -2,18 +2,18 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import { cache } from "react";
 import { z } from "zod";
-import { customDetails } from "@/components/custom-values";
+import { CrmField } from "@/components/crm-field";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
+import { InlineDetails, inlineKit } from "@/components/inline-details";
 import { InsightsSection } from "@/components/insights/insights-section";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
-import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getPerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
@@ -34,13 +34,9 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
   const [found, t] = await Promise.all([load((await params).id), getTranslations()]);
   if (!found) notFound();
   const name = fullName(found);
-  const details: [string, ReactNode][] = [
-    [t("people.fields.email"), found.email && <a href={`mailto:${found.email}`} className="underline-offset-4 hover:underline">{found.email}</a>],
-    [t("people.fields.phone"), found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className="tabular-nums underline-offset-4 hover:underline">{found.phone}</a>],
-    [t("people.fields.title"), found.title],
-    [t("people.fields.company"), found.companyId && <Link href={`/companies/${found.companyId}`} className="font-medium text-brand-ink underline-offset-4 hover:underline">{found.companyName}</Link>],
-    ...(await customDetails(await activeFields("person"), found.custom)),
-  ];
+  const { props } = await inlineKit("person");
+  const nameField = props(found, "name", name, { editHref: `/people/${found.id}/edit` })!;
+  const companyLink = found.companyId && <Link href={`/companies/${found.companyId}`} className="font-medium text-brand-ink underline-offset-4 hover:underline">{found.companyName}</Link>;
 
   return (
     <div className="grid gap-6">
@@ -48,7 +44,9 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
         title={
           <span className="flex min-w-0 items-center gap-3">
             <BlobAvatar seed={found.id} label={name} size={40} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <CrmField key={`person:${found.id}:name`} {...nameField} />
+            </span>
           </span>
         }
         description={
@@ -75,19 +73,18 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
       />
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="grid gap-4">
-        <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
-          <h2 id="details-title" className="text-base font-semibold">
-            {t("people.details")}
-          </h2>
-          <dl className="grid gap-3 text-sm">
-            {details.map(([label, value], i) => (
-              <div key={i} className="grid gap-0.5">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("people.none")}</span>}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <InlineDetails
+          type="person"
+          row={found}
+          title={t("people.details")}
+          editHref={`/people/${found.id}/edit`}
+          items={[
+            { field: "email", display: found.email && <a href={`mailto:${found.email}`} className="underline-offset-4 hover:underline">{found.email}</a> },
+            { field: "phone", display: found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className="tabular-nums underline-offset-4 hover:underline">{found.phone}</a> },
+            { field: "title", display: found.title },
+            { field: "companyId", display: companyLink, extra: { currentLabel: found.companyName ?? undefined } },
+          ]}
+        />
         <DealsSection parent={{ personId: found.id }} />
         <TasksSection link={{ personId: found.id }} memberId={user.id} />
         </div>

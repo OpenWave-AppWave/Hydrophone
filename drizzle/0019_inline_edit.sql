@@ -1,0 +1,2 @@
+ALTER TABLE "voice_change" DROP CONSTRAINT "voice_change_source_check";--> statement-breakpoint
+ALTER TABLE "voice_change" ADD CONSTRAINT "voice_change_source_check" CHECK ("voice_change"."source" in ('note', 'assistant', 'inline'));

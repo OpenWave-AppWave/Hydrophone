@@ -1,26 +1,17 @@
 import { ArrowRight, Check, Mic } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { BlobAvatar } from "@/components/blob-avatar";
-import { customFormatter } from "@/components/custom-values";
+import { changeGroups, changeRenderer } from "@/components/change-entries";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
-import { allFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { dealTimeline } from "@/lib/deals";
 import { voiceChangesFor } from "@/lib/extraction/read";
 import { listNotes, type NoteParent } from "@/lib/notes";
 import { stageLabels } from "@/lib/pipelines";
-
-// Fields a voice note can change, by record page; the others it touches (closed date, lost reason) follow the stage.
-const FIELD_LABELS = {
-  person: { firstName: "people.fields.firstName", lastName: "people.fields.lastName", email: "people.fields.email", phone: "people.fields.phone", title: "people.fields.title", companyId: "people.fields.company" },
-  company: { name: "companies.fields.name", website: "companies.fields.website", phone: "companies.fields.phone", city: "companies.fields.city" },
-  deal: { title: "deals.fields.title", amountMinor: "deals.fields.amount", currency: "deals.fields.currency", stageId: "deals.fields.stage", expectedClose: "deals.fields.expectedClose", companyId: "deals.fields.company", personId: "deals.fields.person" },
-} as Record<string, Record<string, string>>;
 
 /**
  * A person's, company's or deal's notes and voice notes, newest first, with the form to add one; a deal's stage changes
@@ -35,23 +26,8 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     getTranslations(),
     getFormatter(),
   ]);
-  // One "Changed by voice note" entry per confirm: its rows share the note and the transaction time.
-  const groups = new Map<string, { kind: "voice_change"; id: string; createdAt: Date; rows: typeof changes }>();
-  for (const row of changes) {
-    const key = `${row.noteId}:${row.createdAt.getTime()}`;
-    const group = groups.get(key) ?? { kind: "voice_change" as const, id: row.id, createdAt: row.createdAt, rows: [] };
-    group.rows.push(row);
-    groups.set(key, group);
-  }
-  const entries = [...notes, ...groups.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  // 007: custom field changes (`cf:<id>`) by the field's current label, archived ones too; a purged one is "Deleted field".
-  const customDefs = changes.some((r) => r.field?.startsWith("cf:")) ? await allFields(type) : [];
-  const customText = customDefs.length ? await customFormatter() : null;
-  const customChange = (r: (typeof changes)[number]) => {
-    const def = customDefs.find((d) => `cf:${d.id}` === r.field);
-    const show = (value: unknown) => (def && customText?.(def, value, true)) || "—";
-    return t("voice.changes.field", { field: def?.label ?? t("fields.deleted"), before: show(r.before), after: show(r.after) });
-  };
+  const entries = [...notes, ...changeGroups(changes)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const change = await changeRenderer(type, recordId, changes);
   const canSuggest = notes.some((e) => e.kind === "voice" && e.extractionStatus === "none" && e.body) && Boolean((await aiConfig()).llm.key);
   // 008: stage names as stored now, archived ones too (FR-011).
   const stages = type === "deal" ? await withoutQueryValues(stageLabels()) : new Map();
@@ -59,13 +35,6 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     const found = stages.get(String(id));
     if (!found) return "—";
     return found.archived ? t("deals.archivedSuffix", { name: found.name }) : found.name;
-  };
-  const shown = (field: string, value: unknown, currency: string | null) => {
-    if (value === null || value === undefined || value === "") return "—";
-    if (field === "stageId") return stageName(value);
-    if (field === "amountMinor") return format.number(Number(value) / 100, { style: "currency", currency: currency ?? "PLN" });
-    if (field === "expectedClose") return format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium" });
-    return String(value);
   };
   const now = new Date();
   const when = (date: Date) => {
@@ -91,53 +60,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
       ) : (
         <ol className="grid gap-3">
           {entries.map((entry) => {
-            if (entry.kind === "voice_change") {
-              const first = entry.rows[0];
-              const created = entry.rows.some((r) => r.field === null);
-              const labels = FIELD_LABELS[type];
-              const fields = entry.rows.filter((r) => r.field && (labels[r.field] || r.field.startsWith("cf:")));
-              const home = first.notePersonId ? `/people/${first.notePersonId}` : first.noteCompanyId ? `/companies/${first.noteCompanyId}` : first.noteDealId ? `/deals/${first.noteDealId}` : null;
-              // 014: "Changed by the assistant · confirmed by voice/tap" (FR-023).
-              const title =
-                first.source === "assistant"
-                  ? `${t(created ? "voice.changes.assistantCreated" : "voice.changes.assistantChanged")} · ${t(first.confirmedVia === "voice" ? "voice.changes.viaVoice" : "voice.changes.viaTap")}`
-                  : t(created ? "voice.changes.created" : "voice.changes.changed");
-              return (
-                <li key={entry.id} className="flex items-start gap-3 px-3 py-1">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
-                    <Mic className="size-3.5" />
-                  </span>
-                  <div className="grid min-w-0 gap-0.5 text-sm">
-                    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                      <span className="font-medium">
-                        {home && !home.endsWith(recordId) ? (
-                          <Link href={home} className="text-brand-ink underline-offset-4 hover:underline">
-                            {title}
-                          </Link>
-                        ) : (
-                          title
-                        )}
-                      </span>
-                      <span className="text-text-secondary">{first.actorName ?? t("notes.unknownAuthor")}</span>
-                      {when(entry.createdAt).node}
-                    </p>
-                    {fields.length > 0 && (
-                      <ul className="grid gap-0.5 text-text-secondary">
-                        {fields.map((r) => (
-                          <li key={r.id} className="[overflow-wrap:anywhere]">
-                            {r.field!.startsWith("cf:")
-                              ? customChange(r)
-                              : r.field === "companyId" || r.field === "personId"
-                              ? t("voice.changes.linkChanged", { field: t(labels[r.field]) })
-                              : t("voice.changes.field", { field: t(labels[r.field!]), before: shown(r.field!, r.before, first.currency), after: shown(r.field!, r.after, first.currency) })}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </li>
-              );
-            }
+            if (entry.kind === "voice_change") return change(entry, when(entry.createdAt).node);
             if (entry.kind === "stage") {
               const actor = entry.actorName ?? t("notes.unknownAuthor");
               const to = stageName(entry.toStageId);

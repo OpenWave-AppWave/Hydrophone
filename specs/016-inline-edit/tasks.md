@@ -14,18 +14,18 @@
 
 ## Phase 1: Foundation
 
-- [ ] T001 [P] Design system first (FR-032, constitution VI): add the inline field pattern to
+- [X] T001 [P] Design system first (FR-032, constitution VI): add the inline field pattern to
   `../design-system/DESIGN.md`:
   - §7 Feedback rules: "Inline fields save per field: Enter or blur saves, Escape cancels, optimistic with rollback,
     toast with Undo 8 s, conflict shown under the field. The exception to the save bar, because nothing stays unsaved."
   - §8 Patterns: the trigger (a value button, or a link plus a pencil button), "Add…", the editor kinds, 44 px below
     `md`, focus return, the IME guard, cell editors ≥ 12 rem inside the table's scroll box.
-- [ ] T002 Schema and migration `0019_inline_edit` (FR-018):
+- [X] T002 Schema and migration `0019_inline_edit` (FR-018):
   - `CHANGE_SOURCES` gains `inline` (`src/db/schema.ts`);
   - `pnpm db:generate`, then review that the SQL only drops and re-adds `voice_change_source_check`;
   - db test in `src/lib/inline-edit.db.test.ts`: `inline` is accepted, `other` is refused, and an inline row with a
     `conversation_id` is refused by `voice_change_assistant_check`.
-- [ ] T003 Canonical form values (SE-2) in `src/lib/extraction/context.ts`:
+- [X] T003 Canonical form values (SE-2) in `src/lib/extraction/context.ts`:
   - export a pure `formValues(type, raw, fields)` (the mapping `currentValues` does today), and use it inside
     `currentValues`;
   - add the `task` branch (title, dueDate, `dueTime` as `HH:MM`, assigneeId, personId, companyId, dealId, custom; `raw`
@@ -33,10 +33,10 @@
   - clean cutover in `src/lib/assistant/changes.ts`: `taskRow`/`formOf` removed; `propose_reschedule_task` and
     `reschedule_task` read through `currentValues(…, "task", …)`;
   - `src/lib/assistant/assistant.db.test.ts` passes unchanged.
-- [ ] T004 [P] `saveCustomField(conn, entity, id, fieldId, value | null)` in `src/lib/custom-fields.ts`:
+- [X] T004 [P] `saveCustomField(conn, entity, id, fieldId, value | null)` in `src/lib/custom-fields.ts`:
   - a single-key jsonb write (`custom || {id: value}` or `custom - id`), also setting `updated_at`;
   - db test: the other active and archived values stay; null removes the key.
-- [ ] T005 Catalog and input schema in `src/lib/inline-edit.ts` (FR-001–FR-003, SR-002, SR-003, SE-1, SE-5):
+- [X] T005 Catalog and input schema in `src/lib/inline-edit.ts` (FR-001–FR-003, SR-002, SR-003, SE-1, SE-5):
   - `UNITS` (plan table), `unitFor`, `unitForColumn`, the lost-reason condition;
   - `fieldInput` (strict zod: type, id, field ≤ 64, `loaded`/`value` with exactly the unit's keys, strings ≤ 8 000);
   - unit tests in `src/lib/inline-edit.test.ts`:
@@ -45,7 +45,7 @@
     - a 8 001-character string → `too_long` (AC-4);
     - `unitForColumn` maps every editable `ViewTable` column and none of the forbidden ones;
     - `formValues` round trip for every built-in unit and every custom type.
-- [ ] T006 Save core `saveField(memberId, input, now)` in `src/lib/inline-edit.ts` (FR-013–FR-015, FR-017, SR-004–SR-006,
+- [X] T006 Save core `saveField(memberId, input, now)` in `src/lib/inline-edit.ts` (FR-013–FR-015, FR-017, SR-004–SR-006,
   SR-011, SE-3, SE-4): plan "Flow → Save", steps 2–4:
   - the deal lock order with one rerun;
   - the lost-reason condition;
@@ -54,17 +54,17 @@
   - writer error mapping;
   - history rows;
   - the sealed token (`inline:undo`).
-- [ ] T007 Undo core `undoField(memberId, token, now)` (FR-016, SR-007, SE-6, SE-7): plan "Flow → Undo". The member id
+- [X] T007 Undo core `undoField(memberId, token, now)` (FR-016, SR-007, SE-6, SE-7): plan "Flow → Undo". The member id
   is a required argument.
-- [ ] T008 Actions `src/app/(app)/inline/actions.ts` (SR-001, SR-009, SR-010, FR-026, SE-8):
+- [X] T008 Actions `src/app/(app)/inline/actions.ts` (SR-001, SR-009, SR-010, FR-026, SE-8):
   - `saveFieldAction` and `undoFieldAction`: `requireMember()` first, the `inline:<member>` bucket (60/min), zod,
     `withoutQueryValues`, `refresh()` on success, no `revalidatePath`;
   - unit test: the 61st call in a minute → `rate_limited` with no database call.
-- [ ] T009 Test, db (`src/lib/inline-edit.db.test.ts`), save (SC-003, SC-004): every save case of plan "Test plan"
+- [X] T009 Test, db (`src/lib/inline-edit.db.test.ts`), save (SC-003, SC-004): every save case of plan "Test plan"
   (record types, equal, stale, per-unit independence, amount/name rows, due, company registry and description sources,
   deal links, lock order with a concurrent `deleteStage`, stage moved, task links and assignee, custom single key, cap,
   archived field, foreign option, `record_invalid`, record deletion removes inline rows).
-- [ ] T010 Test, db and unit, Undo and token (SC-003, SC-004, AC-7, AC-12):
+- [X] T010 Test, db and unit, Undo and token (SC-003, SC-004, AC-7, AC-12):
   - restores the value and deletes the rows;
   - second use → `changed`; after a later change → `changed`;
   - another member's token → `invalid`; tampered → `invalid`; 15 001 ms → `expired`;
@@ -73,7 +73,7 @@
 
 ## Phase 2: User Story 1 — change a field on a record page (P1)
 
-- [ ] T011 [US1] `src/components/inline-field.tsx` (FR-006–FR-014, FR-016, FR-027–FR-029): plan "Client":
+- [X] T011 [US1] `src/components/inline-field.tsx` (FR-006–FR-014, FR-016, FR-027–FR-029): plan "Client":
   - trigger kinds (value button, link + pencil, "Add…");
   - editors per kind;
   - Enter, Shift+Enter, blur, select-change and toggle commits; Escape;
@@ -86,33 +86,33 @@
   - the toast with Undo;
   - focus return and the count-heading fallback;
   - 44 px below `md`.
-- [ ] T012 [US1] `src/components/inline-details.tsx` (FR-001, FR-025):
+- [X] T012 [US1] `src/components/inline-details.tsx` (FR-001, FR-025):
   - the record page `dl`, with `loaded` from `formValues`;
   - all active custom fields in order, empty ones as "Add…"; empty built-in units as "Add…";
   - read-only rows stay plain;
   - remove `customDetails` from `custom-values.tsx` once its last caller is gone.
-- [ ] T013 [P] [US1] Person page `src/app/(app)/people/[id]/page.tsx`: the header name as `InlineField` (unit `name`);
+- [X] T013 [P] [US1] Person page `src/app/(app)/people/[id]/page.tsx`: the header name as `InlineField` (unit `name`);
   `InlineDetails` for email, phone, job title, company (record picker, type company) and custom fields. The Edit
   button stays (FR-004).
-- [ ] T014 [P] [US1] Company page `src/app/(app)/companies/[id]/page.tsx` and `research-panel.tsx`:
+- [X] T014 [P] [US1] Company page `src/app/(app)/companies/[id]/page.tsx` and `research-panel.tsx`:
   - the header name; website, phone and city inline; NIP read-only (decision 7);
   - the description inline in `ResearchPanel` (multi-line), keeping the research note when sources exist;
   - the registry facts untouched.
-- [ ] T015 [P] [US1] Deal page `src/app/(app)/deals/[id]/page.tsx`:
+- [X] T015 [P] [US1] Deal page `src/app/(app)/deals/[id]/page.tsx`:
   - the header title; amount (money), owner (member select: active members, plus the current deactivated one,
     plus "Unassigned"), company, contact (searcher `searchDealPeopleAction`, scope = the deal's company) and expected
     close inline;
   - lost reason inline only in a lost stage; closed date read-only;
   - `DealStage` unchanged (FR-024).
-- [ ] T016 [US1] Task page (FR-004, A1):
+- [X] T016 [US1] Task page (FR-004, A1):
   - rewrite `src/app/(app)/tasks/[id]/page.tsx` as a read view: `PageHeader` with the title as `InlineField`, Delete,
     and an Edit link (`tasks.editTitle`) to `/tasks/[id]/edit`; a details section with `TaskCheckbox`, due, assignee,
     related record (record picker over person, company, deal) and the custom fields;
   - new `src/app/(app)/tasks/[id]/edit/page.tsx` with today's `TaskForm`, returning to `/tasks/[id]`;
   - the History section comes in T021.
-- [ ] T017 [P] [US1] Messages: the plan's keys in `messages/en.json` and `messages/pl.json` (FR-031). Check the Polish
+- [X] T017 [P] [US1] Messages: the plan's keys in `messages/en.json` and `messages/pl.json` (FR-031). Check the Polish
   strings at 320 px in T031.
-- [ ] T018 [US1] Test, e2e `e2e/inline-edit.spec.ts` "record pages" (US1 1–9, FR-006–FR-012, FR-016):
+- [X] T018 [US1] Test, e2e `e2e/inline-edit.spec.ts` "record pages" (US1 1–9, FR-006–FR-012, FR-016):
   - person phone: Enter saves, toast, value stored, then Undo restores it and the timeline entry is gone;
   - blur saves (Tab away); Escape cancels and focus returns to the trigger;
   - unchanged value: no request (count the action calls through the page's request log), no toast;
@@ -127,7 +127,7 @@
 
 ## Phase 3: User Story 2 — never overwrite (P1)
 
-- [ ] T019 [US2] Test, e2e "conflict" (US2 1–6, FR-013–FR-015, SC-002):
+- [X] T019 [US2] Test, e2e "conflict" (US2 1–6, FR-013–FR-015, SC-002):
   - two contexts on one company: A saves the city, then B saves another city → the conflict line with A's value, the
     database keeps A's; B's second Enter saves;
   - B presses Escape instead → A's value shows;
@@ -137,7 +137,7 @@
 
 ## Phase 4: User Story 3 — history (P1)
 
-- [ ] T020 [US3] `src/components/change-entries.tsx` (FR-019):
+- [X] T020 [US3] `src/components/change-entries.tsx` (FR-019):
   - move the change rendering out of `timeline.tsx`;
   - the `inline` title "Edited" with `Pencil`;
   - the group key gains the source and the actor (`voiceChangesFor` in `src/lib/extraction/read.ts` also selects
@@ -146,9 +146,9 @@
   - `changeNames()` for linked records and members (one query per kind), "—" for deleted ones, replacing
     `linkChanged`;
   - `Timeline` uses it.
-- [ ] T021 [US3] Task History section on `src/app/(app)/tasks/[id]/page.tsx` (FR-020): `voiceChangesFor(task.id)`
+- [X] T021 [US3] Task History section on `src/app/(app)/tasks/[id]/page.tsx` (FR-020): `voiceChangesFor(task.id)`
   rendered with `change-entries.tsx`, newest first, and `EmptyState compact` when there are none.
-- [ ] T022 [US3] Test, e2e "history" (US3 1–4):
+- [X] T022 [US3] Test, e2e "history" (US3 1–4):
   - one inline edit per record type plus a custom select and a money field → "Edited · {member} · {label}: {before} →
     {after}" with formatted values and option labels;
   - a deal owner change shows both member names, and a contact change shows both person names;
@@ -158,18 +158,18 @@
 
 ## Phase 5: User Story 4 — list cells (P2)
 
-- [ ] T023 [US4] `src/components/views/view-table.tsx` (FR-002, FR-021–FR-023):
+- [X] T023 [US4] `src/components/views/view-table.tsx` (FR-002, FR-021–FR-023):
   - the `edit` prop: editable columns through `unitForColumn` and the row condition, the cell content as `display`,
     `variant="cell"`;
   - the name column untouched;
   - the list selects in `src/lib/people.ts`, `src/lib/deals.ts`, `src/lib/tasks.ts` (and `companies.ts` if needed)
     gain the raw columns `formValues` needs (plan "Lists");
   - the count headings get `tabIndex={-1}` for the focus fallback.
-- [ ] T024 [US4] List pages `src/app/(app)/{people,companies,deals,tasks}/page.tsx`:
+- [X] T024 [US4] List pages `src/app/(app)/{people,companies,deals,tasks}/page.tsx`:
   - pass `edit` (members from `activeMembers()`, the edit hrefs);
   - Deals: `cells.stageId` renders `StageSelect` + `useDealMove` with the row's pipeline stages (FR-024) in a small
     client wrapper next to `deal-move.tsx`.
-- [ ] T025 [US4] Test, e2e "lists" (US4 1–6):
+- [X] T025 [US4] Test, e2e "lists" (US4 1–6):
   - People: the email cell link has an `href` `mailto:` and its pencil opens the editor, so a tap on the link starts
     no editor; tapping the name navigates and starts no editor;
   - Companies: city cell Enter; Deals list: expected close via the date input; Tasks: due cell;
@@ -181,7 +181,7 @@
 
 ## Phase 6: User Story 5 — empty custom fields (P2)
 
-- [ ] T026 [US5] Test, e2e "empty custom fields" (US5 1–5, FR-025):
+- [X] T026 [US5] Test, e2e "empty custom fields" (US5 1–5, FR-025):
   - one active person field per type (text, number, money, date, select, multi-select, checkbox, URL, email, phone)
     shows "Add…" on a person without values; each is filled once and stored;
   - the checkbox saves on toggle;
@@ -192,31 +192,31 @@
 
 ## Phase 7: User Story 6 — phone, keyboard, accessibility (P2)
 
-- [ ] T027 [US6] Test, e2e "forbidden fields" (FR-003, decision 7):
+- [X] T027 [US6] Test, e2e "forbidden fields" (FR-003, decision 7):
   - on a company with registry facts (seeded by SQL), NIP, REGON, KRS, legal name, legal form, PKD, address, VAT
     status, sources and checked-at have no edit control;
   - the deal page has none for pipeline and closed date;
   - the Companies list has none in the people, NIP and registry columns;
   - the Deals list has none for pipeline and closed date;
   - no list has one in the name column or the created/updated columns.
-- [ ] T028 [US6] Test, e2e "keyboard" (US6 3, FR-027): keyboard only on a deal page:
+- [X] T028 [US6] Test, e2e "keyboard" (US6 3, FR-027): keyboard only on a deal page:
   - Tab to the amount trigger, Enter, type, Tab to the currency, choose, Enter → saved, with focus on the trigger;
   - Escape on another field → focus back;
   - the visible focus ring is present (`:focus-visible` outline width ≥ 2 px);
   - Enter during composition (a dispatched `keydown` with `isComposing`) does not save.
-- [ ] T029 [US6] Test, e2e "mobile 390" (US6 1–2, FR-029):
+- [X] T029 [US6] Test, e2e "mobile 390" (US6 1–2, FR-029):
   - a `hasTouch`, `isMobile` context at 390 × 844: edit a text, a member select, a date and a money field on a deal
     page, and a list cell on People;
   - every trigger and editor control has a bounding box ≥ 44 × 44;
   - inputs carry the expected `type`/`inputmode`/`enterkeyhint`;
   - `document.documentElement.scrollWidth <= innerWidth` with an editor open.
-- [ ] T030 [US6] Test, e2e "axe" (FR-028, FR-030, SC-005):
+- [X] T030 [US6] Test, e2e "axe" (FR-028, FR-030, SC-005):
   - `@axe-core/playwright` in light and dark at 390 and 1440 px on the person page and the People list, with an editor
     open, with a field error, and with a conflict line;
   - the error and conflict messages are referenced by the input's `aria-describedby`;
   - the toast region announces the save;
   - `reducedMotion: "reduce"` set.
-- [ ] T031 Test, responsive (FR-029, SC-005, DESIGN.md §5): `e2e/responsive.spec.ts` adds `/tasks/[id]` and
+- [X] T031 Test, responsive (FR-029, SC-005, DESIGN.md §5): `e2e/responsive.spec.ts` adds `/tasks/[id]` and
   `/tasks/[id]/edit`. At each of 320, 390, 768, 1024, 1440 and 1920 px:
   - open the longest-label custom field editor on the seeded company page and a cell editor on `/companies?cols=…`;
   - assert no sideways page scroll;
@@ -225,16 +225,16 @@
 
 ## Phase 8: Polish and close
 
-- [ ] T032 Measure SC-001 and SC-006 on the local stack:
+- [X] T032 Measure SC-001 and SC-006 on the local stack:
   - 50 sequential inline saves through the UI, timing from Enter to the toast (p95 ≤ 1 s);
   - the server time of `saveFieldAction` (p95 ≤ 300 ms, from a temporary `performance.now()` log removed afterwards);
   - record the numbers in research.md.
-- [ ] T033 Docs:
+- [X] T033 Docs:
   - `AGENTS.md`: Layout gains `src/lib/inline-edit.ts` (the unit catalog is the only path from a field name to columns,
     and the `inline` change source), `components/inline-field.tsx` and `inline-details.tsx`;
   - Conventions gains "single-field saves go through `saveFieldAction`; new editable fields are added to `UNITS`";
   - copy `inline-field.tsx` as the reference component to `../design-system/components/`.
-- [ ] T034 Security gate (constitution II):
+- [X] T034 Security gate (constitution II):
   - differential review;
   - Semgrep;
   - security review against SR-001…SR-012 and AC-1…AC-15, with manual probes through a modified client (forged
@@ -243,7 +243,7 @@
   - `pnpm audit` (no new package expected);
   - note the assistant's existing deal lock order (research.md);
   - no high or critical finding left open.
-- [ ] T035 UI review and full checks:
+- [X] T035 UI review and full checks:
   - `impeccable` or `web-design-guidelines` and `accessibility-review` on the record pages and lists, in light and
     dark;
   - then `pnpm lint && pnpm typecheck && pnpm test && pnpm test:db && pnpm test:smoke && pnpm test:e2e`, all green.

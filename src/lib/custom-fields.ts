@@ -242,6 +242,18 @@ export async function saveCustom(conn: Conn, entity: CustomEntity, id: string, v
   );
 }
 
+/**
+ * 016: writes one field's value (null removes the key) inside the caller's transaction; other values stay. False when
+ * the field is no longer active for this record type (archived meanwhile) or the record is gone: nothing is written.
+ */
+export async function saveCustomField(conn: Conn, entity: CustomEntity, id: string, fieldId: string, value: unknown) {
+  const table = TABLES[entity];
+  const custom = value === null ? sql`${table.custom} - ${fieldId}::text` : sql`${table.custom} || jsonb_build_object(${fieldId}::text, ${JSON.stringify(value)}::jsonb)`;
+  const active = sql`exists (select 1 from ${customField} where ${customField.id} = ${fieldId} and ${customField.entity} = ${entity} and ${customField.archivedAt} is null)`;
+  const rows = await conn.update(table).set({ custom, updatedAt: new Date() }).where(and(eq(table.id, id), active)).returning({ id: table.id });
+  return rows.length > 0;
+}
+
 // --- Definitions (US1, US3) ---
 
 const label = z.string().trim().min(1, "required").max(CUSTOM_MAX.label, "too_long");

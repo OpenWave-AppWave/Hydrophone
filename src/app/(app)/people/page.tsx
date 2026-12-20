@@ -48,7 +48,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
       <ListView entity="person" path="/people" view={view} userId={user.id} />
       <ListSearch label={t("people.search")} help={t("people.searchHelp")} q={q} />
       <section aria-labelledby="people-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
-        <h2 id="people-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
+        <h2 id="people-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("people.count", { count: result.total })}
         </h2>
         {result.total === 0 ? (
@@ -94,6 +94,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
                   </Link>
                 ),
             }}
+            edit={{ type: "person", countId: "people-count", extra: (p, unit) => (unit === "companyId" ? { currentLabel: p.companyName ?? undefined } : {}) }}
           />
         )}
         <Pager path="/people" params={view.query} page={result.page} pages={result.pages} />

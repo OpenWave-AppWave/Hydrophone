@@ -19,6 +19,8 @@ test("add a person, find them by part of the name, open and edit them", async ({
   await page.getByRole("link", { name: `Łukasz Nowak${t}` }).click();
 
   await page.getByRole("link", { name: "Edit person" }).click();
+  // The record page has its own "Add Phone" (016): fill only once the form is open.
+  await expect(page).toHaveURL(/\/edit$/);
   await page.getByLabel("Phone").fill("+48 600 100 200");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(toast(page, "Changes saved")).toBeVisible();

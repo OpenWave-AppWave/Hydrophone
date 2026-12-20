@@ -98,17 +98,18 @@ test("the Tasks page filters by assignee, status and due date in the URL (old li
   await expect(page).toHaveURL(/view=all&f=/);
   await expect(titles()).toHaveText([`Now ${t}`, `Theirs ${t}`]);
 
+  // 016: the task page is a read view; its Edit link opens the form, which returns to it.
   await list.getByRole("link", { name: `Theirs ${t}` }).click();
+  await page.getByRole("link", { name: "Edit task" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Edit task" })).toBeVisible();
   await page.getByLabel("Task", { exact: true }).fill(`Renamed ${t}`);
   await page.getByLabel("Time").fill("14:00");
   await page.getByLabel("Assigned to").selectOption({ label: member.name });
   await page.getByRole("button", { name: "Save task" }).click();
   await expect(toast(page, "Task saved")).toBeVisible();
-  await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByRole("link", { name: `Renamed ${t}` })).toBeVisible();
+  await expect(page).toHaveURL(/\/tasks\/[\da-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`Renamed ${t}`);
 
-  await page.getByRole("link", { name: `Renamed ${t}` }).click();
   await page.getByRole("button", { name: "Delete task" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete task" }).click();
   await expect(toast(page, `Renamed ${t} deleted`)).toBeVisible();

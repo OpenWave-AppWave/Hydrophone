@@ -91,6 +91,14 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - `src/lib/research`: the web part of company research (013): settings (GUS key, web research switch), prompts, the
   `company-research` job (`run.ts`: web search on the company's domain, then a tool-less summary) and
   start/confirm/dismiss of the proposal (`apply.ts`, table `company_research`).
+- `src/lib/inline-edit.ts`: inline editing (016): `UNITS`, the catalog of field units per record type, is the only path
+  from a field name to columns (plus active custom fields as `cf:<id>`); `saveField` locks the row, compares the unit
+  with the loaded value (per-field conflict), parses with the Edit form's schema, writes through the `update*` functions
+  and records `voice_change` rows with source `inline`; `undoField` opens the sealed single-use token. Actions in
+  `src/app/(app)/inline/actions.ts`; canonical form strings from `formValues` (`extraction/context.ts`). Browser side:
+  `components/inline-field.tsx` (app-agnostic, save/Undo through props), `crm-field.tsx` (binds the actions and record
+  pickers), `inline-details.tsx` (record pages' details and `inlineKit` for list cells), history lines in
+  `change-entries.tsx` (values by `lib/field-text.ts`).
 - `src/worker`: the pg-boss worker (heartbeat for the container healthcheck).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md (copied from
   `../design-system/components`).
@@ -122,6 +130,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Every outbound connection to a user-supplied host goes through `resolvePublicHost` (`net-guard.ts`).
 - Server Actions that wait on the network are listed in `LONG_ACTIONS` (`src/app/api/run/registry.ts`) and called from
   the browser with `runLong("<name>", …)`: Next.js runs Server Actions one at a time per tab.
+- Single-field saves go through `saveFieldAction` (`src/app/(app)/inline/actions.ts`); a new inline-editable field is
+  an entry in `UNITS` (`src/lib/inline-edit.ts`), never a new action. The task page is a read view; its form is
+  `/tasks/[id]/edit`.
 - AI-proposed CRM changes are never written without the member confirming a preview; the note and transcript are saved
   at once.
 - Registry hosts (MF VAT list, KRS, GUS) are fixed constants; test overrides (`VAT_API_URL`, `KRS_API_URL`,

@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import { cache } from "react";
 import { z } from "zod";
-import { customDetails } from "@/components/custom-values";
+import { CrmField } from "@/components/crm-field";
 import { DeleteRecord } from "@/components/delete-record";
+import { InlineDetails, inlineKit } from "@/components/inline-details";
 import { InsightsSection } from "@/components/insights/insights-section";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
-import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { getDeal } from "@/lib/deals";
 import { activePipelines } from "@/lib/pipelines";
@@ -39,21 +39,18 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const link = "font-medium text-brand-ink underline-offset-4 hover:underline";
   const amount = found.amountMinor !== null && format.number(found.amountMinor / 100, { style: "currency", currency: found.currency });
   const day = (value: string) => format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-  const details: [string, ReactNode][] = [
-    [t("deals.fields.amount"), amount && <span className="tabular-nums">{amount}</span>],
-    [t("deals.fields.owner"), found.ownerName],
-    [t("deals.fields.company"), found.companyId && <Link href={`/companies/${found.companyId}`} className={link}>{found.companyName}</Link>],
-    [t("deals.fields.person"), found.personId && <Link href={`/people/${found.personId}`} className={link}>{fullName({ firstName: found.personFirstName ?? "", lastName: found.personLastName })}</Link>],
-    [t("deals.fields.expectedClose"), found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span>],
-    ...(found.closedAt ? ([[t("deals.fields.closedAt"), <span key="closed" className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span>]] as [string, ReactNode][]) : []),
-    ...(found.stageKind === "lost" ? ([[t("deals.fields.lostReason"), found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span>]] as [string, ReactNode][]) : []),
-    ...(await customDetails(await activeFields("deal"), found.custom)),
-  ];
+  const { props } = await inlineKit("deal");
+  const editHref = `/deals/${found.id}/edit`;
+  const personName = fullName({ firstName: found.personFirstName ?? "", lastName: found.personLastName });
 
   return (
     <div className="grid gap-6">
       <PageHeader
-        title={<span className="[overflow-wrap:anywhere]">{found.title}</span>}
+        title={
+          <span className="[overflow-wrap:anywhere]">
+            <CrmField key={`deal:${found.id}:title`} {...props(found, "title", found.title, { editHref })!} />
+          </span>
+        }
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StageBadge kind={found.stageKind} label={`${found.pipelineName} · ${found.stageName}`} />
@@ -76,25 +73,29 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
       />
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-4">
-        <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
-          <h2 id="details-title" className="text-base font-semibold">
-            {t("deals.details")}
-          </h2>
+        <InlineDetails
+          type="deal"
+          row={found}
+          title={t("deals.details")}
+          editHref={editHref}
+          items={[
+            { field: "amount", display: amount && <span className="tabular-nums">{amount}</span> },
+            { field: "ownerId", display: found.ownerName, extra: { currentLabel: found.ownerName ?? undefined } },
+            { field: "companyId", display: found.companyId && <Link href={`/companies/${found.companyId}`} className={link}>{found.companyName}</Link>, extra: { currentLabel: found.companyName ?? undefined } },
+            { field: "personId", display: found.personId && <Link href={`/people/${found.personId}`} className={link}>{personName}</Link>, extra: { currentLabel: personName, scope: found.companyId ?? "" } },
+            { field: "expectedClose", display: found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span> },
+            ...(found.closedAt ? [{ label: t("deals.fields.closedAt"), value: <span className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span> }] : []),
+            // Lost reason only in a lost stage (unit condition).
+            ...(found.stageKind === "lost" ? [{ field: "lostReason", display: found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span> }] : []),
+          ]}
+        >
           <div className="grid gap-1.5">
             <label htmlFor="deal-stage" className="text-xs text-muted-foreground">
               {t("deals.fields.stage")}
             </label>
             <DealStage deal={found} stages={stages} label={t("deals.fields.stage")} />
           </div>
-          <dl className="grid gap-3 text-sm">
-            {details.map(([label, value], i) => (
-              <div key={i} className="grid gap-0.5">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("deals.none")}</span>}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        </InlineDetails>
         <TasksSection link={{ dealId: found.id }} memberId={user.id} />
         </div>
         <div className="grid min-w-0 gap-4">

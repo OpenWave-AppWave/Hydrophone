@@ -69,7 +69,7 @@ async function TaskView({ params, userId }: { params: Params; userId: string }) 
     <>
       <ListView entity="task" path="/tasks" view={view} userId={userId} />
       <section aria-labelledby="tasks-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
-        <h2 id="tasks-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
+        <h2 id="tasks-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("tasks.count", { count: result.total })}
         </h2>
         {result.total === 0 ? (
@@ -118,6 +118,7 @@ async function TaskView({ params, userId }: { params: Params; userId: string }) 
                 );
               },
             }}
+            edit={{ type: "task", countId: "tasks-count", extra: (r, unit) => (unit === "record" ? { currentLabel: taskRecord(r)?.name } : unit === "assigneeId" ? { currentLabel: r.assigneeName ?? undefined } : {}) }}
           />
         )}
         <Pager path="/tasks" params={view.query} page={result.page} pages={result.pages} />

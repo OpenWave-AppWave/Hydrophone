@@ -572,7 +572,9 @@
     "assistant_no_key": "Asystent potrzebuje klucza OpenRouter.",
     "assistant_used_up": "Limit rozmów na dziś wykorzystany.",
     "assistant_busy": "Masz już otwartą rozmowę w innej karcie.",
-    "busy": "Asystent jeszcze odpowiada."
+    "busy": "Asystent jeszcze odpowiada.",
+    "not_editable": "Tego pola nie można tu zmienić.",
+    "record_invalid": "Najpierw popraw inne pole tego rekordu."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -856,7 +858,8 @@
       "dueDate": "Termin",
       "dueTime": "Godzina",
       "assignee": "Przypisane do",
-      "link": "Dotyczy"
+      "link": "Dotyczy",
+      "noLink": "Bez powiązania"
     },
     "unassigned": "Nikt",
     "filters": {
@@ -894,7 +897,10 @@
       "button": "Otwórz Hydrophone",
       "fallback": "Jeśli przycisk nie działa, otwórz ten adres:",
       "footer": "Dostajesz tę wiadomość, bo masz zadania z terminem. Wyłączysz ją na stronie Konto: {url}"
-    }
+    },
+    "history": "Historia",
+    "historyEmpty": "Brak zmian",
+    "details": "Szczegóły"
   },
   "voice": {
     "record": "Nagraj notatkę głosową",
@@ -1075,12 +1081,12 @@
       "created": "Utworzono z notatki głosowej",
       "changed": "Zmieniono z notatki głosowej",
       "field": "{field}: {before} → {after}",
-      "linkChanged": "{field}: zmieniono",
       "fromVoice": "z notatki głosowej",
       "assistantChanged": "Zmienione przez asystenta",
       "assistantCreated": "Utworzone przez asystenta",
       "viaVoice": "potwierdzone głosem",
-      "viaTap": "potwierdzone dotknięciem"
+      "viaTap": "potwierdzone dotknięciem",
+      "inlineChanged": "Edytowano"
     },
     "live": {
       "region": "Transkrypcja na żywo",
@@ -1921,5 +1927,18 @@
         "not_configured": "Asystent potrzebuje klucza OpenRouter."
       }
     }
+  },
+  "inline": {
+    "edit": "Edytuj: {field}",
+    "add": "Dodaj: {field}",
+    "addShort": "Dodaj…",
+    "saving": "Zapisywanie…",
+    "saved": "Zapisano: {field}",
+    "undone": "Przywrócono: {field}",
+    "conflict": "Ktoś w międzyczasie to zmienił. Teraz: {value}. Zapisz ponownie, aby zastąpić, lub naciśnij Escape, aby zostawić.",
+    "empty": "puste",
+    "openEdit": "Otwórz edycję",
+    "undoChanged": "To pole zmieniło się w międzyczasie, więc nic nie cofnięto.",
+    "undoExpired": "Cofnięcie nie jest już dostępne."
   }
 }

@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { company, deal, person, pipelineStage } from "@/db/schema";
-import type { StageKind } from "@/lib/crm-constants";
+import { company, deal, person, pipelineStage, task } from "@/db/schema";
+import type { CustomFieldDef, StageKind } from "@/lib/crm-constants";
 import { fullName } from "@/lib/crm-input";
 import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
@@ -164,57 +164,62 @@ export async function buildContext(transcript: string, parent: NoteParentIds): P
   return { records, home: records.find((r) => r.id === home)?.alias ?? null, stages: stages.map((s, i) => ({ ...s, alias: `S${i + 1}` })) };
 }
 
+/** 016: a record type with an Edit form (`currentValues`, inline fields). */
+export type FormType = RecordType | "task";
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+/**
+ * The Edit form's strings for a stored row (custom fields as `cf:<id>`, `.` decimals, `HH:MM` times): the one
+ * canonical form that record pages, list cells and the inline save compare (016 SE-2).
+ */
+export function formValues(type: FormType, raw: Record<string, unknown>, fields: CustomFieldDef[]): Record<string, string> {
+  const custom = customFormValues(fields, (raw.custom ?? {}) as Record<string, unknown>);
+  if (type === "person") return { firstName: str(raw.firstName), lastName: str(raw.lastName), email: str(raw.email), phone: str(raw.phone), title: str(raw.title), companyId: str(raw.companyId), ...custom };
+  if (type === "company") return { name: str(raw.name), website: str(raw.website), phone: str(raw.phone), city: str(raw.city), nip: str(raw.nip), description: str(raw.description), ...custom };
+  if (type === "task") {
+    return { title: str(raw.title), dueDate: str(raw.dueDate), dueTime: str(raw.dueTime).slice(0, 5), assigneeId: str(raw.assigneeId), personId: str(raw.personId), companyId: str(raw.companyId), dealId: str(raw.dealId), ...custom };
+  }
+  return {
+    title: str(raw.title),
+    amount: amountInput((raw.amountMinor ?? null) as number | null),
+    currency: str(raw.currency),
+    pipelineId: str(raw.pipelineId),
+    stageId: str(raw.stageId),
+    ownerId: str(raw.ownerId),
+    companyId: str(raw.companyId),
+    personId: str(raw.personId),
+    expectedClose: str(raw.expectedClose),
+    lostReason: str(raw.lostReason),
+    ...custom,
+  };
+}
+
 /**
  * A record's current values as the manual form holds them (strings, custom fields as `cf:<id>`) and as stored (`raw`,
  * custom values in `raw.custom`); `lock` takes a row lock for a confirm. Null when the record is gone.
  */
-export async function currentValues(conn: Conn, type: RecordType, id: string, lock = false): Promise<{ raw: Record<string, unknown>; form: Record<string, string> } | null> {
-  if (type === "person") {
-    const query = conn.select({ ...personColumns, title: person.title, custom: person.custom }).from(person).where(eq(person.id, id));
-    const [raw] = await (lock ? query.for("update") : query);
-    if (!raw) return null;
-    const form = {
-      firstName: raw.firstName,
-      lastName: raw.lastName ?? "",
-      email: raw.email ?? "",
-      phone: raw.phone ?? "",
-      title: raw.title ?? "",
-      companyId: raw.companyId ?? "",
-      ...customFormValues(await activeFields("person"), raw.custom),
-    };
-    return { raw, form };
-  }
-  if (type === "company") {
-    // 013: NIP and description are not voice fields; carried along so an update keeps them (FR-015).
-    const query = conn
-      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, nip: company.nip, description: company.description, custom: company.custom })
-      .from(company)
-      .where(eq(company.id, id));
-    const [raw] = await (lock ? query.for("update") : query);
-    if (!raw) return null;
-    const form = { name: raw.name, website: raw.website ?? "", phone: raw.phone ?? "", city: raw.city ?? "", nip: raw.nip ?? "", description: raw.description ?? "" };
-    return { raw, form: { ...form, ...customFormValues(await activeFields("company"), raw.custom) } };
-  }
-  const query = conn
-    .select({ ...dealColumns, ownerId: deal.ownerId, expectedClose: deal.expectedClose, closedAt: deal.closedAt, lostReason: deal.lostReason, custom: deal.custom })
-    .from(deal)
-    .where(eq(deal.id, id));
-  const [raw] = await (lock ? query.for("update") : query);
+export async function currentValues(conn: Conn, type: FormType, id: string, lock = false): Promise<{ raw: Record<string, unknown>; form: Record<string, string> } | null> {
+  const query =
+    type === "person"
+      ? conn.select({ ...personColumns, title: person.title, custom: person.custom }).from(person).where(eq(person.id, id))
+      : type === "company"
+        ? // 013: NIP and description are not voice fields; carried along so an update keeps them (FR-015).
+          conn
+            .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, nip: company.nip, description: company.description, custom: company.custom })
+            .from(company)
+            .where(eq(company.id, id))
+        : type === "task"
+          ? conn
+              .select({ id: task.id, title: task.title, dueDate: task.dueDate, dueTime: task.dueTime, doneAt: task.doneAt, assigneeId: task.assigneeId, personId: task.personId, companyId: task.companyId, dealId: task.dealId, custom: task.custom })
+              .from(task)
+              .where(eq(task.id, id))
+          : conn
+              .select({ ...dealColumns, ownerId: deal.ownerId, expectedClose: deal.expectedClose, closedAt: deal.closedAt, lostReason: deal.lostReason, custom: deal.custom })
+              .from(deal)
+              .where(eq(deal.id, id));
+  const [raw] = (await (lock ? query.for("update") : query)) as Record<string, unknown>[];
   if (!raw) return null;
-  const form = {
-    title: raw.title,
-    amount: amountInput(raw.amountMinor),
-    currency: raw.currency,
-    pipelineId: raw.pipelineId,
-    stageId: raw.stageId,
-    ownerId: raw.ownerId ?? "",
-    companyId: raw.companyId ?? "",
-    personId: raw.personId ?? "",
-    expectedClose: raw.expectedClose ?? "",
-    lostReason: raw.lostReason ?? "",
-    ...customFormValues(await activeFields("deal"), raw.custom),
-  };
-  return { raw, form };
+  return { raw, form: formValues(type, raw, await activeFields(type)) };
 }
 
 /** Existing people with the same email or full name, or companies with the same name (case-insensitive): never a silent duplicate. */

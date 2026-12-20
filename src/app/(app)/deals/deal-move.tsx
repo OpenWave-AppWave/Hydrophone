@@ -131,13 +131,13 @@ export function StageSelect({
   );
 }
 
-/** The deal page's stage control, among the stages of the deal's pipeline. */
-export function DealStage({ deal, stages, label }: { deal: Movable; stages: StageOption[]; label: string }) {
+/** The deal page's (and the Deals list's, 016 FR-024) stage control, among the stages of the deal's pipeline. */
+export function DealStage({ deal, stages, label, id = "deal-stage", className = "w-full max-md:h-11" }: { deal: Movable; stages: StageOption[]; label: string; id?: string; className?: string }) {
   const [stageId, setStageId] = useOptimistic(deal.stageId);
   const { move, dialog, pending } = useDealMove(stages, (_, to) => setStageId(to));
   return (
     <>
-      <StageSelect id="deal-stage" deal={{ ...deal, stageId }} stages={stages} label={label} disabled={pending} onMove={(to) => move(deal, to)} className="w-full max-md:h-11" />
+      <StageSelect id={id || undefined} deal={{ ...deal, stageId }} stages={stages} label={label} disabled={pending} onMove={(to) => move(deal, to)} className={className} />
       {dialog}
     </>
   );

@@ -20,6 +20,7 @@ import { boardPipeline, clearHref, encodeFilters, listHref } from "@/lib/views/c
 import { resolveView, viewList } from "@/lib/views/resolve";
 import { warsawToday } from "@/lib/warsaw";
 import { Board } from "./board";
+import { DealStage } from "./deal-move";
 import { StageBadge } from "./stage-badge";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -134,7 +135,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
       <ListView entity="deal" path="/deals" view={view} userId={user.id} />
       {toolbar}
       <section aria-labelledby="deals-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
-        <h2 id="deals-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
+        <h2 id="deals-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("deals.count", { count: result.total })}
         </h2>
         {result.total === 0 ? (
@@ -165,7 +166,11 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
             )}
             cells={{
               pipelineId: (d) => d.pipelineName,
-              stageId: (d) => <StageBadge kind={d.stageKind} label={d.stageName} />,
+              // FR-024: 008's move (lost reason dialog, Undo, stage history), within the deal's pipeline.
+              stageId: (d) => {
+                const stages = pipelines.find((p) => p.id === d.pipelineId)?.stages;
+                return stages ? <DealStage deal={d} stages={stages} label={t("deals.stageFor", { name: d.title })} id="" className="min-w-36 max-md:h-11" /> : <StageBadge kind={d.stageKind} label={d.stageName} />;
+              },
               amount: (d) => money(d.amountMinor, d.currency),
               companyId: (d) =>
                 d.companyId && (
@@ -180,6 +185,18 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
                   </Link>
                 ),
               ownerId: (d) => d.ownerName,
+            }}
+            edit={{
+              type: "deal",
+              countId: "deals-count",
+              extra: (d, unit) =>
+                unit === "companyId"
+                  ? { currentLabel: d.companyName ?? undefined }
+                  : unit === "personId"
+                    ? { currentLabel: fullName({ firstName: d.personFirstName ?? "", lastName: d.personLastName }), scope: d.companyId ?? "" }
+                    : unit === "ownerId"
+                      ? { currentLabel: d.ownerName ?? undefined }
+                      : {},
             }}
           />
         )}

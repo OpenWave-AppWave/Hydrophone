@@ -71,7 +71,6 @@ const parentOf = (entry: RefEntry | null) => ({ personId: entry?.type === "perso
 // --- per kind: data the pending change carries ---
 
 type TaskForm = z.input<typeof taskInput>;
-type TaskRow = { id: string; title: string; dueDate: string | null; dueTime: string | null; doneAt: Date | null; assigneeId: string | null; personId: string | null; companyId: string | null; dealId: string | null };
 export type ChangeData =
   | { kind: "create_task"; form: TaskForm }
   | { kind: "complete_tasks"; ids: string[] }
@@ -80,20 +79,9 @@ export type ChangeData =
   | { kind: "update_deal"; id: string; changes: Record<string, string>; before: Record<string, unknown> }
   | { kind: "add_note"; parent: { type: "person" | "company" | "deal"; id: string }; body: string };
 
-async function taskRow(id: string): Promise<TaskRow | null> {
-  const [row] = await db.select({ id: task.id, title: task.title, dueDate: task.dueDate, dueTime: task.dueTime, doneAt: task.doneAt, assigneeId: task.assigneeId, personId: task.personId, companyId: task.companyId, dealId: task.dealId }).from(task).where(eq(task.id, id));
-  return row ?? null;
-}
-const formOf = (t: TaskRow, change: Partial<TaskForm>): TaskForm => ({
-  title: t.title,
-  dueDate: t.dueDate ?? "",
-  dueTime: t.dueTime?.slice(0, 5) ?? "",
-  assigneeId: t.assigneeId ?? "",
-  personId: t.personId ?? "",
-  companyId: t.companyId ?? "",
-  dealId: t.dealId ?? "",
-  ...change,
-});
+type TaskRow = { id: string; title: string; dueDate: string | null; dueTime: string | null; doneAt: Date | null };
+/** The task as stored and as its form holds it (016: the shared `currentValues`). */
+const taskValues = (id: string) => currentValues(db, "task", id) as Promise<{ raw: TaskRow; form: TaskForm } | null>;
 
 const date = z.iso.date().describe("YYYY-MM-DD");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe("HH:MM");
@@ -130,7 +118,7 @@ export const PROPOSE_TOOLS = [
     async run(ctx, args) {
       const entries = [...new Set(args.tasks)].map((r) => resolve(ctx.refs, r, ["task"]));
       if (entries.some((e) => !e)) return unknownRef;
-      const rows = await Promise.all(entries.map((e) => taskRow(e!.id)));
+      const rows = (await Promise.all(entries.map((e) => taskValues(e!.id)))).map((v) => v?.raw);
       if (rows.some((r) => !r)) return { data: { error: "not_found" } };
       if (rows.some((r) => r!.doneAt)) return { data: { error: "already_done" } };
       return propose({
@@ -150,10 +138,11 @@ export const PROPOSE_TOOLS = [
     async run(ctx, args) {
       const entry = resolve(ctx.refs, args.task, ["task"]);
       if (!entry) return unknownRef;
-      const current = await taskRow(entry.id);
-      if (!current) return { data: { error: "not_found" } };
+      const values = await taskValues(entry.id);
+      if (!values) return { data: { error: "not_found" } };
+      const current = values.raw;
       if (current.doneAt) return { data: { error: "already_done" } };
-      const form = formOf(current, { dueDate: args.due, ...(args.dueTime !== undefined && { dueTime: args.dueTime }) });
+      const form: TaskForm = { ...values.form, dueDate: args.due, ...(args.dueTime !== undefined && { dueTime: args.dueTime }) };
       const parsed = taskInput.safeParse(form);
       if (!parsed.success) return invalid(z.prettifyError(parsed.error));
       const before = { dueDate: current.dueDate, dueTime: current.dueTime?.slice(0, 5) ?? null };

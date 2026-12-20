@@ -6,7 +6,7 @@ import { defineConfig } from "@playwright/test";
 const SETTINGS_SPECS = ["ai-providers.spec.ts", "voice-notes.spec.ts", "voice-to-crm.spec.ts", "live-voice.spec.ts", "voice-assistant.spec.ts", "voice-realtime.spec.ts", "sales-insights.spec.ts", "company-research.spec.ts", "custom-fields.spec.ts"];
 // Saved views add pipelines for a while, which turns the board's pipeline tabs into a select for the specs that count
 // them: they run after the main project. The page-width check runs there too, once the other specs' records exist.
-const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts"];
+const AFTER_APP = ["saved-views.spec.ts", "responsive.spec.ts", "inline-edit.spec.ts"];
 // Push reminders need the new headless mode: the default headless shell reports notifications as denied (research.md).
 // They run after the settings chain: started at once, they take a worker from the main project and move a11y's /voice
 // audit into the voice specs' transcriptions (the team-wide inbox refreshes every 4 s while one is pending).

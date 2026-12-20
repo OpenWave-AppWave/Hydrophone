@@ -82,7 +82,7 @@ test("a title alone: Lead, mine, no amount; bad amounts and a contact from anoth
   const details = page.getByRole("region", { name: "Details" });
   await expect(details.getByLabel("Stage")).toHaveValue(stageId("Lead"));
   await expect(details).toContainText(member.name);
-  await expect(details).toContainText("AmountNot given");
+  await expect(details).toContainText("AmountAdd…");
 
   // The company select narrows the people, so a mismatch takes a company deleted from under the open form.
   const a = sql(`insert into company (name) values ('Firma A ${t}') returning id;`).trim();

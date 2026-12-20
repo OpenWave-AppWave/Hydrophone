@@ -572,7 +572,9 @@
     "assistant_no_key": "The assistant needs an OpenRouter key.",
     "assistant_used_up": "Today's assistant turns are used up.",
     "assistant_busy": "You already have a conversation open in another tab.",
-    "busy": "The assistant is still answering."
+    "busy": "The assistant is still answering.",
+    "not_editable": "This field cannot be changed here.",
+    "record_invalid": "Another field of this record needs fixing first."
   },
   "offline": {
     "title": "You are offline",
@@ -856,7 +858,8 @@
       "dueDate": "Due date",
       "dueTime": "Time",
       "assignee": "Assigned to",
-      "link": "Linked to"
+      "link": "Linked to",
+      "noLink": "Not linked"
     },
     "unassigned": "Nobody",
     "filters": {
@@ -894,7 +897,10 @@
       "button": "Open Hydrophone",
       "fallback": "If the button does not work, open this address:",
       "footer": "You get this email because you have tasks due. Turn it off on your Account page: {url}"
-    }
+    },
+    "history": "History",
+    "historyEmpty": "No changes yet",
+    "details": "Details"
   },
   "voice": {
     "record": "Record a voice note",
@@ -1075,12 +1081,12 @@
       "created": "Created by voice note",
       "changed": "Changed by voice note",
       "field": "{field}: {before} → {after}",
-      "linkChanged": "{field} changed",
       "fromVoice": "from voice note",
       "assistantChanged": "Changed by the assistant",
       "assistantCreated": "Created by the assistant",
       "viaVoice": "confirmed by voice",
-      "viaTap": "confirmed by tap"
+      "viaTap": "confirmed by tap",
+      "inlineChanged": "Edited"
     },
     "live": {
       "region": "Live transcript",
@@ -1921,5 +1927,18 @@
         "not_configured": "The assistant needs an OpenRouter key."
       }
     }
+  },
+  "inline": {
+    "edit": "Edit {field}",
+    "add": "Add {field}",
+    "addShort": "Add…",
+    "saving": "Saving…",
+    "saved": "{field} saved",
+    "undone": "{field} restored",
+    "conflict": "Someone changed this meanwhile. Now: {value}. Save again to replace it, or press Escape to keep it.",
+    "empty": "empty",
+    "openEdit": "Open the Edit page",
+    "undoChanged": "This field changed since, so nothing was undone.",
+    "undoExpired": "Undo is no longer available."
   }
 }

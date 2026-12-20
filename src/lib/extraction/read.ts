@@ -60,7 +60,7 @@ export function noteProposals(noteId: string) {
     .orderBy(asc(voiceProposal.position));
 }
 
-/** "Changed by voice note" (and 014 "by the assistant") rows of one record, newest first, with who confirmed, the note's record and a deal's currency. */
+/** "Changed by voice note" (014 "by the assistant", 016 "Edited") rows of one record, newest first, with who confirmed, the note's record and a deal's currency. */
 export function voiceChangesFor(recordId: string) {
   return db
     .select({
@@ -70,6 +70,7 @@ export function voiceChangesFor(recordId: string) {
       before: voiceChange.before,
       after: voiceChange.after,
       createdAt: voiceChange.createdAt,
+      actorId: voiceChange.actorId,
       actorName: user.name,
       // 014: changes the assistant wrote, and how the member confirmed them.
       source: voiceChange.source,

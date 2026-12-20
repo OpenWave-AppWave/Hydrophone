@@ -434,7 +434,7 @@ export const voiceProposal = pgTable(
 );
 
 export const VOICE_RECORD_TYPES = ["person", "company", "deal", "task", "note"] as const;
-export const CHANGE_SOURCES = ["note", "assistant"] as const;
+export const CHANGE_SOURCES = ["note", "assistant", "inline"] as const;
 export const CONFIRMED_VIA = ["voice", "tap"] as const;
 /** 009: the lists that have saved views. */
 export const VIEW_ENTITIES = ["person", "company", "deal", "task"] as const;

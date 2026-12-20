@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import { cache } from "react";
 import { z } from "zod";
-import { customDetails } from "@/components/custom-values";
+import { CrmField } from "@/components/crm-field";
+import { InlineDetails, inlineKit } from "@/components/inline-details";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
 import { PageHeader } from "@/components/page-header";
@@ -13,7 +14,6 @@ import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { getCompany } from "@/lib/companies";
 import { fullName } from "@/lib/crm-input";
-import { activeFields } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { DealsSection } from "../../deals/deals-section";
@@ -34,14 +34,8 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
   const [found, t] = await Promise.all([load((await params).id), getTranslations()]);
   if (!found) notFound();
   const link = "underline-offset-4 hover:underline";
-  // Only http(s) URLs are stored (crm-input.ts), so the link cannot run script.
-  const details: [string, ReactNode][] = [
-    [t("companies.fields.website"), found.website && <a href={found.website} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{found.website.replace(/^https?:\/\//, "")}</a>],
-    [t("companies.fields.phone"), found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{found.phone}</a>],
-    [t("companies.fields.city"), found.city],
-    [t("companies.fields.nip"), found.nip && <span className="tabular-nums">{found.nip}</span>],
-    ...(await customDetails(await activeFields("company"), found.custom)),
-  ];
+  const { props } = await inlineKit("company");
+  const editHref = `/companies/${found.id}/edit`;
 
   return (
     <div className="grid gap-6">
@@ -49,7 +43,9 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
         title={
           <span className="flex min-w-0 items-center gap-3">
             <BlobAvatar seed={found.id} label={found.name} size={40} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{found.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <CrmField key={`company:${found.id}:name`} {...props(found, "name", found.name, { editHref })!} />
+            </span>
           </span>
         }
         description={found.city}
@@ -64,19 +60,19 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
       />
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="grid gap-4">
-          <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
-            <h2 id="details-title" className="text-base font-semibold">
-              {t("companies.details")}
-            </h2>
-            <dl className="grid gap-3 text-sm">
-              {details.map(([label, value], i) => (
-                <div key={i} className="grid gap-0.5">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="[overflow-wrap:anywhere]">{value || <span className="text-muted-foreground">{t("people.none")}</span>}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+          <InlineDetails
+            type="company"
+            row={found}
+            title={t("companies.details")}
+            editHref={editHref}
+            items={[
+              // Only http(s) URLs are stored (crm-input.ts), so the link cannot run script.
+              { field: "website", display: found.website && /^https?:\/\//i.test(found.website) && <a href={found.website} target="_blank" rel="noopener noreferrer" className={`font-medium text-brand-ink ${link}`}>{found.website.replace(/^https?:\/\//, "")}</a> },
+              { field: "phone", display: found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{found.phone}</a> },
+              { field: "city", display: found.city },
+              { label: t("companies.fields.nip"), value: found.nip && <span className="tabular-nums">{found.nip}</span> },
+            ]}
+          />
           <ResearchPanel company={found} />
           <section aria-labelledby="company-people-title" className="glass-dense grid gap-3 rounded-lg p-5">
             <h2 id="company-people-title" className="flex items-baseline justify-between gap-2 text-base font-semibold">

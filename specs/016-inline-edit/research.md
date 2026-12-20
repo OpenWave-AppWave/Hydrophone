@@ -166,3 +166,15 @@ not change it (noted for the security gate).
 4. **Legacy values** that fail today's schema block inline saves of other built-in fields on that record
    (`record_invalid`, with a link to the Edit page). This is expected to be rare.
 5. **Polish strings are longer** in edit button labels and conflict messages, so they are checked at 320 px (T031).
+
+## Measurements (T032, 2026-12-20, local compose stack, production build)
+
+50 sequential inline saves of a person's job title through the UI (Playwright, 1440 px):
+
+| Measure | p50 | p95 | Target |
+|---|---|---|---|
+| Enter → saved value and toast (the field's `aria-busy` cleared) | 116 ms | 220 ms | SC-001: ≤ 1 s |
+| `saveFieldAction` POST on localhost (server work + the `refresh()` render) | 67 ms | 87 ms | SC-006: ≤ 300 ms |
+
+The server time is read from the browser's request timing, an upper bound of the action's own time (no temporary log
+in the image).

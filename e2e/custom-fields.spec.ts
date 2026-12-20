@@ -151,21 +151,22 @@ test("fill every type on a company form: an invalid address shows its error and 
   });
   const details = page.getByRole("region", { name: "Details" });
   const value = (label: string) => details.locator("div").filter({ has: page.getByRole("term").filter({ hasText: label }) }).getByRole("definition");
-  await expect(value(`Budżet roczny ${t}`)).toHaveText("€12,500.50");
-  await expect(value(`Klient od ${t}`)).toHaveText("Dec 18, 2026");
-  await expect(value(`Segment ${t}`)).toHaveText("Duży");
-  await expect(value(`Kanały ${t}`)).toHaveText("Mail and Polecenie");
-  await expect(value(`VIP ${t}`)).toHaveText("Yes");
+  await expect(value(`Budżet roczny ${t}`)).toContainText("€12,500.50");
+  await expect(value(`Klient od ${t}`)).toContainText("Dec 18, 2026");
+  await expect(value(`Segment ${t}`)).toContainText("Duży");
+  await expect(value(`Kanały ${t}`)).toContainText("Mail and Polecenie");
+  // 016: a checkbox field is its own inline control.
+  await expect(value(`VIP ${t}`).getByRole("checkbox")).toBeChecked();
   await expect(value(`LinkedIn ${t}`).getByRole("link")).toHaveAttribute("href", "https://linkedin.com/company/formy");
   await expect(value(`Recepcja ${t}`).getByRole("link")).toHaveAttribute("href", "tel:+48600100200");
 
-  // Cleared on the edit form: gone from the page and from the record.
+  // Cleared on the edit form: empty on the page (016: "Add…") and gone from the record.
   await page.getByRole("link", { name: "Edit company" }).click();
   await expect(page.getByLabel(`Budżet roczny ${t}`, { exact: true })).toHaveValue("12500.50");
   await page.getByLabel(`Segment ${t}`).selectOption("");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Formy ${t}` })).toBeVisible();
-  await expect(details.getByText(`Segment ${t}`)).toHaveCount(0);
+  await expect(value(`Segment ${t}`)).toHaveText("Add…");
   expect(stored("company", id)).not.toHaveProperty(f.select);
 
   // People, deals and tasks carry theirs too.

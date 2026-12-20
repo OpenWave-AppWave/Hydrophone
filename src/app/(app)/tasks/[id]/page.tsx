@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { changeGroups, changeRenderer } from "@/components/change-entries";
+import { CrmField } from "@/components/crm-field";
 import { DeleteRecord } from "@/components/delete-record";
+import { EmptyState } from "@/components/empty-state";
+import { InlineDetails, inlineKit } from "@/components/inline-details";
 import { PageHeader } from "@/components/page-header";
 import { TaskCheckbox } from "@/components/task-checkbox";
-import { TaskForm } from "@/components/task-form";
-import { taskRecord } from "@/components/task-list";
-import { activeFields, customFormValues } from "@/lib/custom-fields";
+import { TaskDue, taskRecord } from "@/components/task-list";
+import { buttonVariants } from "@/components/ui/button";
 import { withoutQueryValues } from "@/lib/db";
+import { voiceChangesFor } from "@/lib/extraction/read";
 import { requireMember } from "@/lib/session";
 import { getTask } from "@/lib/tasks";
-import { activeMembers } from "@/lib/team";
+import { warsawToday } from "@/lib/warsaw";
 import { deleteTaskAction } from "../actions";
 
 // One lookup per request for the title and the page; a malformed id is simply not found.
@@ -25,18 +29,24 @@ export async function generateMetadata({ params }: PageProps<"/tasks/[id]">): Pr
   return { title: found?.title ?? (await getTranslations("tasks"))("title") };
 }
 
+/** 016 (FR-004, FR-020): the task as a record page: inline fields, the done checkbox and its History. */
 export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   await requireMember();
-  const [found, members, fields, locale, t] = await Promise.all([load((await params).id), activeMembers(), activeFields("task"), getLocale(), getTranslations("tasks")]);
+  const [found, t, format] = await Promise.all([load((await params).id), getTranslations(), getFormatter()]);
   if (!found) notFound();
-  const custom = customFormValues(fields, found.custom, locale === "pl" ? "," : ".");
+  const [{ props }, changes] = await Promise.all([inlineKit("task"), withoutQueryValues(voiceChangesFor(found.id))]);
+  const change = await changeRenderer("task", found.id, changes);
   const linked = taskRecord(found);
-  // A deactivated assignee stays selectable on their own task, so saving other changes keeps them.
-  const options = found.assigneeId && !members.some((m) => m.id === found.assigneeId) ? [...members, { id: found.assigneeId, name: found.assigneeName ?? "" }] : members;
+  const editHref = `/tasks/${found.id}/edit`;
+  const now = new Date();
   return (
     <div className="grid max-w-2xl gap-6">
       <PageHeader
-        title={t("editTitle")}
+        title={
+          <span className="[overflow-wrap:anywhere]">
+            <CrmField key={`task:${found.id}:title`} {...props(found, "title", found.title, { editHref })!} />
+          </span>
+        }
         description={
           linked && (
             <Link href={linked.href} className="font-medium text-brand-ink underline-offset-4 hover:underline">
@@ -44,14 +54,58 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
             </Link>
           )
         }
-        actions={<DeleteRecord ns="tasks" name={found.title} action={deleteTaskAction.bind(null, found.id)} listHref="/tasks" />}
+        actions={
+          <>
+            <DeleteRecord ns="tasks" name={found.title} action={deleteTaskAction.bind(null, found.id)} listHref="/tasks" />
+            <Link href={editHref} className={buttonVariants({ variant: "secondary", className: "max-md:h-11" })}>
+              {t("tasks.editTitle")}
+            </Link>
+          </>
+        }
       />
-      <section aria-label={t("editTitle")} className="glass-dense grid gap-4 rounded-lg p-5">
+      <InlineDetails
+        type="task"
+        row={found}
+        title={t("tasks.details")}
+        editHref={editHref}
+        items={[
+          { field: "due", display: <TaskDue task={found} today={warsawToday(now)} /> },
+          { field: "assigneeId", display: found.assigneeName, extra: { currentLabel: found.assigneeName ?? undefined } },
+          {
+            field: "record",
+            display: linked && (
+              <Link href={linked.href} className="font-medium text-brand-ink underline-offset-4 hover:underline">
+                {linked.name}
+              </Link>
+            ),
+            extra: { currentLabel: linked?.name },
+          },
+        ]}
+      >
         <div className="flex items-center gap-3 text-sm">
           <TaskCheckbox id={found.id} title={found.title} done={Boolean(found.doneAt)} />
-          <span>{found.doneAt ? t("filters.done") : t("filters.open")}</span>
+          <span>{found.doneAt ? t("tasks.filters.done") : t("tasks.filters.open")}</span>
         </div>
-        <TaskForm taskId={found.id} initial={found} members={options} done="/tasks" custom={{ fields, values: custom }} />
+      </InlineDetails>
+      <section aria-labelledby="task-history-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h2 id="task-history-title" className="text-base font-semibold">
+          {t("tasks.history")}
+        </h2>
+        {changes.length === 0 ? (
+          <EmptyState compact headingLevel={3} title={t("tasks.historyEmpty")} />
+        ) : (
+          <ol className="grid gap-3">
+            {changeGroups(changes).map((entry) => {
+              const full = format.dateTime(entry.createdAt, { dateStyle: "medium", timeStyle: "short" });
+              return change(
+                entry,
+                <time dateTime={entry.createdAt.toISOString()} title={full} className="text-xs text-muted-foreground tabular-nums">
+                  {format.relativeTime(entry.createdAt, now)}
+                </time>,
+              );
+            })}
+          </ol>
+        )}
       </section>
     </div>
   );
