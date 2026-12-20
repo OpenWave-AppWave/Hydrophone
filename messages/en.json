@@ -1757,6 +1757,8 @@
       "live_off": "live voice is off",
       "live_used_up": "today's live minutes are used up",
       "live_unavailable": "live speech recognition is unavailable",
+      "no_key": "transcription has no key; choose its provider in Integrations (Speech and AI, Who does what)",
+      "zdr": "OpenRouter does not confirm zero data retention for live recognition, or the OpenRouter key does not work; check Integrations",
       "microphone": "no microphone access",
       "timeout": "the speech recognition connection did not open",
       "closed": "the speech recognition connection dropped",

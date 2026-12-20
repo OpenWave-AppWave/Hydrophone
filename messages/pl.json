@@ -1757,6 +1757,8 @@
       "live_off": "głos na żywo jest wyłączony",
       "live_used_up": "minuty na żywo na dziś wykorzystane",
       "live_unavailable": "rozpoznawanie mowy na żywo jest niedostępne",
+      "no_key": "transkrypcja nie ma klucza; wybierz jej dostawcę w Integracjach (Mowa i AI, Kto co robi)",
+      "zdr": "OpenRouter nie potwierdza braku przechowywania danych dla rozpoznawania na żywo albo klucz OpenRouter nie działa; sprawdź Integracje",
       "microphone": "brak dostępu do mikrofonu",
       "timeout": "połączenie z rozpoznawaniem mowy nie powstało",
       "closed": "połączenie z rozpoznawaniem mowy zostało przerwane",

@@ -57,6 +57,9 @@ function rememberSpeak(mode: "voice" | "typed", value: boolean) {
 }
 
 const liveReason = (code: string) => (["live_off", "live_used_up", "live_unavailable", "microphone", "timeout", "closed"].includes(code) ? code : "other");
+/** A refused mint: `live_unavailable` names its cause (no transcription key, ZDR not confirmed). */
+const refusalReason = (refusal: LiveRefusal) =>
+  refusal.error === "live_unavailable" && (refusal.reason === "no_key" || refusal.reason === "zdr") ? refusal.reason : liveReason(refusal.error);
 const post = (url: string, body: unknown, keepalive = false) => fetch(url, { method: "POST", keepalive, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Reads NDJSON events as they arrive; malformed lines are skipped. */
@@ -590,7 +593,7 @@ export function useConversation() {
           void post(`/api/voice/live/${opened.live.sessionId}/finish`, { text: "", audioSeconds: 0, end: "fallback" }, true).catch(() => undefined);
           setNotice({ key: "notices.liveRefused", values: { reason: t("liveReasons.microphone") }, tone: "warning" });
         }
-      } else if (opened.liveRefusal) setNotice({ key: "notices.liveRefused", values: { reason: t(`liveReasons.${liveReason(opened.liveRefusal.error)}`) }, tone: "warning" });
+      } else if (opened.liveRefusal) setNotice({ key: "notices.liveRefused", values: { reason: t(`liveReasons.${refusalReason(opened.liveRefusal)}`) }, tone: "warning" });
       void media.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => undefined);
       micLock.release("assistant");
       s.mode = "typed";
