@@ -150,7 +150,7 @@ test("fill every type on a company form: an invalid address shows its error and 
     [f.checkbox]: true,
   });
   const details = page.getByRole("region", { name: "Details" });
-  const value = (label: string) => details.locator("div").filter({ has: page.getByRole("term").filter({ hasText: label }) }).getByRole("definition");
+  const value = (label: string) => details.locator("dl > div").filter({ has: page.getByRole("term").filter({ hasText: label }) }).getByRole("definition");
   await expect(value(`Budżet roczny ${t}`)).toContainText("€12,500.50");
   await expect(value(`Klient od ${t}`)).toContainText("Dec 18, 2026");
   await expect(value(`Segment ${t}`)).toContainText("Duży");

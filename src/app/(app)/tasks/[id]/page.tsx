@@ -87,7 +87,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
           <span>{found.doneAt ? t("tasks.filters.done") : t("tasks.filters.open")}</span>
         </div>
       </InlineDetails>
-      <section aria-labelledby="task-history-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="task-history-title" className="surface-panel grid gap-3 rounded-lg p-5">
         <h2 id="task-history-title" className="text-base font-medium">
           {t("tasks.history")}
         </h2>
