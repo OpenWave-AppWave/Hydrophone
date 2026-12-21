@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { createMember, expect, hitHeight, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
 // 008: pipelines and stages. Names are unique per run; "Sprzedaż" is never reordered or archived (other specs use it).
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
@@ -71,12 +71,12 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   await expect(page.getByRole("heading", { level: 1, name: first })).toBeVisible();
   await expect(page.getByText(`${name} · Nowy`)).toBeVisible();
   await page.goto(`/deals?pipeline=${id}`);
-  await card(page, first).getByLabel(`Stage of ${first}`).selectOption("Demo");
+  await moveTo(card(page, first), `Stage of ${first}`, "Demo");
   await expect(toast(page, `${first} moved to Demo`)).toBeVisible();
   await toast(page, `${first} moved to Demo`).getByRole("button", { name: "Undo" }).click();
   await expect(toast(page, `${first} moved back to Nowy`)).toBeVisible();
   await expect(column(page, "Nowy").getByRole("link", { name: first })).toBeVisible();
-  await card(page, first).getByLabel(`Stage of ${first}`).selectOption("Demo");
+  await moveTo(card(page, first), `Stage of ${first}`, "Demo");
   await expect(column(page, "Demo").getByRole("link", { name: first })).toBeVisible();
 
   // 3. The edit form moves a "Sprzedaż" deal into the new pipeline; another pipeline needs a stage.
@@ -131,7 +131,7 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
 
   // 6. Archiving into "Sprzedaż": open deals to the picked stage, won ones to its won stage, still closed.
   await page.goto(`/deals?pipeline=${id}`);
-  await card(page, first).getByLabel(`Stage of ${first}`).selectOption("Won");
+  await moveTo(card(page, first), `Stage of ${first}`, "Won");
   await expect(column(page, "Won").getByRole("link", { name: first })).toBeVisible();
   // The card moves before the server has saved the move: wait for the closing time to be stored.
   await expect.poll(() => sql(`select closed_at from deal where title = '${first}';`).trim()).not.toBe("");
@@ -157,7 +157,7 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
 });
 
 test("Polish settings and dialogs; on a phone the switcher and the card stage select are tap targets", async ({ browser }) => {
-  const page = await newUserPage(browser, { locale: "pl-PL", viewport: { width: 390, height: 844 } });
+  const page = await newUserPage(browser, { locale: "pl-PL", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await signIn(page, createMember("pipelinespl"));
   const t = tag();
   const name = `Odnowienia ${t}`;
@@ -179,12 +179,11 @@ test("Polish settings and dialogs; on a phone the switcher and the card stage se
   const dealId = sql(`insert into deal (title, pipeline_id, stage_id) values ('${deal}', '${id}', '${stageId("Nowy", name)}') returning id;`).trim();
   await page.goto("/deals");
   const tab = page.getByRole("navigation", { name: "Lejek" }).getByRole("link", { name });
-  expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await hitHeight(tab)).toBeGreaterThanOrEqual(44);
   await tab.click();
   await expect(page).toHaveURL(`/deals?pipeline=${id}`);
-  const select = card(page, deal).getByLabel(`Etap: ${deal}`);
-  expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await select.selectOption("Demo");
+  expect(await hitHeight(card(page, deal).getByRole("button", { name: `Etap: ${deal}` }))).toBeGreaterThanOrEqual(44);
+  await moveTo(card(page, deal), `Etap: ${deal}`, "Demo");
   await expect(toast(page, `${deal} → Demo`)).toBeVisible();
 
   await page.goto("/settings/pipelines");

@@ -7,8 +7,8 @@ import { ListSearch, Pager } from "@/components/list-search";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
 import { PageHeader } from "@/components/page-header";
+import { SegmentedControl } from "@/components/segmented-control";
 import { buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { ListView } from "@/components/views/list-view";
 import { ViewTable } from "@/components/views/view-table";
 import { fullName, listParams } from "@/lib/crm-input";
@@ -58,52 +58,40 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
     );
   }
 
-  const tab = "inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-120 hover:text-foreground max-md:h-11";
   // The view and its overrides survive the switch; the board's pipeline stays a board parameter.
   const layouts = (
-    <nav aria-label={t("deals.views.label")} className="surface-panel flex gap-1 self-end rounded-lg p-1">
-      <Link href={listHref("/deals", view.query, { layout: null, q: null })} aria-current={list ? undefined : "page"} className={cn(tab, !list && "bg-accent text-foreground")}>
-        {t("deals.views.board")}
-      </Link>
-      <Link href={listHref("/deals", view.query, { layout: "list", pipeline: null })} aria-current={list ? "page" : undefined} className={cn(tab, list && "bg-accent text-foreground")}>
-        {t("deals.views.list")}
-      </Link>
-    </nav>
+    <SegmentedControl
+      label={t("deals.views.label")}
+      value={list ? "list" : "board"}
+      className="ml-auto shrink-0"
+      items={[
+        { value: "board", label: t("deals.views.board"), href: listHref("/deals", view.query, { layout: null, q: null }) },
+        { value: "list", label: t("deals.views.list"), href: listHref("/deals", view.query, { layout: "list", pipeline: null }) },
+      ]}
+    />
   );
-  // FR-005: the board's pipeline; a few as link tabs, more in a select; nothing to switch with one.
-  const many = pipelines.length > 4;
+  // FR-005: the board's pipeline; a few as segments, more in a select; nothing to switch with one.
   const switcher =
     !list &&
     pipelines.length > 1 &&
-    (many ? (
+    (pipelines.length > 4 ? (
       <LiveFilterForm keep={["view", "f"]} aria-label={t("deals.pipelineSwitcher")}>
-        <div className="grid gap-1.5">
-          <Label htmlFor="deals-pipeline">{t("deals.fields.pipeline")}</Label>
-          <NativeSelect id="deals-pipeline" name="pipeline" defaultValue={shown.id} className="w-48 max-md:h-11">
-            {pipelines.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+        <NativeSelect name="pipeline" aria-label={t("deals.fields.pipeline")} defaultValue={shown.id} className="w-48 max-md:h-11">
+          {pipelines.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </NativeSelect>
       </LiveFilterForm>
     ) : (
-      <nav aria-label={t("deals.pipelineSwitcher")} className="surface-panel flex max-w-full gap-1 self-end overflow-x-auto rounded-lg p-1 contain-inline-size">
-        {pipelines.map((p) => (
-          <Link key={p.id} href={listHref("/deals", view.query, { pipeline: p.id })} aria-current={p.id === shown.id ? "page" : undefined} className={cn(tab, "shrink-0", p.id === shown.id && "bg-accent text-foreground")}>
-            {p.name}
-          </Link>
-        ))}
-      </nav>
+      <SegmentedControl label={t("deals.pipelineSwitcher")} value={shown.id} items={pipelines.map((p) => ({ value: p.id, label: p.name, href: listHref("/deals", view.query, { pipeline: p.id }) }))} />
     ));
   const toolbar = (
-    <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
-      {list ? <ListSearch label={t("deals.search")} help={t("deals.searchHelp")} q={q} /> : <span />}
-      <div className="flex max-w-full min-w-0 flex-wrap items-end gap-3">
-        {switcher}
-        {layouts}
-      </div>
+    // The board keeps pipelines and layouts on one row (the pipelines scroll inside themselves on a phone).
+    <div className={cn("flex min-w-0 items-center gap-3", list && "flex-wrap")}>
+      {list ? <ListSearch label={t("deals.search")} help={t("deals.searchHelp")} q={q} /> : switcher}
+      {layouts}
     </div>
   );
 
@@ -121,7 +109,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
         {toolbar}
         <div className="min-w-0 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
           {/* Remounted per pipeline and view: optimistic state of one board never shows on another. */}
-          <Board key={`${shown.id}:${JSON.stringify(view.effective.filters)}`} deals={deals} stats={stats} stages={shown.stages} cap={BOARD_COLUMN_CAP} showAll={showAll} />
+          <Board key={`${shown.id}:${JSON.stringify(view.effective.filters)}`} deals={deals} stats={stats} stages={shown.stages} cap={BOARD_COLUMN_CAP} showAll={showAll} today={ctx.today} />
         </div>
       </div>
     );

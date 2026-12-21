@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { type Browser, type BrowserContextOptions, test as base, expect, type Page } from "@playwright/test";
+import { type Browser, type BrowserContextOptions, test as base, expect, type Locator, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -99,3 +99,13 @@ export async function wcagViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   return violations;
 }
+
+/** A board card's move: its "Stage of …" menu, then the stage (008's select became a radio menu on the card). */
+export async function moveTo(card: Locator, label: string, stage: string) {
+  await card.getByRole("button", { name: label }).click();
+  await card.page().getByRole("menuitemradio", { name: stage, exact: true }).click();
+}
+
+/** The height a finger can hit: DS controls keep a small look and reach 44 px through their ::after (owner #38.1). */
+export const hitHeight = (control: Locator) =>
+  control.evaluate((el) => Math.max(el.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(el, "::after").height) || 0));
