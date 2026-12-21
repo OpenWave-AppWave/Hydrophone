@@ -28,9 +28,9 @@ export default async function NewDealPage({ searchParams }: PageProps<"/deals/ne
   // Without `?company=` the person's company is picked.
   const picked = company ?? (person?.companyId ? { id: person.companyId, name: person.companyName ?? "" } : null);
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("add")} />
-      <section aria-label={t("add")} className="glass-dense max-w-3xl rounded-lg p-5">
+      <section aria-label={t("add")} className="surface-panel max-w-3xl rounded-lg p-5">
         <DealForm
           dealId={null}
           initial={{

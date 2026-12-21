@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { StageBadge } from "@/app/(app)/deals/stage-badge";
+import { StageBadge, toneOf } from "@/app/(app)/deals/stage-badge";
 import { MAX_STAGES } from "@/lib/crm-constants";
 import { withoutQueryValues } from "@/lib/db";
 import { activePipelines } from "@/lib/pipelines";
@@ -35,7 +35,7 @@ export default async function PipelineStagesPage({ params }: PageProps<"/setting
         <ArrowLeft aria-hidden="true" className="size-4" />
         {t("settings.pipelines.back")}
       </Link>
-      <section aria-labelledby="stages-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="stages-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-0.5">
             <h2 id="stages-title" className="text-base font-medium [overflow-wrap:anywhere]">
@@ -64,7 +64,7 @@ export default async function PipelineStagesPage({ params }: PageProps<"/setting
                 <div className="grid min-w-0 gap-1">
                   <span className="font-medium [overflow-wrap:anywhere]">{s.name}</span>
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <StageBadge kind={s.kind} label={t(`settings.pipelines.kinds.${s.kind}`)} />
+                    <StageBadge kind={s.kind} tone={toneOf(found.stages, s.id)} label={t(`settings.pipelines.kinds.${s.kind}`)} />
                     <span className="text-xs text-muted-foreground tabular-nums">{t("settings.pipelines.dealCount", { count: s.deals })}</span>
                   </span>
                 </div>

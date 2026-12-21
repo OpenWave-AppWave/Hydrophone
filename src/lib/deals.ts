@@ -130,7 +130,7 @@ export async function getDeal(id: string) {
 /** For the person and company pages, newest changes first. */
 export function dealsFor(parent: { personId: string } | { companyId: string }) {
   return db
-    .select({ id: deal.id, title: deal.title, pipelineName: pipeline.name, stageName: pipelineStage.name, stageKind: pipelineStage.kind, amountMinor: deal.amountMinor, currency: deal.currency })
+    .select({ id: deal.id, title: deal.title, pipelineName: pipeline.name, stageName: pipelineStage.name, stageKind: pipelineStage.kind, pipelineId: deal.pipelineId, stageId: deal.stageId, amountMinor: deal.amountMinor, currency: deal.currency })
     .from(deal)
     .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
     .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))

@@ -19,7 +19,7 @@ import { activePipelines } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
 import { deleteDealAction } from "../actions";
 import { DealStage } from "../deal-move";
-import { StageBadge } from "../stage-badge";
+import { DealStagePath, StageBadge, toneOf } from "../stage-badge";
 
 // One lookup per request for the title and the page; a malformed id is simply not found.
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? withoutQueryValues(getDeal(id)) : null));
@@ -52,8 +52,9 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
           </span>
         }
         description={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StageBadge kind={found.stageKind} label={`${found.pipelineName} · ${found.stageName}`} />
+          <span className="grid gap-3">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StageBadge kind={found.stageKind} tone={toneOf(stages, found.stageId)} label={`${found.pipelineName} · ${found.stageName}`} />
             {amount && <span className="font-medium text-foreground tabular-nums">{amount}</span>}
             {found.companyId && (
               <Link href={`/companies/${found.companyId}`} className={link}>
@@ -61,6 +62,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
               </Link>
             )}
           </span>
+            <DealStagePath stages={stages} stageId={found.stageId} label={t("deals.fields.stage")} />
+            </span>
         }
         actions={
           <>

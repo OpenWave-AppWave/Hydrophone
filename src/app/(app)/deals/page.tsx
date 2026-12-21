@@ -53,7 +53,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
     return (
       <div className="grid gap-6">
         {header}
-        <EmptyState title={t("deals.empty")} description={t("deals.emptyBody")} action={add} />
+        <EmptyState title={t("deals.empty")} description={t("deals.emptyBody")} options={[{ key: "deal", title: t("firstSteps.deal.title"), description: t("firstSteps.deal.description"), href: list ? "/deals/new" : `/deals/new?pipeline=${shown.id}` }, { key: "company", title: t("firstSteps.company.title"), description: t("firstSteps.company.description"), href: "/companies/new" }]} />
       </div>
     );
   }
@@ -61,7 +61,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
   const tab = "inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-120 hover:text-foreground max-md:h-11";
   // The view and its overrides survive the switch; the board's pipeline stays a board parameter.
   const layouts = (
-    <nav aria-label={t("deals.views.label")} className="glass-dense flex gap-1 self-end rounded-lg p-1">
+    <nav aria-label={t("deals.views.label")} className="surface-panel flex gap-1 self-end rounded-lg p-1">
       <Link href={listHref("/deals", view.query, { layout: null, q: null })} aria-current={list ? undefined : "page"} className={cn(tab, !list && "bg-accent text-foreground")}>
         {t("deals.views.board")}
       </Link>
@@ -89,7 +89,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
         </div>
       </LiveFilterForm>
     ) : (
-      <nav aria-label={t("deals.pipelineSwitcher")} className="glass-dense flex max-w-full gap-1 self-end overflow-x-auto rounded-lg p-1 contain-inline-size">
+      <nav aria-label={t("deals.pipelineSwitcher")} className="surface-panel flex max-w-full gap-1 self-end overflow-x-auto rounded-lg p-1 contain-inline-size">
         {pipelines.map((p) => (
           <Link key={p.id} href={listHref("/deals", view.query, { pipeline: p.id })} aria-current={p.id === shown.id ? "page" : undefined} className={cn(tab, "shrink-0", p.id === shown.id && "bg-accent text-foreground")}>
             {p.name}
@@ -134,7 +134,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
       {header}
       <ListView entity="deal" path="/deals" view={view} userId={user.id} />
       {toolbar}
-      <section aria-labelledby="deals-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="deals-count" className="surface-panel grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="deals-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("deals.count", { count: result.total })}
         </h2>
