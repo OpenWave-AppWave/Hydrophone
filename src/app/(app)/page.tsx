@@ -40,7 +40,7 @@ export default async function HomePage() {
             ({ key, rows }) =>
               rows.length > 0 && (
                 <section key={key} aria-labelledby={`agenda-${key}`} className="glass-dense grid grid-cols-1 gap-2 rounded-lg p-5">
-                  <h2 id={`agenda-${key}`} className={key === "overdue" ? "flex items-baseline gap-2 text-base font-semibold text-warning" : "flex items-baseline gap-2 text-base font-semibold"}>
+                  <h2 id={`agenda-${key}`} className={key === "overdue" ? "flex items-baseline gap-2 text-base font-medium text-warning" : "flex items-baseline gap-2 text-base font-medium"}>
                     {t(key)}
                     <span className="text-sm font-normal text-text-secondary tabular-nums">{rows.length}</span>
                   </h2>
@@ -50,7 +50,7 @@ export default async function HomePage() {
           )}
         </div>
         <section aria-labelledby="quick-add-title" className="glass-dense grid gap-3 rounded-lg p-5">
-          <h2 id="quick-add-title" className="text-base font-semibold">
+          <h2 id="quick-add-title" className="text-base font-medium">
             {t("quickAdd")}
           </h2>
           <TaskForm taskId={null} initial={{ title: "", dueDate: today, dueTime: null, assigneeId: user.id, personId: null, companyId: null, dealId: null }} members={members} />

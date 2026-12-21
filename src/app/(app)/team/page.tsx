@@ -79,7 +79,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
       <section aria-labelledby="invite-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="grid gap-1">
-          <h2 id="invite-title" className="text-base font-semibold">
+          <h2 id="invite-title" className="text-base font-medium">
             {t("team.invite.title")}
           </h2>
           <p className="text-sm text-text-secondary">{canEmail ? t("team.invite.helpMail") : t("team.invite.help")}</p>
@@ -88,7 +88,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </section>
 
       <section aria-labelledby="members-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="members-title" className="text-base font-semibold">
+        <h2 id="members-title" className="text-base font-medium">
           {t("team.members.title")}
         </h2>
         {memberTable(active)}
@@ -97,7 +97,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       {deactivated.length > 0 && (
         <section aria-labelledby="deactivated-title" className="glass-dense grid gap-3 rounded-lg p-5">
           <div className="grid gap-1">
-            <h2 id="deactivated-title" className="text-base font-semibold">
+            <h2 id="deactivated-title" className="text-base font-medium">
               {t("team.members.deactivatedTitle", { count: deactivated.length })}
             </h2>
             {shownDeactivated.length < deactivated.length && (
@@ -114,7 +114,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       )}
 
       <section aria-labelledby="invites-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="invites-title" className="text-base font-semibold">
+        <h2 id="invites-title" className="text-base font-medium">
           {t("team.invites.title")}
         </h2>
         {team.invites.length === 0 ? (
@@ -153,7 +153,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </section>
 
       <section aria-labelledby="events-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="events-title" className="text-base font-semibold">
+        <h2 id="events-title" className="text-base font-medium">
           {t("team.events.title")}
         </h2>
         {team.events.length === 0 ? (

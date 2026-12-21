@@ -110,11 +110,10 @@ export function ConversationRecorder({ conversation, elapsed }: { conversation: 
     <div className="grid w-full gap-2 rounded-lg border border-border bg-background/60 p-3" data-conversation-recorder>
       <div className="flex flex-wrap items-center gap-3">
         <span aria-hidden="true" className="relative size-2.5 shrink-0">
-          <span className="absolute inset-0 animate-live rounded-full bg-destructive" />
-          <span className="absolute inset-0 rounded-full bg-destructive" />
+          <span className="absolute inset-0 bg-destructive" />
         </span>
         <span className="text-sm font-medium">{t("recording")}</span>
-        <span className="text-sm font-semibold tabular-nums">
+        <span className="text-sm font-medium tabular-nums">
           <span className="sr-only">{t("elapsed")} </span>
           {clock(elapsed)}
         </span>

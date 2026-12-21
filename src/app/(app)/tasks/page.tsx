@@ -42,7 +42,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     <div className="group/live grid min-w-0 gap-6">
       <PageHeader title={t("tasks.title")} description={t("pageHeader.tasks")} />
       <section aria-labelledby="add-task-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="add-task-title" className="text-base font-semibold">
+        <h2 id="add-task-title" className="text-base font-medium">
           {t("tasks.add")}
         </h2>
         <TaskForm

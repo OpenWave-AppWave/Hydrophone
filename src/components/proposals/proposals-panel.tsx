@@ -84,7 +84,7 @@ export function ProposalsPanel({
   return (
     <section aria-labelledby={`proposals-${noteId}`} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
-        <h3 id={`proposals-${noteId}`} className="text-sm font-semibold">
+        <h3 id={`proposals-${noteId}`} className="text-sm font-medium">
           {t(analysis ? "insights.proposals" : "voice.proposals.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>

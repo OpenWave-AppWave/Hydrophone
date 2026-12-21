@@ -48,7 +48,7 @@ export function MemberActions({ id, name, deactivated }: { id: string; name: str
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={t("team.members.actionsFor", { name })}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("team.members.actionsFor", { name })}>
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>

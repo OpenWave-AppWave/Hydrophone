@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { brand } from "@/components/app-brand";
 import { AuthLayout } from "@/components/auth-layout";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/session";
@@ -17,7 +18,7 @@ export default async function ForgotPasswordPage() {
   if (session && !session.user.deactivatedAt) redirect("/account");
   if (!configured) {
     return (
-      <AuthLayout title={t("title")} description={t("notConfigured")}>
+      <AuthLayout brand={brand} title={t("title")} description={t("notConfigured")}>
         <Link href="/sign-in" className={buttonVariants({ variant: "secondary" })}>
           {t("toSignIn")}
         </Link>
@@ -25,7 +26,7 @@ export default async function ForgotPasswordPage() {
     );
   }
   return (
-    <AuthLayout title={t("title")} description={t("subtitle")}>
+    <AuthLayout brand={brand} title={t("title")} description={t("subtitle")}>
       <ForgotForm />
     </AuthLayout>
   );

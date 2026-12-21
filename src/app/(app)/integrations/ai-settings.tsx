@@ -207,7 +207,7 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
         return (
           <fieldset key={fn} className="grid gap-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
             <legend className="contents">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                 {t(`integrations.ai.functions.${fn}`)}
                 {!ready && <Badge variant="neutral">{t("integrations.ai.functions.notConfigured")}</Badge>}
               </span>

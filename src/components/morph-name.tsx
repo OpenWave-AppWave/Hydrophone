@@ -1,3 +1,4 @@
+// Synced from design-system/ by design-system/sync.mjs. Do not edit here: change the design system and sync.
 import { type ReactNode, ViewTransition } from "react";
 
 /**

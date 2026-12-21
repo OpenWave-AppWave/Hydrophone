@@ -38,7 +38,7 @@ export default async function PipelineStagesPage({ params }: PageProps<"/setting
       <section aria-labelledby="stages-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-0.5">
-            <h2 id="stages-title" className="text-base font-semibold [overflow-wrap:anywhere]">
+            <h2 id="stages-title" className="text-base font-medium [overflow-wrap:anywhere]">
               {t("settings.pipelines.stagesTitle", { name: found.name })}
             </h2>
             <p className="text-sm text-text-secondary">{t("settings.pipelines.stagesIntro")}</p>

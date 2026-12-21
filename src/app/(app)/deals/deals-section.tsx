@@ -12,7 +12,7 @@ export async function DealsSection({ parent }: { parent: { personId: string } | 
   return (
     <section aria-labelledby="deals-title" className="glass-dense grid gap-3 rounded-lg p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="deals-title" className="flex items-baseline gap-2 text-base font-semibold">
+        <h2 id="deals-title" className="flex items-baseline gap-2 text-base font-medium">
           {t("section")}
           <span className="text-sm font-normal text-text-secondary tabular-nums">{deals.length}</span>
         </h2>

@@ -123,7 +123,7 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
         {nipProblem && !["nip_invalid", "nip_taken"].includes(nipProblem.error) && <FormMessage error={t(`errors.${nipProblem.error as "registry_limit"}`)} />}
         {lookup && (
           <section aria-labelledby="registry-preview-title" className="grid gap-3 rounded-md border border-border p-4">
-            <h3 id="registry-preview-title" className="text-sm font-semibold">
+            <h3 id="registry-preview-title" className="text-sm font-medium">
               {t("companies.registry.preview")}
             </h3>
             <RegistryFacts facts={lookup.result.facts} />

@@ -39,7 +39,7 @@ export default async function FieldsPage({ searchParams }: PageProps<"/settings/
       <section aria-labelledby="fields-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-0.5">
-            <h2 id="fields-title" className="text-base font-semibold">
+            <h2 id="fields-title" className="text-base font-medium">
               {t("fields.activeTitle", { entity: name })}
             </h2>
             <p className="text-sm text-text-secondary tabular-nums">{t("fields.counts", { count: active.length, max: MAX_FIELDS, ai: aiCount, aiMax: MAX_AI_FIELDS })}</p>
@@ -73,7 +73,7 @@ export default async function FieldsPage({ searchParams }: PageProps<"/settings/
       {archived.length > 0 && (
         <section aria-labelledby="archived-title" className="glass-dense grid gap-3 rounded-lg p-5">
           <div className="grid gap-0.5">
-            <h2 id="archived-title" className="flex items-baseline gap-2 text-base font-semibold">
+            <h2 id="archived-title" className="flex items-baseline gap-2 text-base font-medium">
               {t("fields.archivedTitle")}
               <span className="text-sm font-normal text-text-secondary tabular-nums">{archived.length}</span>
             </h2>

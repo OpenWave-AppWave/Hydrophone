@@ -50,7 +50,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
   };
   return (
     <section aria-labelledby="timeline-title" className="glass-dense grid content-start gap-4 rounded-lg p-5">
-      <h2 id="timeline-title" className="text-base font-semibold">
+      <h2 id="timeline-title" className="text-base font-medium">
         {t("notes.title")}
       </h2>
       <NoteForm parent={parent} />
@@ -74,7 +74,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                   : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
               return (
                 <li key={entry.id} className="flex items-center gap-3 px-3 py-1">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
+                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center bg-muted text-text-secondary">
                     <ArrowRight className="size-3.5" />
                   </span>
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
@@ -88,7 +88,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             if (entry.kind === "task_done") {
               return (
                 <li key={entry.id} id={`note-${entry.id}`} className="flex scroll-mt-20 items-center gap-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-cls-interested-bg text-cls-interested-fg">
+                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center bg-cls-interested-bg text-cls-interested-fg">
                     <Check className="size-3.5" />
                   </span>
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">

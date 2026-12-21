@@ -12,7 +12,7 @@ export async function TasksSection({ link, memberId }: { link: TaskLink; memberI
   const initial = { title: "", dueDate: null, dueTime: null, assigneeId: memberId, personId: null, companyId: null, dealId: null, ...link };
   return (
     <section aria-labelledby="tasks-title" className="glass-dense grid gap-3 rounded-lg p-5">
-      <h2 id="tasks-title" className="flex items-baseline gap-2 text-base font-semibold">
+      <h2 id="tasks-title" className="flex items-baseline gap-2 text-base font-medium">
         {t("section")}
         <span className="text-sm font-normal text-text-secondary tabular-nums">{rows.length}</span>
       </h2>

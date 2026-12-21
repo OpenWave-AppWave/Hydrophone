@@ -21,7 +21,7 @@ export default async function PipelinesPage() {
     <section aria-labelledby="pipelines-title" className="glass-dense grid gap-4 rounded-lg p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-0.5">
-          <h2 id="pipelines-title" className="text-base font-semibold">
+          <h2 id="pipelines-title" className="text-base font-medium">
             {t("settings.pipelines.title")}
           </h2>
           <p className="text-sm text-text-secondary">{t("pageHeader.pipelines")}</p>

@@ -1,0 +1,88 @@
+/* Hydrophone only (not in the design system): the microphone level beside the live panels. `--level` (0–1) is set once per animation frame by the
+   recorder and the assistant; only `scale`, `transform` and opacity change, so nothing animates layout. The level is a
+   quantity, so it is drawn solid in the live colour (no gradient, no glow); the assistant's own voice in the info
+   colour. Under reduced motion the orb is hidden and the bar shows the same level. The state is always said in words
+   next to it, never by colour alone. */
+@layer components {
+  .voice-orb {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    background-color: var(--brand-ink);
+    scale: calc(1 + var(--level, 0) * 0.35);
+    transition: scale 120ms linear;
+  }
+  .voice-orb::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: color-mix(in oklab, var(--brand-ink) 25%, transparent);
+    opacity: var(--level, 0);
+    transition: opacity 120ms linear;
+  }
+  .voice-level {
+    display: none;
+    height: 0.375rem;
+    width: 4rem;
+    overflow: hidden;
+    background-color: var(--muted);
+  }
+  .voice-level::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: var(--brand-ink);
+    transform-origin: left;
+    transform: scaleX(var(--level, 0));
+    /* Static: it changes every frame, and the reduced-motion rule would turn each change into a 0.01 ms transition. */
+    transition-property: none;
+  }
+  .voice-orb[data-speaker="assistant"] {
+    background-color: var(--info);
+  }
+  .voice-orb[data-speaker="assistant"]::after {
+    background-color: color-mix(in oklab, var(--info) 25%, transparent);
+  }
+  .voice-orb[data-state="thinking"] {
+    scale: 1;
+  }
+  .voice-orb[data-state="thinking"]::after {
+    opacity: 0;
+  }
+  .voice-level[data-speaker="assistant"]::before {
+    background-color: var(--info);
+  }
+  .voice-level[data-state="thinking"]::before {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb {
+    display: none;
+  }
+  .voice-level {
+    display: block;
+  }
+}
+
+/* Words still being heard (live transcript, the member's bubble): quiet text, replaced by ink once final. */
+@utility text-partial {
+  color: var(--text-secondary);
+}
+
+/* A value that just changed (a live proposal, a deal moved on the board) is tinted once and settles back: colour is
+   the only property that moves, and reduced motion leaves it static (the global rule). */
+@keyframes flash {
+  from {
+    background-color: var(--accent);
+  }
+}
+@utility flash {
+  animation: flash 1.2s var(--ease-out);
+}

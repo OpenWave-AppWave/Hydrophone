@@ -213,7 +213,7 @@ export function RecordCombobox({
           }
         }}
         className={cn(
-          "h-9 w-full min-w-0 truncate rounded-md border border-input bg-field py-1 pr-9 pl-3 text-base shadow-xs outline-none transition-[border-color,background-color,box-shadow] duration-120 placeholder:text-muted-foreground md:text-sm max-md:h-11",
+          "h-9 w-full min-w-0 truncate rounded-md border border-input bg-field py-1 pr-9 pl-3 text-base outline-none transition-[border-color,background-color,box-shadow] duration-120 placeholder:text-muted-foreground md:text-sm max-md:h-11",
           "hover:border-ring/60 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
           "aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
         )}

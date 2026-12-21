@@ -247,9 +247,9 @@ export function ViewBar(props: Props) {
           {effective.filters.map((f, i) => {
             const text = describe(f);
             return (
-              <li key={`${f.field}-${i}`} className="flex max-w-full min-w-0 items-center gap-1 rounded-full border border-border bg-muted py-0.5 pr-0.5 pl-3 text-xs">
+              <li key={`${f.field}-${i}`} className="flex max-w-full min-w-0 items-center gap-1 border border-border bg-muted py-0.5 pr-0.5 pl-3 text-xs">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
-                <Link href={without(i)} aria-label={t("views.removeChip", { filter: text })} className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
+                <Link href={without(i)} aria-label={t("views.removeChip", { filter: text })} className="grid size-6 shrink-0 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11">
                   <X aria-hidden="true" className="size-3.5" />
                 </Link>
               </li>

@@ -49,11 +49,11 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Mail aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="mail-title" className="text-base font-semibold">
+            <h2 id="mail-title" className="text-base font-medium">
               {t("smtp.title")}
             </h2>
             <span className={smtp ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
-              {smtp && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
+              {smtp && <span aria-hidden className="size-1.5 bg-current" />}
               {smtp ? t("smtp.on") : t("smtp.off")}
             </span>
           </div>
@@ -70,7 +70,7 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <AudioLines aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="ai-title" className="text-base font-semibold">
+            <h2 id="ai-title" className="text-base font-medium">
               {t("ai.title")}
             </h2>
           </div>
@@ -83,7 +83,7 @@ export default async function IntegrationsPage() {
               <div key={provider} aria-labelledby={`ai-${provider}-title`} role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
                 <div className="grid gap-1">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <h3 id={`ai-${provider}-title`} className="text-sm font-semibold">
+                    <h3 id={`ai-${provider}-title`} className="text-sm font-medium">
                       {t(`ai.providers.${provider}`)}
                     </h3>
                     <KeyBadge state={status.state} />
@@ -109,7 +109,7 @@ export default async function IntegrationsPage() {
         </div>
         <div className="grid gap-4">
           <div className="grid gap-1">
-            <h3 className="text-sm font-semibold">{t("ai.functions.title")}</h3>
+            <h3 className="text-sm font-medium">{t("ai.functions.title")}</h3>
             <p className="text-xs text-text-secondary">{t("ai.functions.intro")}</p>
           </div>
           <FunctionsForm saved={ai.functions} keys={{ openrouter: ai.openrouter.state, elevenlabs: ai.elevenlabs.state }} />
@@ -119,7 +119,7 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Building2 aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="research-title" className="text-base font-semibold">
+            <h2 id="research-title" className="text-base font-medium">
               {t("research.title")}
             </h2>
           </div>
@@ -129,7 +129,7 @@ export default async function IntegrationsPage() {
           <div aria-labelledby="research-gus-title" role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
             <div className="grid gap-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 id="research-gus-title" className="text-sm font-semibold">
+                <h3 id="research-gus-title" className="text-sm font-medium">
                   {t("research.gus.name")}
                 </h3>
                 <KeyBadge state={research.gus.state} />
@@ -154,7 +154,7 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Mic aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="recordings-title" className="text-base font-semibold">
+            <h2 id="recordings-title" className="text-base font-medium">
               {t("recordings.title")}
             </h2>
           </div>
@@ -167,7 +167,7 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Radio aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="live-title" className="text-base font-semibold">
+            <h2 id="live-title" className="text-base font-medium">
               {t("live.title")}
             </h2>
           </div>
@@ -189,7 +189,7 @@ export default async function IntegrationsPage() {
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Sparkles aria-hidden className="size-6 text-text-secondary" />
-            <h2 id="assistant-title" className="text-base font-semibold">
+            <h2 id="assistant-title" className="text-base font-medium">
               {t("assistant.title")}
             </h2>
           </div>

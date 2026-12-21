@@ -88,7 +88,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         </div>
       </InlineDetails>
       <section aria-labelledby="task-history-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="task-history-title" className="text-base font-semibold">
+        <h2 id="task-history-title" className="text-base font-medium">
           {t("tasks.history")}
         </h2>
         {changes.length === 0 ? (

@@ -69,7 +69,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
   };
   const chip = (key: "morning" | "meeting") =>
     active && (
-      <Button type="button" variant="secondary" size="sm" className="rounded-full max-md:h-11" onClick={() => void c.sendTurn(t(`chipPrompts.${key}`), "typed")}>
+      <Button type="button" variant="secondary" size="sm" className="max-md:h-11" onClick={() => void c.sendTurn(t(`chipPrompts.${key}`), "typed")}>
         {t(`chips.${key}`)}
       </Button>
     );
@@ -87,7 +87,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
         else if (active) c.end("tap");
         else c.close();
       }}
-      className="glass-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] animate-enter grid-rows-[auto_minmax(0,1fr)_auto] gap-3 rounded-xl p-3 sm:p-4 lg:top-14 lg:right-6 lg:bottom-auto lg:left-auto lg:w-[26rem]"
+      className="glass-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 sm:p-4 lg:right-6 lg:bottom-18 lg:left-auto lg:w-[26rem]"
     >
       <div className="flex min-w-0 items-center gap-2">
         <button
@@ -96,7 +96,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
           onClick={() => (speaking ? c.interrupt() : active ? c.end("tap") : undefined)}
           disabled={!active}
           aria-label={speaking ? t("orb.interrupt") : t("orb.end")}
-          className="grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-50"
+          className="grid size-11 shrink-0 place-items-center disabled:opacity-50"
         >
           {active && (
             <>
@@ -107,7 +107,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
         </button>
         <div className="grid min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-sm leading-tight font-medium text-pretty">
-            {c.listening && c.phase === "listening" && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-destructive" title={t("micOn")} />}
+            {c.listening && c.phase === "listening" && <span aria-hidden="true" className="size-2 shrink-0 bg-destructive" title={t("micOn")} />}
             {c.listening && c.phase === "listening" && <span className="sr-only">{t("micOn")}</span>}
             {stateText}
             {/* 015 (FR-025): the only difference the realtime engine makes to the panel. */}
@@ -129,7 +129,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
           size="icon"
           onClick={c.toggleSpeak}
           disabled={!c.speech.available && !c.speakOn}
-          className="shrink-0 rounded-full max-md:size-11"
+          className="shrink-0 max-md:size-11"
         >
           {c.speakOn ? <Volume2 aria-hidden="true" /> : <VolumeOff aria-hidden="true" />}
         </Button>
@@ -138,7 +138,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
             {t("end")}
           </Button>
         ) : (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("close")} title={t("close")} onClick={c.close} className="shrink-0 rounded-full max-md:size-11">
+          <Button type="button" variant="ghost" size="icon" aria-label={t("close")} title={t("close")} onClick={c.close} className="shrink-0 max-md:size-11">
             <X aria-hidden="true" />
           </Button>
         )}
@@ -189,7 +189,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
               {item.text && (
                 <p
                   className={cn(
-                    "max-w-[85%] animate-pop rounded-lg px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]",
+                    "max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]",
                     item.role === "member" ? "bg-accent text-foreground" : "border border-border bg-dense-solid text-foreground",
                   )}
                 >
@@ -218,7 +218,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
             }}
           >
             {!c.listening && c.phase !== "connecting" && (
-              <Button type="button" variant="secondary" size="icon" aria-label={t("speak")} title={t("speak")} onClick={c.switchToVoice} className="shrink-0 rounded-full max-md:size-11">
+              <Button type="button" variant="secondary" size="icon" aria-label={t("speak")} title={t("speak")} onClick={c.switchToVoice} className="shrink-0 max-md:size-11">
                 <Mic aria-hidden="true" />
               </Button>
             )}
@@ -237,7 +237,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
                 {t("counter", { count: text.length })}
               </span>
             )}
-            <Button type="submit" size="icon" aria-label={t("send")} title={t("send")} disabled={!text.trim()} className="shrink-0 rounded-full max-md:size-11">
+            <Button type="submit" size="icon" aria-label={t("send")} title={t("send")} disabled={!text.trim()} className="shrink-0 max-md:size-11">
               <Send aria-hidden="true" />
             </Button>
           </form>

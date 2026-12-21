@@ -54,7 +54,7 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
     const label = (field: string) => (field.startsWith("cf:") ? (show.label(field) ?? t("fields.deleted")) : t(labels[field]));
     return (
       <li key={entry.id} className="flex items-start gap-3 px-3 py-1">
-        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center bg-muted text-text-secondary">
           <Icon className="size-3.5" />
         </span>
         <div className="grid min-w-0 gap-0.5 text-sm">

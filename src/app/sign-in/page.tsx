@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { brand } from "@/components/app-brand";
 import { AuthLayout } from "@/components/auth-layout";
 import { safeNext } from "@/lib/redirects";
 import { getSession } from "@/lib/session";
@@ -18,7 +19,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (session && !session.user.deactivatedAt) redirect(target);
   const [t, canReset] = await Promise.all([getTranslations("signIn"), smtpConfigured()]);
   return (
-    <AuthLayout title={t("title")} description={t("subtitle")}>
+    <AuthLayout brand={brand} title={t("title")} description={t("subtitle")}>
       <SignInForm next={target} canReset={canReset} />
     </AuthLayout>
   );

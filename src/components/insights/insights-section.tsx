@@ -32,7 +32,7 @@ export async function InsightsSection({ subject, label, memberId }: { subject: S
   const proposals = (view?.proposals ?? []) as (Omit<ProposalView, "payload"> & { payload: Payload; resultId: string | null })[];
   const passages = view?.passages ?? {};
   const heading = (id: string, text: string) => (
-    <h3 id={id} className="text-sm font-semibold">
+    <h3 id={id} className="text-sm font-medium">
       {text}
     </h3>
   );
@@ -40,7 +40,7 @@ export async function InsightsSection({ subject, label, memberId }: { subject: S
     <section aria-labelledby="insights-title" className="glass-dense grid min-w-0 content-start gap-4 rounded-lg p-5" data-insights={view?.status ?? "none"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-0.5">
-          <h2 id="insights-title" className="text-base font-semibold">
+          <h2 id="insights-title" className="text-base font-medium">
             {t("insights.title")}
           </h2>
           <p className="text-xs text-text-secondary">{t("insights.intro")}</p>

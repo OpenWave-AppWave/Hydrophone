@@ -14,37 +14,37 @@ export default async function AccountPage() {
   const publicKey = await publicPushKey();
   return (
     <div className="grid gap-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t("account.title")}</h1>
+      <h1 className="text-xl font-medium tracking-tight">{t("account.title")}</h1>
       <section aria-labelledby="profile-title" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h2 id="profile-title" className="text-base font-semibold">
+        <h2 id="profile-title" className="text-base font-medium">
           {t("account.profile")}
         </h2>
         <ProfileForm name={user.name} email={user.email} />
       </section>
       <section aria-labelledby="password-title" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h2 id="password-title" className="text-base font-semibold">
+        <h2 id="password-title" className="text-base font-medium">
           {t("account.passwordTitle")}
         </h2>
         <PasswordForm />
       </section>
       <section aria-labelledby="reminders-title" className="glass-dense grid gap-5 rounded-lg p-5">
-        <h2 id="reminders-title" className="text-base font-semibold">
+        <h2 id="reminders-title" className="text-base font-medium">
           {t("account.reminders")}
         </h2>
         <div className="grid gap-4">
-          <h3 className="text-sm font-semibold">{t("account.push.title")}</h3>
+          <h3 className="text-sm font-medium">{t("account.push.title")}</h3>
           <PushDevice publicKey={publicKey} />
           <LeadTimeSelect value={user.pushLeadMinutes as 0 | 15 | 60} />
           <PreferenceToggle name="pushTitles" on={user.pushTitles} label={t("account.push.titles")} help={t("account.push.titlesHelp")} />
         </div>
         <fieldset className="grid gap-3">
-          <legend className="mb-3 text-sm font-semibold">{t("account.morning.legend")}</legend>
+          <legend className="mb-3 text-sm font-medium">{t("account.morning.legend")}</legend>
           <PreferenceToggle name="taskEmail" on={user.taskEmail} label={t("account.morning.email")} help={t("account.morning.emailHelp")} />
           <PreferenceToggle name="taskPush" on={user.taskPush} label={t("account.morning.push")} help={t("account.morning.pushHelp")} />
         </fieldset>
       </section>
       <section aria-labelledby="language-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="language-title" className="text-base font-semibold">
+        <h2 id="language-title" className="text-base font-medium">
           {t("language.label")}
         </h2>
         <p className="text-sm text-text-secondary">{t("account.languageHelp")}</p>
