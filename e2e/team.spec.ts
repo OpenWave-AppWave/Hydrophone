@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, formAlert, newPassword, newUserPage, signIn, test, wcagViolations } from "./fixtures";
+import { createMember, expect, expectSignedIn, formAlert, newPassword, newUserPage, signIn, test, wcagViolations } from "./fixtures";
 
 async function memberAction(page: Page, name: string, action: string) {
   await page.goto("/team");
@@ -13,7 +13,7 @@ test("a temporary password ends sessions and forces a new password", async ({ pa
   await signIn(page, owner);
   const targetPage = await newUserPage(browser);
   await signIn(targetPage, target);
-  await expect(targetPage.getByRole("heading", { name: `Hi, ${target.name}` })).toBeVisible();
+  await expectSignedIn(targetPage, target.name);
 
   await memberAction(page, target.name, "Set temporary password");
   await page.getByRole("button", { name: "Set password" }).click();
@@ -37,7 +37,7 @@ test("a temporary password ends sessions and forces a new password", async ({ pa
   await targetPage.getByLabel("New password", { exact: true }).fill(chosen);
   await targetPage.getByLabel("Repeat new password").fill(chosen);
   await targetPage.getByRole("button", { name: "Set password" }).click();
-  await expect(targetPage.getByRole("heading", { name: `Hi, ${target.name}` })).toBeVisible();
+  await expectSignedIn(targetPage, target.name);
 
   await page.goto("/team");
   await expect(page.getByRole("cell", { name: "Temporary password set" }).first()).toBeVisible();
@@ -49,7 +49,7 @@ test("deactivation signs the member out everywhere and reactivation restores acc
   await signIn(page, owner);
   const targetPage = await newUserPage(browser);
   await signIn(targetPage, target);
-  await expect(targetPage.getByRole("heading", { name: `Hi, ${target.name}` })).toBeVisible();
+  await expectSignedIn(targetPage, target.name);
 
   await memberAction(page, target.name, "Deactivate");
   await page.getByRole("button", { name: "Deactivate" }).click();
@@ -64,7 +64,7 @@ test("deactivation signs the member out everywhere and reactivation restores acc
   await expect(page.getByRole("row", { name: new RegExp(target.name) }).getByText("Active", { exact: true })).toBeVisible();
   const again = await newUserPage(browser);
   await signIn(again, target);
-  await expect(again.getByRole("heading", { name: `Hi, ${target.name}` })).toBeVisible();
+  await expectSignedIn(again, target.name);
 });
 
 test("members cannot act on themselves", async ({ page }) => {

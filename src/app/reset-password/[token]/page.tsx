@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { brand } from "@/components/app-brand";
 import { AuthLayout } from "@/components/auth-layout";
 import { buttonVariants } from "@/components/ui/button";
 import { withoutQueryValues } from "@/lib/db";
@@ -15,7 +16,7 @@ export default async function ResetPasswordPage({ params }: PageProps<"/reset-pa
   const [link, t] = await Promise.all([token.length <= 100 ? withoutQueryValues(findOpenReset(token)) : null, getTranslations("passwordReset")]);
   if (!link) {
     return (
-      <AuthLayout title={t("invalidTitle")} description={t("invalidBody")}>
+      <AuthLayout brand={brand} title={t("invalidTitle")} description={t("invalidBody")}>
         <Link href="/forgot-password" className={buttonVariants({ variant: "secondary" })}>
           {t("again")}
         </Link>
@@ -23,7 +24,7 @@ export default async function ResetPasswordPage({ params }: PageProps<"/reset-pa
     );
   }
   return (
-    <AuthLayout title={t("resetTitle")} description={t("resetSubtitle")}>
+    <AuthLayout brand={brand} title={t("resetTitle")} description={t("resetSubtitle")}>
       <ResetForm token={token} email={link.email} />
     </AuthLayout>
   );

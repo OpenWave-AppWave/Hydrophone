@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
+import { createMember, expect, expectSignedIn, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
 
 async function createInvite(page: Page, email: string) {
   await page.goto("/team");
@@ -23,7 +23,7 @@ test("an invite creates exactly one account and signs the invitee in", async ({ 
   await invitee.getByLabel("Full name").fill("Jan Invitee");
   await invitee.getByLabel("Password").fill(newPassword());
   await invitee.getByRole("button", { name: "Create account" }).click();
-  await expect(invitee.getByRole("heading", { name: "Hi, Jan Invitee" })).toBeVisible();
+  await expectSignedIn(invitee, "Jan Invitee");
 
   const stranger = await newUserPage(browser);
   await stranger.goto(link);

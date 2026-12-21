@@ -1,4 +1,4 @@
-import { createMember, expect, formAlert, signIn, signOut, test } from "./fixtures";
+import { createMember, expect, expectSignedIn, formAlert, signIn, signOut, test } from "./fixtures";
 
 test("signs in, returns to the requested page and signs out", async ({ page }) => {
   const member = createMember("auth");
@@ -21,7 +21,7 @@ test("unknown email and wrong password get the same message", async ({ page }) =
 test("email is case-insensitive and surrounding spaces are ignored", async ({ page }) => {
   const member = createMember("case");
   await signIn(page, { email: `  ${member.email.toUpperCase()} `, password: member.password });
-  await expect(page.getByRole("heading", { name: `Hi, ${member.name}` })).toBeVisible();
+  await expectSignedIn(page, member.name);
 });
 
 for (const next of ["https%3A%2F%2Fevil.example%2F", "%2F.%2F%2Fevil.example%2F"]) {

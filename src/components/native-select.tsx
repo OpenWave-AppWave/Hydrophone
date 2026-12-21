@@ -1,16 +1,23 @@
+// Synced from design-system/ by design-system/sync.mjs. Do not edit here: change the design system and sync.
 import { cn } from "cn";
+import { ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
 
-/** Native select styled like Input, with its own chevron: keyboard, mobile pickers and screen readers come from the browser. */
-export function NativeSelect({ className, ...props }: ComponentProps<"select">) {
+import { controlClass } from "@/components/ui/control";
+
+/**
+ * Native select styled like Input: keyboard, mobile pickers and screen readers come from the browser.
+ * State map (Select): idle · hover · focus · open (platform) · invalid · disabled. The chevron follows the text colour.
+ * `wrapperClassName` sizes the box (the select fills it); `className` still reaches the select for existing callers.
+ */
+export function NativeSelect({ className, wrapperClassName, ...props }: ComponentProps<"select"> & { wrapperClassName?: string }) {
   return (
-    <select
-      className={cn(
-        "select-chevron h-9 cursor-pointer appearance-none truncate rounded-md border border-input bg-field py-0 pr-9 pl-3 text-sm shadow-xs outline-none transition-[border-color,background-color,box-shadow] duration-120",
-        "hover:border-ring/60 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
+    <span className={cn("relative inline-flex max-w-full min-w-0", wrapperClassName)}>
+      <select
+        className={cn(controlClass, "h-8 cursor-pointer appearance-none truncate py-0 pr-8 pl-2.5", className)}
+        {...props}
+      />
+      <ChevronDown aria-hidden="true" strokeWidth={1.5} className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+    </span>
   );
 }

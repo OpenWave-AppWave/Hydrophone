@@ -26,9 +26,9 @@ export default async function EditPersonPage({ params }: PageProps<"/people/[id]
   if (!found) notFound();
   const name = fullName(found);
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("editTitle", { name })} />
-      <section aria-label={t("edit")} className="glass-dense max-w-3xl rounded-lg p-5">
+      <section aria-label={t("edit")} className="surface-panel max-w-3xl rounded-lg p-5">
         <PersonForm personId={found.id} initial={found} fields={fields} custom={customFormValues(fields, found.custom, locale === "pl" ? "," : ".")} />
       </section>
     </div>

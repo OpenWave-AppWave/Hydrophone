@@ -64,7 +64,7 @@ export function LivePanel({ panel, root, onClose, onSaveAsNote }: { panel: Panel
       role="region"
       aria-label={t("voice.live.region")}
       data-live-panel=""
-      className="glass-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] animate-enter grid-cols-1 content-start gap-3 overflow-y-auto rounded-xl p-4 lg:top-14 lg:right-6 lg:bottom-auto lg:left-auto lg:w-[26rem]"
+      className="surface-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] grid-cols-1 content-start gap-3 overflow-y-auto p-4 lg:right-6 lg:bottom-18 lg:left-auto lg:w-[26rem]"
     >
       <div className="flex items-center gap-3">
         {recording && view && (
@@ -77,7 +77,7 @@ export function LivePanel({ panel, root, onClose, onSaveAsNote }: { panel: Panel
           {panel.stage === "finishing" ? t("voice.live.finishing") : !view ? t("voice.live.region") : view.status === "connecting" ? t("voice.live.connecting") : view.status === "live" ? t("voice.live.listening") : t("voice.live.region")}
         </p>
         {!recording && panel.stage !== "finishing" && (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("voice.live.close")} title={t("voice.live.close")} onClick={onClose} className="shrink-0 rounded-full max-md:size-11">
+          <Button type="button" variant="ghost" size="icon" aria-label={t("voice.live.close")} title={t("voice.live.close")} onClick={onClose} className="shrink-0 max-md:size-11">
             <X aria-hidden="true" />
           </Button>
         )}
@@ -159,7 +159,7 @@ function LiveProposals({ proposals }: { proposals: LiveProposalView[] }) {
         {rows.map((p) => {
           const hash = JSON.stringify(p.values);
           return (
-            <li key={p.key} data-key={p.key} data-proposal={p.kind} className={cn("animate-pop rounded-md bg-background/60 transition-opacity duration-[var(--dur-micro)]", "gone" in p && "opacity-0")}>
+            <li key={p.key} data-key={p.key} data-proposal={p.kind} className={cn("rounded-md bg-background/60 transition-opacity duration-150", "gone" in p && "opacity-0")}>
               <div key={hash} className={cn("grid gap-0.5 rounded-md px-3 py-2 text-sm", first.get(p.key) !== hash && "flash")}>
                 <span className="text-xs text-text-secondary">{t(`voice.proposals.kinds.${p.kind}`)}</span>
                 <span className="font-medium [overflow-wrap:anywhere]">{subject(p)}</span>

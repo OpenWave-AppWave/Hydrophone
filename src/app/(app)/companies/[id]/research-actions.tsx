@@ -165,7 +165,7 @@ function ProposalCard({ id, domain, proposal }: { id: string; domain: string; pr
   return (
     <div role="group" aria-labelledby={`proposal-${id}`} className="grid gap-3 rounded-md border border-border p-4">
       <div className="grid gap-0.5">
-        <h3 id={`proposal-${id}`} className="text-sm font-semibold">
+        <h3 id={`proposal-${id}`} className="text-sm font-medium">
           {t("companies.research.proposal")}
         </h3>
         <p className="text-xs text-text-secondary">{t("companies.research.proposalFrom", { domain })}</p>

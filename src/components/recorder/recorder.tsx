@@ -402,7 +402,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
   return (
     // 014: placed by the voice dock (fixed, next to the Assistant button).
     <div className="flex items-center gap-2">
-      {/* 011: positioned on its own (fixed), above the button on phones and under it from lg. */}
+      {/* 011: positioned on its own (fixed), above the dock on every width. */}
       {panel && <LivePanel panel={panel} root={panelRoot} onClose={closePanel} onSaveAsNote={saveAsNote} />}
       {/* A live region without role=status: toasts already carry that role and repeat the outcome visibly. */}
       <p aria-live="polite" className="sr-only">
@@ -410,23 +410,22 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
       </p>
       {pending.length > 0 && !recording && <WaitingNotes pending={pending} memberId={memberId} />}
       {recording ? (
-        <div className="glass-float flex animate-enter items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4 lg:py-0.5 lg:pr-0.5">
+        <div className="surface-float flex items-center gap-3 py-1.5 pr-1.5 pl-4 lg:py-0.5 lg:pr-0.5">
           <span aria-hidden="true" className="relative size-2.5 shrink-0">
-            <span className="absolute inset-0 animate-live rounded-full bg-destructive" />
-            <span className="absolute inset-0 rounded-full bg-destructive" />
+            <span className="absolute inset-0 bg-destructive" />
           </span>
-          <span className="text-sm font-semibold tabular-nums">
+          <span className="text-sm font-medium tabular-nums">
             <span className="sr-only">{t("elapsed")} </span>
             {clock(elapsed)}
           </span>
-          <span aria-hidden="true" className="h-1.5 w-12 overflow-hidden rounded-full bg-muted sm:w-16">
-            <span ref={meter} className="block h-full origin-left scale-x-0 rounded-full bg-brand-ink transition-transform duration-[120ms]" />
+          <span aria-hidden="true" className="h-1.5 w-12 overflow-hidden bg-muted sm:w-16">
+            <span ref={meter} className="block h-full origin-left scale-x-0 bg-brand-ink transition-transform duration-[120ms] motion-reduce:transition-none" />
           </span>
           {elapsed >= WARN_MS && <span className="text-xs font-medium text-warning">{t("oneMinuteLeftShort")}</span>}
-          <Button type="button" variant="ghost" size="icon" aria-label={t("discard")} title={t("discard")} onClick={() => stop(true)} className="rounded-full max-md:size-11">
+          <Button type="button" variant="ghost" size="icon" aria-label={t("discard")} title={t("discard")} onClick={() => stop(true)} className="max-md:size-11">
             <X aria-hidden="true" />
           </Button>
-          <Button ref={stopButton} type="button" variant="destructive" size="icon" onClick={() => stop()} className="size-11 rounded-full lg:size-9">
+          <Button ref={stopButton} type="button" variant="destructive" size="icon" onClick={() => stop()} className="size-11 lg:size-8">
             <Square aria-hidden="true" className="fill-current" />
             <span className="sr-only">{t("stop")}</span>
           </Button>
@@ -440,7 +439,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
           disabled={blocked}
           title={blocked ? t("assistantBusy") : undefined}
           aria-label={t("record")}
-          className="size-14 rounded-full shadow-lg lg:h-9 lg:w-auto lg:px-3 lg:shadow-none [&_svg:not([class*='size-'])]:size-6 lg:[&_svg:not([class*='size-'])]:size-4"
+          className="size-14 lg:h-8 lg:w-auto lg:px-3 [&_svg:not([class*='size-'])]:size-6 lg:[&_svg:not([class*='size-'])]:size-4"
         >
           {state === "idle" && <Mic aria-hidden="true" />}
           <span className="max-lg:sr-only">{state === "idle" ? t("recordShort") : t("saving")}</span>
@@ -469,7 +468,7 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
         type="button"
         variant="secondary"
         onClick={() => setOpenedAt(Date.now())}
-        className={cn("glass-float h-11 rounded-full px-3 lg:h-9", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
+        className={cn("surface-float h-11 px-3 lg:h-8", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
       >
         <CloudOff aria-hidden="true" />
         {t("waiting", { count: pending.length })}

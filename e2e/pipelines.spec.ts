@@ -4,7 +4,7 @@ import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, ta
 // 008: pipelines and stages. Names are unique per run; "Sprzedaż" is never reordered or archived (other specs use it).
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
 const column = (page: Page, stage: string) => page.getByRole("region", { name: new RegExp(`^${stage}`) });
-const columns = (page: Page) => page.locator("[data-stage] h2 > span:first-child");
+const columns = (page: Page) => page.locator("[data-stage] h2 > [data-stage-name]");
 const dealOf = (title: string) => sql(`select id from deal where title = '${title}';`).trim();
 const stageOfDeal = (id: string) => sql(`select p.name || ' / ' || s.name from deal d join pipeline_stage s on s.id = d.stage_id join pipeline p on p.id = d.pipeline_id where d.id = '${id}';`).trim();
 

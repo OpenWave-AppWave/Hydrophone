@@ -49,7 +49,7 @@ function CitationChip({ passage }: { passage: Passage }) {
         aria-controls={id}
         aria-label={t("open", { alias: passage.alias })}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-6 min-w-8 items-center justify-center rounded-full border border-border bg-background px-2 font-mono text-xs font-medium text-brand-ink tabular-nums hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:bg-accent max-md:h-8 max-md:min-w-11"
+        className="inline-flex h-6 min-w-8 items-center justify-center border border-border bg-background px-2 font-mono text-xs font-medium text-brand-ink tabular-nums hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:bg-accent max-md:h-8 max-md:min-w-11"
       >
         {passage.alias}
       </button>

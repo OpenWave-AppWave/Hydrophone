@@ -1,5 +1,7 @@
-import { ArrowRight, Check, Mic } from "lucide-react";
+import { cn } from "cn";
+import { Mic } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { STAGE_MARK, stageTone } from "@/app/(app)/deals/stage-tone";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { changeGroups, changeRenderer } from "@/components/change-entries";
 import { EmptyState } from "@/components/empty-state";
@@ -36,6 +38,13 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     if (!found) return "—";
     return found.archived ? t("deals.archivedSuffix", { name: found.name }) : found.name;
   };
+  // TimelineList (DESIGN.md v3): a move is marked in its target stage's ramp colour; Lost and archived stages stay quiet.
+  const stageMark = (id: string) => {
+    const found = stages.get(id);
+    if (!found || found.archived || found.kind === "lost") return STAGE_MARK.lost;
+    const open = [...stages].filter(([, s]) => s.pipelineId === found.pipelineId && s.kind === "open" && !s.archived).map(([key]) => key);
+    return STAGE_MARK[stageTone(found.kind, open.indexOf(id), open.length)];
+  };
   const now = new Date();
   const when = (date: Date) => {
     const full = format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
@@ -49,8 +58,8 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     };
   };
   return (
-    <section aria-labelledby="timeline-title" className="glass-dense grid content-start gap-4 rounded-lg p-5">
-      <h2 id="timeline-title" className="text-base font-semibold">
+    <section aria-labelledby="timeline-title" className="surface-panel grid content-start gap-4 rounded-lg p-5">
+      <h2 id="timeline-title" className="text-base font-medium">
         {t("notes.title")}
       </h2>
       <NoteForm parent={parent} />
@@ -73,28 +82,24 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                   ? t("deals.timelineMovedPipeline", { fromPipeline: from.pipelineName, from: stageName(entry.fromStageId), toPipeline: toLabel.pipelineName, to })
                   : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
               return (
-                <li key={entry.id} className="flex items-center gap-3 px-3 py-1">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
-                    <ArrowRight className="size-3.5" />
-                  </span>
+                <li key={entry.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1">
+                  <span aria-hidden="true" className={cn("mt-1.5 ml-2 size-2", stageMark(entry.toStageId))} />
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
                     <span className="font-medium [overflow-wrap:anywhere]">{text}</span>
                     <span className="text-text-secondary">{actor}</span>
-                    {when(entry.createdAt).node}
+                    <span className="ml-auto">{when(entry.createdAt).node}</span>
                   </p>
                 </li>
               );
             }
             if (entry.kind === "task_done") {
               return (
-                <li key={entry.id} id={`note-${entry.id}`} className="flex scroll-mt-20 items-center gap-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
-                  <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-cls-interested-bg text-cls-interested-fg">
-                    <Check className="size-3.5" />
-                  </span>
+                <li key={entry.id} id={`note-${entry.id}`} className="grid scroll-mt-20 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
+                  <span aria-hidden="true" className="mt-1.5 ml-2 size-2 bg-success" />
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
                     <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body ?? "" })}</span>
                     <span className="text-text-secondary">{entry.authorName ?? t("notes.unknownAuthor")}</span>
-                    {when(entry.createdAt).node}
+                    <span className="ml-auto">{when(entry.createdAt).node}</span>
                   </p>
                 </li>
               );

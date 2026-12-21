@@ -32,9 +32,9 @@ export async function ResearchPanel({ company }: { company: Company }) {
   const sources = company.registrySources?.length ? format.list(company.registrySources.map((s) => t(`registry.sources.${s}`))) : null;
   const fromWeb = company.descriptionSources;
   return (
-    <section aria-labelledby="research-title" className="glass-dense grid gap-4 rounded-lg p-5">
+    <section aria-labelledby="research-title" className="surface-panel grid gap-4 rounded-lg p-5">
       <div className="grid gap-1">
-        <h2 id="research-title" className="text-base font-semibold">
+        <h2 id="research-title" className="text-base font-medium">
           {t("research.title")}
         </h2>
         <p className="text-xs text-text-secondary">{t("research.intro")}</p>
@@ -50,7 +50,7 @@ export async function ResearchPanel({ company }: { company: Company }) {
         <p className="text-sm text-muted-foreground">{company.nip ? t("research.never") : t("research.noNip")}</p>
       )}
       <div aria-labelledby="research-about-title" role="group" className="grid gap-2 border-t border-border pt-4">
-        <h3 id="research-about-title" className="text-sm font-semibold">
+        <h3 id="research-about-title" className="text-sm font-medium">
           {t("research.about")}
         </h3>
         <CrmField

@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { ComponentProps, ReactNode } from "react";
 import { CrmField } from "@/components/crm-field";
 import { customDisplay, customFormatter } from "@/components/custom-values";
+import { Facts } from "@/components/facts";
 import { CURRENCIES, CUSTOM_MAX } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { activeFields } from "@/lib/custom-fields";
@@ -101,33 +102,18 @@ export async function InlineDetails({
   const [{ t, fields, props }, text] = await Promise.all([inlineKit(type), customFormatter()]);
   const all: DetailItem[] = [...items, ...fields.map((f) => ({ field: `cf:${f.id}`, display: customDisplay(text, f, row.custom[f.id]) }))];
   return (
-    <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
-      <h2 id="details-title" className="text-base font-semibold">
+    <section aria-labelledby="details-title" className="surface-panel grid gap-3 rounded-lg p-5">
+      <h2 id="details-title" className="text-base font-medium">
         {title}
       </h2>
       {children}
-      <dl className="grid gap-3 text-sm">
-        {all.map((item) => {
-          if ("label" in item) {
-            return (
-              <div key={item.label} className="grid gap-0.5">
-                <dt className="text-xs text-muted-foreground">{item.label}</dt>
-                <dd className="[overflow-wrap:anywhere]">{item.value || <span className="text-muted-foreground">{t("people.none")}</span>}</dd>
-              </div>
-            );
-          }
+      <Facts
+        items={all.flatMap((item) => {
+          if ("label" in item) return [{ key: item.label, label: item.label, value: item.value || <span className="text-muted-foreground">{t("people.none")}</span> }];
           const p = props(row, item.field, item.display, { editHref, ...item.extra });
-          if (!p) return null;
-          return (
-            <div key={item.field} className="grid gap-0.5">
-              <dt className="text-xs text-muted-foreground">{p.label}</dt>
-              <dd className="min-w-0">
-                <CrmField key={`${type}:${row.id}:${item.field}`} {...p} />
-              </dd>
-            </div>
-          );
+          return p ? [{ key: item.field, label: p.label, wide: item.field === "description", value: <CrmField key={`${type}:${row.id}:${item.field}`} {...p} /> }] : [];
         })}
-      </dl>
+      />
     </section>
   );
 }

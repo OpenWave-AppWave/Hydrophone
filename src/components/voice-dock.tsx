@@ -26,7 +26,7 @@ export function typingTarget(target: EventTarget | null) {
 
 /**
  * 014 (FR-001): the voice dock on every signed-in page: the Assistant button left of Record (a 48 px round button on
- * phones, labelled top-bar buttons from `lg`) and the assistant's panel. The two share the microphone: whichever holds it
+ * phones, labelled buttons bottom right from `lg`) and the assistant's panel. The two share the microphone: whichever holds it
  * disables the other. ⌘K / Ctrl+K opens the assistant typed. Hidden entirely when the assistant is off.
  */
 export function VoiceDock({ memberId, assistant }: { memberId: string; assistant: boolean }) {
@@ -50,7 +50,7 @@ export function VoiceDock({ memberId, assistant }: { memberId: string; assistant
   const recording = owner === "record";
   const title = !online ? t("offline") : recording ? t("busyRecording") : t("button");
   return (
-    <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 lg:top-2.5 lg:right-6 lg:bottom-auto [&>*]:pointer-events-auto">
+    <div className="pointer-events-none fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 lg:right-6 lg:bottom-6 [&>*]:pointer-events-auto">
       {assistant && <AssistantPanel c={c} />}
       {assistant && (
         <Button
@@ -62,7 +62,7 @@ export function VoiceDock({ memberId, assistant }: { memberId: string; assistant
           title={title}
           aria-describedby={!online || recording ? "assistant-button-why" : undefined}
           data-assistant-button=""
-          className="glass-float size-12 rounded-full shadow-lg lg:h-9 lg:w-auto lg:px-3 lg:shadow-none [&_svg:not([class*='size-'])]:size-5 lg:[&_svg:not([class*='size-'])]:size-4"
+          className="surface-float size-12 lg:h-8 lg:w-auto lg:px-3 [&_svg:not([class*='size-'])]:size-5 lg:[&_svg:not([class*='size-'])]:size-4"
         >
           <Sparkles aria-hidden="true" />
           <span className="max-lg:sr-only">{t("button")}</span>

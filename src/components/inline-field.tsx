@@ -255,7 +255,7 @@ export function InlineField({
     const k = keys[0];
     switch (kind) {
       case "multiline":
-        return <textarea autoFocus aria-label={label} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-base shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm", control)} />;
+        return <textarea autoFocus aria-label={label} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-base outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm", control)} />;
       case "due":
         return (
           <div className="flex flex-wrap gap-2">

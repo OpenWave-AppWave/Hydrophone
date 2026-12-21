@@ -2,7 +2,7 @@
 
 import { Check, RotateCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { analyseAction } from "@/app/(app)/insights/actions";
 import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
 import { ProposalRow, type ProposalStage, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
@@ -40,6 +40,8 @@ export function ProposalsPanel({
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
+  // The same note's proposals can show twice (timeline and live panel): ids must stay unique per copy.
+  const headingId = `proposals-${useId()}`;
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(proposals.map((p) => [p.id, { include: p.status !== "failed", values: { ...p.payload.values }, target: p.targetId ?? "" }])),
   );
@@ -82,9 +84,9 @@ export function ProposalsPanel({
     });
 
   return (
-    <section aria-labelledby={`proposals-${noteId}`} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
-        <h3 id={`proposals-${noteId}`} className="text-sm font-semibold">
+        <h3 id={headingId} className="text-sm font-medium">
           {t(analysis ? "insights.proposals" : "voice.proposals.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>
@@ -106,7 +108,7 @@ export function ProposalsPanel({
           />
         ))}
       </ul>
-      <div className="glass-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap lg:bottom-3">
+      <div className="surface-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap lg:bottom-3">
         <Button type="button" pending={pending} disabled={!count} onClick={confirm} className="max-sm:min-w-0 max-sm:flex-1 max-md:h-11">
           {!pending && <Check aria-hidden="true" />}
           <span className="truncate">{t("voice.proposals.confirm", { count })}</span>

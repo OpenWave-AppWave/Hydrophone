@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import type { StageOption } from "@/lib/crm-constants";
 import type { DealRow, StageStat } from "@/lib/deals";
 import { StageSelect, useDealMove } from "./deal-move";
+import { STAGE_MARK, stageTone } from "./stage-tone";
 
 type BoardDeal = Pick<DealRow, "id" | "title" | "stageId" | "amountMinor" | "currency" | "companyName" | "ownerName">;
 
@@ -72,6 +73,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
   const scroller = useRef<HTMLDivElement>(null);
   const lastStep = useRef(0);
   const loaded = new Map(deals.map((d) => [d.id, d.stageId]));
+  const open = stages.filter((s) => s.kind === "open");
 
   const money = (minor: number, currency: string) => format.number(minor / 100, { style: "currency", currency });
   const dropOn = (stage: string, id: string) => {
@@ -137,6 +139,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
           const capped = deals.filter((d) => d.stageId === stage).length >= cap && total.count > inStage.length;
           const target = over === stage && dragging !== null && items.find((d) => d.id === dragging)?.stageId !== stage;
           const closed = kind !== "open";
+          const mark = kind === "lost" ? "lost" : stageTone(kind, open.findIndex((s) => s.id === stage), open.length);
           return (
             <section
               key={stage}
@@ -149,13 +152,14 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
               onDragLeave={() => setOver((current) => (current === stage ? null : current))}
               onDrop={drop(stage)}
               className={cn(
-                "glass-dense grid w-[min(18rem,85vw)] shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-120",
+                "surface-panel relative grid w-[min(18rem,85vw)] shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-120",
                 target && "border-brand-ink ring-2 ring-brand/40",
               )}
             >
               <header className="grid gap-0.5 px-1">
-                <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-semibold">
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+                <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-medium">
+                  <span aria-hidden className={cn("size-2 shrink-0 self-center", STAGE_MARK[mark])} />
+                  <span data-stage-name className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                   <span className="font-normal text-muted-foreground tabular-nums">{total.count}</span>
                   {closed && <span className="ml-auto text-xs font-normal text-muted-foreground">{t("recentClosed")}</span>}
                 </h2>
@@ -179,9 +183,9 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
                     }}
                     onDragEnd={endDrag}
                     className={cn(
-                      "grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color,opacity] duration-120 hover:border-input active:cursor-grabbing",
+                      "grid cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color,opacity] duration-120 hover:border-input active:cursor-grabbing",
+                      moved === deal.id && "flash",
                       dragging === deal.id && "opacity-50",
-                      moved === deal.id && "value-flash",
                     )}
                   >
                     <div className="flex min-w-0 items-start gap-2">
@@ -211,7 +215,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
                       />
                       {deal.amountMinor !== null && <span className="ml-auto text-xs font-medium whitespace-nowrap tabular-nums">{money(deal.amountMinor, deal.currency)}</span>}
                       {deal.ownerName && (
-                        <span title={deal.ownerName} className={cn("grid size-6 shrink-0 place-items-center rounded-full bg-accent text-[0.625rem] font-semibold text-text-secondary", deal.amountMinor === null && "ml-auto")}>
+                        <span title={deal.ownerName} className={cn("grid size-6 shrink-0 place-items-center bg-accent text-[0.625rem] font-medium text-text-secondary", deal.amountMinor === null && "ml-auto")}>
                           <span aria-hidden="true">{initials(deal.ownerName)}</span>
                           <span className="sr-only">{deal.ownerName}</span>
                         </span>
@@ -235,7 +239,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
         createPortal(
           <div
             aria-hidden="true"
-            className="glass-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium shadow-lg"
+            className="surface-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium"
             style={{ left: ghost.x, top: ghost.y, transform: "translate(-50%, calc(-100% - 16px))" }}
           >
             {ghost.title}

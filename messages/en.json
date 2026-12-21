@@ -16,7 +16,9 @@
     "you": "You",
     "required": "required",
     "skipToContent": "Skip to content",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "close": "Close",
+    "copyFailed": "Could not copy. Select the text and copy it yourself."
   },
   "toast": {
     "label": "Notifications",
@@ -136,18 +138,15 @@
       "emailHelp": "On days when you have tasks due or overdue (Warsaw time).",
       "push": "Push notification",
       "pushHelp": "On the devices where notifications are on."
-    }
+    },
+    "menu": "Account menu",
+    "page": "Account",
+    "signOut": "Sign out"
   },
   "nav": {
-    "label": "Main navigation",
     "home": "Home",
     "team": "Team",
-    "account": "Account",
-    "openMenu": "Open menu",
-    "accountMenu": "Account menu",
     "integrations": "Integrations",
-    "collapse": "Collapse sidebar",
-    "expand": "Expand sidebar",
     "groups": {
       "settings": "Settings",
       "crm": "CRM"
@@ -162,7 +161,7 @@
     "settings": "CRM settings"
   },
   "dashboard": {
-    "greeting": "Hi, {name}",
+    "title": "Home",
     "description": "What is due today and this week.",
     "overdue": "Overdue",
     "today": "Today",
@@ -586,6 +585,20 @@
     "previous": "Previous page",
     "next": "Next page",
     "page": "Page {page} of {pages}"
+  },
+  "firstSteps": {
+    "person": {
+      "title": "Start with a person",
+      "description": "Name, contact details and the company they work at."
+    },
+    "company": {
+      "title": "Start with a company",
+      "description": "Name, website and city. Assign people to it later."
+    },
+    "deal": {
+      "title": "Start with a deal",
+      "description": "What you are selling, to whom and for how much."
+    }
   },
   "people": {
     "title": "People",
@@ -1940,5 +1953,78 @@
     "openEdit": "Open the Edit page",
     "undoChanged": "This field changed since, so nothing was undone.",
     "undoExpired": "Undo is no longer available."
+  },
+  "filters": {
+    "applied": "Applied filters",
+    "remove": "Remove filter: {filter}",
+    "clear": "Clear filters",
+    "more": "Filters",
+    "moreCount": "Filters ({count})"
+  },
+  "error": {
+    "title": "This page did not load",
+    "description": "It may be a brief connection problem. Try again in a moment.",
+    "code": "Error code:",
+    "retry": "Try again"
+  },
+  "shell": {
+    "nav": "Main navigation",
+    "menu": "Menu",
+    "skipToContent": "Skip to content",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
+  },
+  "date": {
+    "pick": "Open calendar",
+    "pickTime": "Pick a time",
+    "clear": "Clear date",
+    "time": "Time",
+    "presets": "Quick picks",
+    "placeholder": {
+      "date": "e.g. 12/20/2026",
+      "datetime": "e.g. tomorrow 9:00",
+      "time": "e.g. 9:30"
+    },
+    "unreadable": {
+      "date": "Can’t read this date. Try 12/20/2026 or “tomorrow”.",
+      "datetime": "Can’t read this date. Try 12/20/2026 9:00 or “tomorrow 9”.",
+      "time": "Can’t read this time. Try 9:30 or 14."
+    }
+  },
+  "chart": {
+    "today": "today",
+    "partial": "Today is still running: the last bar is lighter.",
+    "todayRunning": "today (running)",
+    "running": "{day} (running)",
+    "week": "week of {day}",
+    "average": "average {value}",
+    "total": "Total in the period: {value}",
+    "readout": "{day}: {value}",
+    "keys": "Left and right arrows move between days, Home and End go to the first and last.",
+    "showTable": "Show table",
+    "hideTable": "Hide table",
+    "funnelShare": "{value} of leads",
+    "funnelStep": "{value} of the previous step",
+    "funnelDropped": "−{count}",
+    "funnelDroppedLabel": "{count, plural, one {# dropped} other {# dropped}} on the way"
+  },
+  "select": {
+    "placeholder": "Choose…",
+    "search": "Search",
+    "empty": "Nothing matches “{query}”.",
+    "none": "Nothing to choose from."
+  },
+  "field": {
+    "showPassword": "Show password"
+  },
+  "player": {
+    "play": "Play {name}",
+    "pause": "Pause {name}",
+    "position": "Position in {name}",
+    "valueText": "{at} of {total}",
+    "rate": "Playback speed: {rate}×",
+    "mute": "Mute",
+    "error": "The recording could not be played. Reload the page or download the file.",
+    "seekTo": "Play from {time}"
   }
 }

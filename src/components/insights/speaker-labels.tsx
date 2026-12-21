@@ -120,7 +120,7 @@ function SpeakerLabels({
   return (
     <section aria-labelledby={`labels-${noteId}`} className="grid gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
-        <h3 id={`labels-${noteId}`} className="text-sm font-semibold">
+        <h3 id={`labels-${noteId}`} className="text-sm font-medium">
           {t("recordings.labels.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("recordings.labels.intro")}</p>
@@ -159,7 +159,7 @@ function SpeakerLabels({
               {SPEAKER_ROLES.map((role) => (
                 <label
                   key={role}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border px-3 text-sm has-checked:border-brand-ink has-checked:bg-accent has-checked:font-medium has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 max-md:h-11"
+                  className="inline-flex h-8 cursor-pointer items-center border border-border px-3 text-sm has-checked:border-brand-ink has-checked:bg-accent has-checked:font-medium has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 max-md:h-11"
                 >
                   <input type="radio" name={`${noteId}-${speaker}`} value={role} checked={label?.role === role} onChange={() => set({ role })} className="sr-only" />
                   {t(`insights.speakers.${role}`)}

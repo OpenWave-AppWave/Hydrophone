@@ -16,7 +16,9 @@
     "you": "Ty",
     "required": "wymagane",
     "skipToContent": "Przejdź do treści",
-    "loading": "Ładowanie…"
+    "loading": "Ładowanie…",
+    "close": "Zamknij",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie."
   },
   "toast": {
     "label": "Powiadomienia",
@@ -136,18 +138,15 @@
       "emailHelp": "W dni, gdy masz zadania na dziś lub zaległe (czasu warszawskiego).",
       "push": "Powiadomienie push",
       "pushHelp": "Na urządzeniach z włączonymi powiadomieniami."
-    }
+    },
+    "menu": "Menu konta",
+    "page": "Konto",
+    "signOut": "Wyloguj"
   },
   "nav": {
-    "label": "Nawigacja główna",
     "home": "Pulpit",
     "team": "Zespół",
-    "account": "Konto",
-    "openMenu": "Otwórz menu",
-    "accountMenu": "Menu konta",
     "integrations": "Integracje",
-    "collapse": "Zwiń panel boczny",
-    "expand": "Rozwiń panel boczny",
     "groups": {
       "settings": "Ustawienia",
       "crm": "CRM"
@@ -162,7 +161,7 @@
     "settings": "Ustawienia CRM"
   },
   "dashboard": {
-    "greeting": "Cześć, {name}",
+    "title": "Pulpit",
     "description": "Co jest na dziś i na ten tydzień.",
     "overdue": "Zaległe",
     "today": "Dziś",
@@ -586,6 +585,20 @@
     "previous": "Poprzednia strona",
     "next": "Następna strona",
     "page": "Strona {page} z {pages}"
+  },
+  "firstSteps": {
+    "person": {
+      "title": "Zacznij od osoby",
+      "description": "Imię, kontakt i firma, w której pracuje."
+    },
+    "company": {
+      "title": "Zacznij od firmy",
+      "description": "Nazwa, strona i miasto. Osoby przypiszesz do niej później."
+    },
+    "deal": {
+      "title": "Zacznij od szansy",
+      "description": "Co sprzedajesz, komu i za ile."
+    }
   },
   "people": {
     "title": "Osoby",
@@ -1940,5 +1953,78 @@
     "openEdit": "Otwórz edycję",
     "undoChanged": "To pole zmieniło się w międzyczasie, więc nic nie cofnięto.",
     "undoExpired": "Cofnięcie nie jest już dostępne."
+  },
+  "filters": {
+    "applied": "Zastosowane filtry",
+    "remove": "Usuń filtr: {filter}",
+    "clear": "Wyczyść filtry",
+    "more": "Filtry",
+    "moreCount": "Filtry ({count})"
+  },
+  "error": {
+    "title": "Nie udało się wczytać tej strony",
+    "description": "Może to być chwilowy problem z połączeniem. Spróbuj ponownie za chwilę.",
+    "code": "Kod błędu:",
+    "retry": "Spróbuj ponownie"
+  },
+  "shell": {
+    "nav": "Nawigacja główna",
+    "menu": "Menu",
+    "skipToContent": "Przejdź do treści",
+    "collapse": "Zwiń panel boczny",
+    "expand": "Rozwiń panel boczny"
+  },
+  "date": {
+    "pick": "Otwórz kalendarz",
+    "pickTime": "Wybierz godzinę",
+    "clear": "Wyczyść datę",
+    "time": "Godzina",
+    "presets": "Szybki wybór",
+    "placeholder": {
+      "date": "np. 20.12.2026",
+      "datetime": "np. jutro 9:00",
+      "time": "np. 9:30"
+    },
+    "unreadable": {
+      "date": "Nie rozpoznaję tej daty. Wpisz np. 20.12.2026 albo „jutro”.",
+      "datetime": "Nie rozpoznaję tej daty. Wpisz np. 20.12.2026 9:00 albo „jutro 9”.",
+      "time": "Nie rozpoznaję tej godziny. Wpisz np. 9:30 albo 14."
+    }
+  },
+  "chart": {
+    "today": "dziś",
+    "partial": "Dziś jeszcze trwa: ostatni słupek jest jaśniejszy.",
+    "todayRunning": "dziś (trwa)",
+    "running": "{day} (trwa)",
+    "week": "tydzień od {day}",
+    "average": "średnio {value}",
+    "total": "Razem w okresie: {value}",
+    "readout": "{day}: {value}",
+    "keys": "Strzałki w lewo i w prawo przechodzą między dniami, Home i End do pierwszego i ostatniego.",
+    "showTable": "Pokaż tabelę",
+    "hideTable": "Ukryj tabelę",
+    "funnelShare": "{value} leadów",
+    "funnelStep": "{value} z poprzedniego kroku",
+    "funnelDropped": "−{count}",
+    "funnelDroppedLabel": "{count, plural, one {# odpadł} few {# odpadły} other {# odpadło}} po drodze"
+  },
+  "select": {
+    "placeholder": "Wybierz…",
+    "search": "Szukaj",
+    "empty": "Nic nie pasuje do „{query}”.",
+    "none": "Brak pozycji do wyboru."
+  },
+  "field": {
+    "showPassword": "Pokaż hasło"
+  },
+  "player": {
+    "play": "Odtwórz: {name}",
+    "pause": "Wstrzymaj: {name}",
+    "position": "Pozycja w nagraniu: {name}",
+    "valueText": "{at} z {total}",
+    "rate": "Prędkość odtwarzania: {rate}×",
+    "mute": "Wycisz",
+    "error": "Nie udało się odtworzyć nagrania. Odśwież stronę albo pobierz plik.",
+    "seekTo": "Odtwórz od {time}"
   }
 }

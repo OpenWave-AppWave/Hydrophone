@@ -11,7 +11,7 @@ import { type AssistantCard, formatValue, type PendingView } from "@/lib/assista
  * the server sent (tool data, never model text). Every link is the server's internal href. Dense surface, full width.
  */
 const linkClass = "font-medium text-brand-ink underline-offset-4 hover:underline [overflow-wrap:anywhere]";
-const box = "glass-dense grid gap-2 rounded-lg p-3 text-sm animate-pop";
+const box = "surface-panel grid gap-2 rounded-lg p-3 text-sm";
 
 type Change = { record: string; field: string; before: string | null; after: string | null };
 
@@ -43,8 +43,8 @@ export function PendingCard({ pending, focus, onConfirm, onCancel }: { pending: 
     if (focus) confirmRef.current?.focus();
   }, [focus, pending.id]);
   return (
-    <section aria-labelledby={`pending-${pending.id}`} data-pending-card="" className="glass-dense grid gap-2 rounded-lg border border-brand-ink/40 p-3 text-sm animate-pop">
-      <h3 id={`pending-${pending.id}`} className="text-xs font-semibold text-text-secondary">
+    <section aria-labelledby={`pending-${pending.id}`} data-pending-card="" className="surface-panel grid gap-2 rounded-lg border border-brand-ink/40 p-3 text-sm">
+      <h3 id={`pending-${pending.id}`} className="text-xs font-medium text-text-secondary">
         {t("title")}
       </h3>
       <Rows rows={pending.rows} />
@@ -81,7 +81,7 @@ function Applied({ card, onUndo }: { card: Extract<AssistantCard, { kind: "appli
   }, [card.undoUntil]);
   return (
     <div className={box} data-card="applied">
-      <p className="font-semibold text-success">{state === "undone" ? t("undone") : t("title")}</p>
+      <p className="font-medium text-success">{state === "undone" ? t("undone") : t("title")}</p>
       <Rows rows={card.rows} />
       {state === "failed" && <p className="text-destructive">{t("undoFailed")}</p>}
       {(state === "open" || state === "busy") && (
@@ -208,7 +208,7 @@ export function Card({ card, onUndo }: { card: AssistantCard; onUndo: (token: st
           {(["summary", "nextSteps", "risks"] as const).map((key) =>
             card[key].length ? (
               <section key={key} className="grid gap-0.5">
-                <h4 className="text-xs font-semibold text-text-secondary">{t(`cards.insight.${key}`)}</h4>
+                <h4 className="text-xs font-medium text-text-secondary">{t(`cards.insight.${key}`)}</h4>
                 <ul className="list-disc pl-4">
                   {card[key].map((line, i) => (
                     <li key={i}>{line}</li>
@@ -239,7 +239,7 @@ export function Card({ card, onUndo }: { card: AssistantCard; onUndo: (token: st
           )}
           {card.sections.map((section) => (
             <section key={section.key} className="grid gap-0.5" data-section={section.key}>
-              <h4 className="text-xs font-semibold text-text-secondary">
+              <h4 className="text-xs font-medium text-text-secondary">
                 {t(`cards.sections.${section.key}` as "cards.sections.tasksToday")} ({section.count})
               </h4>
               {section.items.length > 0 && (

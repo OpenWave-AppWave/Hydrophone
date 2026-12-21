@@ -68,7 +68,7 @@ export function NoteEntry({ id, label, children }: { id: string; label: string; 
     });
   };
   return (
-    <li id={`note-${id}`} className="group/note flex animate-enter scroll-mt-20 items-start gap-3 rounded-md bg-muted/50 p-3 target:ring-2 target:ring-brand-ink">
+    <li id={`note-${id}`} className="group/note flex scroll-mt-20 items-start gap-3 rounded-md bg-muted/50 p-3 target:ring-2 target:ring-brand-ink">
       {children}
       <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={t("notes.delete")} onClick={remove} className="shrink-0 text-text-secondary max-md:size-11">
         <Trash2 aria-hidden="true" />

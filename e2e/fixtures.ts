@@ -49,6 +49,12 @@ export async function signIn(page: Page, member: Pick<Member, "email" | "passwor
 /** The form's own message (Next.js also renders an empty role=alert route announcer). */
 export const formAlert = (page: Page) => page.locator("form").getByRole("alert");
 
+/** Signed in as `name`: the home page is open and the account menu names the member. */
+export async function expectSignedIn(page: Page, name: string) {
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Account menu: ${name}` })).toBeVisible();
+}
+
 export async function signOut(page: Page) {
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
