@@ -52,8 +52,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
           </span>
         }
         description={
-          <span className="grid gap-3">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StageBadge kind={found.stageKind} tone={toneOf(stages, found.stageId)} label={`${found.pipelineName} · ${found.stageName}`} />
             {amount && <span className="font-medium text-foreground tabular-nums">{amount}</span>}
             {found.companyId && (
@@ -61,9 +61,9 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
                 {found.companyName}
               </Link>
             )}
-          </span>
+          </div>
             <DealStagePath stages={stages} stageId={found.stageId} label={t("deals.fields.stage")} />
-            </span>
+          </div>
         }
         actions={
           <>

@@ -159,7 +159,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
               <header className="grid gap-0.5 px-1">
                 <h2 id={`stage-${stage}`} className="flex items-baseline gap-2 text-sm font-medium">
                   <span aria-hidden className={cn("size-2 shrink-0 self-center", STAGE_MARK[mark])} />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+                  <span data-stage-name className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                   <span className="font-normal text-muted-foreground tabular-nums">{total.count}</span>
                   {closed && <span className="ml-auto text-xs font-normal text-muted-foreground">{t("recentClosed")}</span>}
                 </h2>

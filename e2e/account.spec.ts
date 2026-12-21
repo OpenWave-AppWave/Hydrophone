@@ -39,5 +39,5 @@ test("the chosen language follows the member to a new session", async ({ page, b
 
   const elsewhere = await newUserPage(browser, { locale: "en-US" });
   await signIn(elsewhere, member);
-  await expect(elsewhere.getByRole("heading", { name: `Cześć, ${member.name}` })).toBeVisible();
+  await expect(elsewhere.getByRole("heading", { level: 1, name: "Pulpit" })).toBeVisible();
 });

@@ -95,7 +95,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             if (entry.kind === "task_done") {
               return (
                 <li key={entry.id} id={`note-${entry.id}`} className="grid scroll-mt-20 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
-                  <span aria-hidden="true" className="mt-1.5 ml-2 size-2 bg-stage-6" />
+                  <span aria-hidden="true" className="mt-1.5 ml-2 size-2 bg-success" />
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
                     <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body ?? "" })}</span>
                     <span className="text-text-secondary">{entry.authorName ?? t("notes.unknownAuthor")}</span>
