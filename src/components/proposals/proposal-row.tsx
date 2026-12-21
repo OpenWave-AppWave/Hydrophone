@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 import { CustomFields } from "@/components/custom-fields";
 import { CitationChips } from "@/components/insights/citation-chip";
 import { Field } from "@/components/field";
@@ -92,7 +93,8 @@ export function ProposalRow({
   passages?: Record<string, Passage>;
 }) {
   const t = useTranslations();
-  const id = `proposal-${p.id}`;
+  // Unique per copy: the same proposal can show in the timeline and in the live panel at once.
+  const id = `proposal-${useId()}`;
   const update = p.kind.startsWith("update");
   const all = fieldsOf(p.kind, p.payload.values).filter((f) => !update || f in p.payload.values);
   const fields = all.filter((f) => !f.startsWith("cf:"));

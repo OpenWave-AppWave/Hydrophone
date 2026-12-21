@@ -2,7 +2,7 @@
 
 import { Check, RotateCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { analyseAction } from "@/app/(app)/insights/actions";
 import { confirmProposalsAction, dismissProposalsAction, rerunExtractionAction, undoProposalsAction } from "@/app/(app)/voice/proposals-actions";
 import { ProposalRow, type ProposalStage, type ProposalView, type RecordOptions, type RowState, subject } from "@/components/proposals/proposal-row";
@@ -40,6 +40,8 @@ export function ProposalsPanel({
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
+  // The same note's proposals can show twice (timeline and live panel): ids must stay unique per copy.
+  const headingId = `proposals-${useId()}`;
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(proposals.map((p) => [p.id, { include: p.status !== "failed", values: { ...p.payload.values }, target: p.targetId ?? "" }])),
   );
@@ -82,9 +84,9 @@ export function ProposalsPanel({
     });
 
   return (
-    <section aria-labelledby={`proposals-${noteId}`} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/40 p-3">
       <div className="grid gap-0.5">
-        <h3 id={`proposals-${noteId}`} className="text-sm font-medium">
+        <h3 id={headingId} className="text-sm font-medium">
           {t(analysis ? "insights.proposals" : "voice.proposals.title")}
         </h3>
         <p className="text-xs text-text-secondary">{t("voice.proposals.intro")}</p>
