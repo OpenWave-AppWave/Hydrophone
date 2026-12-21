@@ -119,8 +119,9 @@ export function Board({ deals, stats, stages, cap, showAll, today }: { deals: Bo
                     ))}
                   </p>
                 </header>
-                {/* From a tablet up long lanes scroll on their own, so every stage stays in view; a phone scrolls the page. */}
-                <ol className="grid min-h-24 flex-1 md:max-h-[calc(100dvh-19rem)] content-start gap-2 overflow-y-auto px-2 pb-2">
+                {/* From a tablet up long lanes scroll on their own, so every stage stays in view; a phone scrolls the page. The 1 px top
+                    padding keeps the first card's edge (an outer shadow) inside the scroll box. */}
+                <ol className="grid min-h-24 flex-1 md:max-h-[calc(100dvh-19rem)] content-start gap-2 overflow-y-auto px-2 pt-px pb-2">
                   {inStage.map((deal) => {
                     const overdue = kind === "open" && deal.expectedClose !== null && deal.expectedClose < today;
                     return (
