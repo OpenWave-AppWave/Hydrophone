@@ -181,7 +181,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`src/lib/db.ts`), and never log raw database errors.
 - New dependencies: `pnpm audit` first, direct runtime deps MIT/MIT-0/Apache/BSD/0BSD/ISC only, versions older than
   24 h (enforced by `minimumReleaseAge`). Build scripts must be allowed explicitly in `pnpm-workspace.yaml`.
-- `.aqua/`, `docs/aqua.md` and security notes stay local (gitignored): the repository is public.
+- `.aqua/`, `.claude/`, `.specify/`, `specs/`, `CLAUDE.md`, `docs/aqua.md` and security notes stay local (gitignored):
+  the repository is public.
 
 ## Gotchas
 
