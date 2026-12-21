@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { createMember, expect, type Member, newUserPage, signIn, sql, stageId, tag, test, toast, pipelineId, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast, type Member, wcagViolations } from "./fixtures";
 
 // 016: inline editing. Runs in the "views" project (playwright.config.ts) after the main one: it adds person custom
 // fields while it runs (labels carry this run's tag; removed afterwards).
@@ -151,14 +151,16 @@ test.describe("record pages", () => {
     await page.goto(`/deals/${id}`);
     await add(page, "Amount").click();
     await page.getByRole("textbox", { name: "Amount" }).fill("40 000,50");
-    await page.getByRole("combobox", { name: "Amount: currency" }).selectOption("EUR");
+    await choose(page.getByRole("combobox", { name: "Amount: currency" }), "EUR");
+    // The list hands the focus back to its trigger once it has faded out; Enter there saves the editor.
+    await expect(page.getByRole("combobox", { name: "Amount: currency" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(saved(page, "Amount")).toBeVisible();
     expect(one(`select amount_minor || ' ' || currency from deal where id = '${id}';`)).toBe("4000050 EUR");
     await expect(page.getByRole("listitem").filter({ hasText: "Edited" }).getByRole("listitem")).toHaveCount(2);
 
     await field(page, "Owner").click();
-    await page.getByRole("combobox", { name: "Owner" }).selectOption({ label: piotr.name });
+    await choose(page.getByRole("combobox", { name: "Owner" }), piotr.name);
     await expect(saved(page, "Owner")).toBeVisible();
     expect(one(`select owner_id from deal where id = '${id}';`)).toBe(memberId(piotr));
     await expect(page.getByText(`Owner: ${anna.name} → ${piotr.name}`)).toBeVisible();
@@ -192,7 +194,7 @@ test.describe("record pages", () => {
     expect(one(`select due_date || ' ' || due_time from task where id = '${id}';`)).toBe("2027-03-05 09:30:00");
 
     await field(page, "Assigned to").click();
-    await page.getByRole("combobox", { name: "Assigned to" }).selectOption({ label: piotr.name });
+    await choose(page.getByRole("combobox", { name: "Assigned to" }), piotr.name);
     await expect(saved(page, "Assigned to")).toBeVisible();
 
     await add(page, "Linked to").click();
@@ -317,7 +319,7 @@ test.describe("history", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Changed by voice note" }).getByText(`Contact person: — → Jan Pierwszy ${t}`)).toBeVisible();
 
     await add(page, `Źródło ${t}`).click();
-    await page.getByRole("combobox", { name: `Źródło ${t}` }).selectOption({ label: "Targi" });
+    await choose(page.getByRole("combobox", { name: `Źródło ${t}` }), "Targi");
     await expect(saved(page, `Źródło ${t}`)).toBeVisible();
     await add(page, `Budżet ${t}`).click();
     await page.getByRole("textbox", { name: `Budżet ${t}`, exact: true }).fill("1250,5");
@@ -403,7 +405,7 @@ test.describe("lists", () => {
     const id = newDeal(`Etap ${t}`);
     await signIn(page, anna);
     await page.goto(`/deals?layout=list&cols=stageId&q=${encodeURIComponent(`Etap ${t}`)}`);
-    await page.getByRole("combobox", { name: `Stage of Etap ${t}` }).selectOption({ label: "Przegrana" });
+    await choose(page.getByRole("combobox", { name: `Stage of Etap ${t}` }), "Przegrana");
     const dialog = page.getByRole("alertdialog");
     await dialog.getByLabel("Reason lost").fill("Cena");
     await dialog.getByRole("button", { name: "Mark as lost" }).click();
@@ -448,7 +450,7 @@ test.describe("empty custom fields", () => {
     await page.keyboard.press("Enter");
     await expect(saved(page, label("date"))).toBeVisible();
     await add(page, label("select")).click();
-    await page.getByRole("combobox", { name: label("select") }).selectOption({ label: "Targi" });
+    await choose(page.getByRole("combobox", { name: label("select") }), "Targi");
     await expect(saved(page, label("select"))).toBeVisible();
     // Multi-select: one save on leaving the group.
     const posts = actionPosts(page);
@@ -547,7 +549,7 @@ test.describe("keyboard and touch", () => {
     await expect(page.getByRole("combobox", { name: "Amount: currency" })).toBeFocused();
     // Type-ahead picks EUR without opening the list.
     await page.keyboard.type("E");
-    await expect(page.getByRole("combobox", { name: "Amount: currency" })).toHaveValue("EUR");
+    await expect(page.getByRole("combobox", { name: "Amount: currency" })).toHaveText("EUR");
     await page.keyboard.press("Enter");
     await expect(saved(page, "Amount")).toBeVisible();
     await expect(trigger).toBeFocused();
@@ -588,7 +590,7 @@ test.describe("keyboard and touch", () => {
     await expect(saved(page, "Title")).toBeVisible();
     await field(page, "Owner").tap();
     await big(page.getByRole("combobox", { name: "Owner" }));
-    await page.getByRole("combobox", { name: "Owner" }).selectOption({ label: piotr.name });
+    await choose(page.getByRole("combobox", { name: "Owner" }), piotr.name);
     await expect(saved(page, "Owner")).toBeVisible();
     await add(page, "Expected close").tap();
     await expect(page.getByRole("textbox", { name: "Expected close" })).toHaveAttribute("type", "date");

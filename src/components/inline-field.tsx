@@ -4,11 +4,11 @@ import { cn } from "cn";
 import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { type ComponentType, type KeyboardEvent, type ReactNode, useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
-import { NativeSelect } from "@/components/native-select";
+import { type ComponentType, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 /**
  * One field unit edited in place (DESIGN.md "Inline field"): Enter or leaving the editor saves, Escape cancels; the new
@@ -228,8 +228,12 @@ export function InlineField({
       }
     });
 
+  // A Select's list lives in a portal: its keys and focus belong to the list, not to the editor around it.
+  const inList = (el: EventTarget | null) => el instanceof Element && el.closest('[data-slot="select-content"]') !== null;
+  // The editor's first Select takes the focus when it opens (stable, so it runs once per mount).
+  const focusSelect = useCallback((el: HTMLElement | null) => el?.querySelector<HTMLElement>("button")?.focus(), []);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+    if (e.nativeEvent.isComposing || e.defaultPrevented || inList(e.target)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       // After a conflict, Escape keeps the colleague's value: the base is already theirs.
@@ -239,8 +243,16 @@ export function InlineField({
       commit(draft, true);
     }
   };
+  // Enter on the money editor's closed currency Select saves, as on every field of the editor (Radix would open the
+  // list); runs in the capture phase, before Radix's own handler, which then sees the default prevented.
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLElement;
+    if (kind !== "money" || e.key !== "Enter" || el.dataset.slot !== "select-trigger" || el.getAttribute("aria-expanded") === "true") return;
+    e.preventDefault();
+    commit(draft, true);
+  };
   const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-    if (!editing.current || root.current?.contains(e.relatedTarget as Node | null)) return;
+    if (!editing.current || root.current?.contains(e.relatedTarget as Node | null) || inList(e.relatedTarget)) return;
     commit(draft, false);
   };
 
@@ -267,26 +279,23 @@ export function InlineField({
         return (
           <div className="flex gap-2">
             <Input autoFocus type="text" inputMode="decimal" aria-label={label} value={draft[k]} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-w-0 flex-1 tabular-nums", control)} />
-            <NativeSelect aria-label={keyLabels?.[keys[1]] ?? label} value={draft[keys[1]]} onChange={(e) => set(keys[1], e.target.value)} className={cn("w-24", TOUCH)}>
-              {currencies.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select aria-label={keyLabels?.[keys[1]] ?? label} value={draft[keys[1]]} onValueChange={(v) => set(keys[1], v)} options={currencies.map((c) => ({ value: c, label: c }))} className={cn("w-24", TOUCH)} />
           </div>
         );
       case "select":
       case "member":
         return (
-          <NativeSelect autoFocus aria-label={label} value={draft[k]} onChange={(e) => commit({ [k]: e.target.value }, true)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn("w-full", control)}>
-            {(emptyChoice !== undefined || !draft[k]) && <option value="">{emptyChoice ?? ""}</option>}
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <div ref={focusSelect} className="contents">
+            <Select
+              aria-label={label}
+              value={draft[k]}
+              onValueChange={(v) => commit({ [k]: v }, true)}
+              invalid={invalid}
+              aria-describedby={describedBy}
+              options={[...(emptyChoice !== undefined ? [{ value: "", label: emptyChoice }] : []), ...options.map((o) => ({ value: o.value, label: o.label }))]}
+              className={cn("w-full", control)}
+            />
+          </div>
         );
       case "multi": {
         const chosen = new Set(draft[k] ? draft[k].split(",") : []);
@@ -382,7 +391,7 @@ export function InlineField({
 
   if (open) {
     return (
-      <div ref={root} {...focusTracking} onKeyDown={onKeyDown} onBlur={onBlur} className={cn("grid gap-1", variant === "cell" && "min-w-48")}>
+      <div ref={root} {...focusTracking} onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onBlur={onBlur} className={cn("grid gap-1", variant === "cell" && "min-w-48")}>
         {editor()}
         {problemLine}
       </div>

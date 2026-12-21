@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { createMember, expect, type Member, newUserPage, signIn, sql, tag, test, toast, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, newUserPage, signIn, sql, tag, test, toast, type Member, wcagViolations } from "./fixtures";
 
 // Runs in the "custom-fields" project (playwright.config.ts), after the voice specs: its last case records a voice
 // note with Chromium's fake microphone and the instance-wide AI settings. Field definitions are instance-wide too:
@@ -37,7 +37,7 @@ test("create a select field with options, rename an option, reorder; a duplicate
   await page.getByRole("button", { name: "Add field" }).click();
   let dialog = page.getByRole("dialog", { name: "Add a field: Companies" });
   await dialog.getByLabel("Name").fill(`Branża ${t}`);
-  await dialog.getByLabel("Type").selectOption("select");
+  await choose(dialog.getByLabel("Type"), "select");
   for (const [i, label] of ["IT", "Produkcja", "Handel"].entries()) {
     await dialog.getByRole("button", { name: "Add option" }).click();
     await expect(dialog.getByLabel(`Option ${i + 1}`, { exact: true })).toBeFocused();
@@ -116,9 +116,9 @@ test("fill every type on a company form: an invalid address shows its error and 
   await page.getByLabel(`Notatka ${t}`).fill("Stały klient");
   await page.getByLabel(`Pracownicy ${t}`).fill("120");
   await page.getByLabel(`Budżet roczny ${t}`, { exact: true }).fill("12 500,50");
-  await page.getByLabel(`Budżet roczny ${t}: currency`).selectOption("EUR");
+  await choose(page.getByLabel(`Budżet roczny ${t}: currency`), "EUR");
   await page.getByLabel(`Klient od ${t}`).fill("2026-12-18");
-  await page.getByLabel(`Segment ${t}`).selectOption({ label: "Duży" });
+  await choose(page.getByLabel(`Segment ${t}`), "Duży");
   const channels = page.getByRole("group", { name: `Kanały ${t}` });
   await channels.getByLabel("Mail").check();
   await channels.getByLabel("Polecenie").check();
@@ -163,7 +163,7 @@ test("fill every type on a company form: an invalid address shows its error and 
   // Cleared on the edit form: empty on the page (016: "Add…") and gone from the record.
   await page.getByRole("link", { name: "Edit company" }).click();
   await expect(page.getByLabel(`Budżet roczny ${t}`, { exact: true })).toHaveValue("12500.50");
-  await page.getByLabel(`Segment ${t}`).selectOption("");
+  await choose(page.getByLabel(`Segment ${t}`), "");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Formy ${t}` })).toBeVisible();
   await expect(value(`Segment ${t}`)).toHaveText("Add…");
@@ -180,7 +180,7 @@ test("fill every type on a company form: an invalid address shows its error and 
   await expect(page.getByRole("region", { name: "Details" }).getByText("Żeglarstwo")).toBeVisible();
   await page.goto("/deals/new");
   await page.getByLabel("Title").fill(`Szansa ${t}`);
-  await page.getByLabel(`Źródło ${t}`).selectOption({ label: "Targi" });
+  await choose(page.getByLabel(`Źródło ${t}`), "Targi");
   await page.getByRole("button", { name: "Add deal" }).click();
   await expect(page.getByRole("region", { name: "Details" }).getByText("Targi")).toBeVisible();
   await page.goto("/tasks");
@@ -286,7 +286,7 @@ test("a voice note proposes an AI-fillable value; unticked it stays empty, confi
   const panel = page.getByRole("region", { name: "Proposed changes" });
   await expect(panel).toBeVisible({ timeout: 45_000 });
   const update = panel.locator('[data-proposal="update_company"]');
-  await expect(update.getByLabel(`Branża głos ${t}`)).toHaveValue(optionId(branza, "Produkcja"));
+  await expect(update.getByLabel(`Branża głos ${t}`)).toHaveText("Produkcja");
   await expect(update.getByText("Now: empty")).toBeVisible();
   // The other field's answer is no option: dropped, never added.
   await expect(update.getByText(`Not understood, left empty: Wielkość ${t}`)).toBeVisible();

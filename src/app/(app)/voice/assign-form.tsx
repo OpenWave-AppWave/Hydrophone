@@ -1,14 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
-import { NativeSelect } from "@/components/native-select";
+import { useEffect, useId, useState, useTransition } from "react";
 import { RecordCombobox } from "@/components/record-combobox";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { RecordType } from "@/lib/extraction/schema";
 import { assignVoiceNoteAction } from "./actions";
+import { Select } from "@/components/ui/select";
 
 const KEYS = { person: "personId", company: "companyId", deal: "dealId" } as const;
 
@@ -17,6 +17,8 @@ export function AssignForm({ noteId }: { noteId: string }) {
   const t = useTranslations();
   const toast = useToast();
   const id = useId();
+  // The form opens on demand, so its first field takes the focus (the DS Select has no autoFocus).
+  useEffect(() => document.getElementById(`${id}-type`)?.focus(), [id]);
   const [type, setType] = useState<RecordType>("person");
   const [record, setRecord] = useState({ id: "", label: "" });
   const [open, setOpen] = useState(false);
@@ -44,22 +46,16 @@ export function AssignForm({ noteId }: { noteId: string }) {
     >
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-type`}>{t("voice.assignType")}</Label>
-        <NativeSelect
+        <Select
           id={`${id}-type`}
-          autoFocus
           value={type}
-          onChange={(event) => {
-            setType(event.target.value as RecordType);
+          onValueChange={(next) => {
+            setType(next as RecordType);
             setRecord({ id: "", label: "" });
           }}
+          options={(["person", "company", "deal"] as const).map((key) => ({ value: key, label: t(`voice.parent.${key}`) }))}
           className="max-md:h-11"
-        >
-          {(["person", "company", "deal"] as const).map((key) => (
-            <option key={key} value={key}>
-              {t(`voice.parent.${key}`)}
-            </option>
-          ))}
-        </NativeSelect>
+        />
       </div>
       <div className="grid min-w-0 flex-1 basis-48 gap-1.5">
         <Label htmlFor={`${id}-record`}>{t("voice.assignRecord")}</Label>

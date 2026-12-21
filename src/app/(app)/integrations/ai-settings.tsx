@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -24,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { AI_FUNCTIONS, type AiFunction, type AiFunctions, type AiProvider, SUGGESTED_MODELS, SUGGESTED_VOICES } from "@/lib/ai/models";
 import { runLong } from "@/lib/run-long";
 import { removeAiKeyAction, removeGusKeyAction, saveAiFunctionsAction } from "./actions";
+import { Select } from "@/components/ui/select";
 
 type KeyState = "connected" | "missing" | "unreadable";
 const BADGE = { connected: "success", missing: "neutral", unreadable: "warning" } as const;
@@ -215,22 +215,17 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
             <div className="grid items-start gap-3 sm:grid-cols-[11rem_1fr]">
               <div className="grid gap-1.5">
                 <Label htmlFor={`ai-${fn}-provider`}>{t("integrations.ai.functions.provider")}</Label>
-                <NativeSelect
+                <Select
                   id={`ai-${fn}-provider`}
                   value={choice.provider}
                   aria-describedby={`ai-${fn}-provider-help`}
-                  onChange={(e) => {
-                    const provider = e.target.value as AiProvider;
+                  onValueChange={(v) => {
+                    const provider = v as AiProvider;
                     update(fn, { provider, model: SUGGESTED_MODELS[fn][provider]?.[0] ?? "" } as Partial<AiFunctions["tts"]>);
                   }}
+                  options={offered.map((p) => ({ value: p, label: t(`integrations.ai.providers.${p}`), disabled: keys[p] !== "connected" }))}
                   className={`w-full ${TAP}`}
-                >
-                  {offered.map((p) => (
-                    <option key={p} value={p} disabled={keys[p] !== "connected"}>
-                      {t(`integrations.ai.providers.${p}`)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                />
                 <p id={`ai-${fn}-provider-help`} className="text-xs text-muted-foreground">
                   {offered
                     .filter((p) => keys[p] !== "connected")

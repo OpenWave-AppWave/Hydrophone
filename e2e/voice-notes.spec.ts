@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, sql, signIn, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast } from "./fixtures";
 
 // Runs in the "voice" project (playwright.config.ts): Chromium's fake microphone, after the providers spec, because both
 // change the instance-wide speech settings. Transcription goes to e2e/fake-ai, which answers "Dzień dobry. Test.".
@@ -92,7 +92,7 @@ test("a note recorded on the home page lands in the Voice inbox and can be assig
   const item = page.getByRole("listitem").filter({ has: page.locator(`audio[src="/api/voice-notes/${id}/audio"]`) });
   await expect(item.getByText(TRANSCRIPT)).toBeVisible({ timeout: 30_000 });
   await item.getByRole("button", { name: "Assign to a person, company or deal" }).click();
-  await item.getByLabel("Record type").selectOption("person");
+  await choose(item.getByLabel("Record type"), "person");
   await item.getByRole("combobox", { name: "Record", exact: true }).fill(`Skrzynka${t}`);
   await page.getByRole("listbox", { name: "Record" }).getByRole("option", { name: `Łucja Skrzynka${t}` }).click();
   await item.getByRole("button", { name: "Assign" }).click();

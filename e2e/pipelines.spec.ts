@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, hitHeight, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, hitHeight, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
 // 008: pipelines and stages. Names are unique per run; "Sprzedaż" is never reordered or archived (other specs use it).
 const card = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
@@ -63,8 +63,8 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   await expect(columns(page)).toHaveText(["Nowy", "Umowa", "Demo", "Won", "Lost"]);
   await page.getByRole("link", { name: "Add deal" }).click();
   await expect(page).toHaveURL(`/deals/new?pipeline=${id}`);
-  await expect(page.getByRole("combobox", { name: "Pipeline" })).toHaveValue(id);
-  await expect(page.getByRole("combobox", { name: "Stage" })).toHaveValue(stageId("Nowy", name));
+  await expect(page.getByRole("combobox", { name: "Pipeline" })).toHaveText(name);
+  await expect(page.getByRole("combobox", { name: "Stage" })).toHaveText("Nowy");
   const first = `Partner deal ${t}`;
   await page.getByLabel("Title").fill(first);
   await page.getByRole("button", { name: "Add deal" }).click();
@@ -86,13 +86,13 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   sql(`insert into deal_stage_change (deal_id, to_stage_id) values ('${secondId}', '${offer}');`);
   await page.goto(`/deals/${secondId}/edit`);
   const stageSelect = page.getByRole("combobox", { name: "Stage" });
-  await page.getByRole("combobox", { name: "Pipeline" }).selectOption({ label: name });
-  await expect(stageSelect).toHaveValue("");
+  await choose(page.getByRole("combobox", { name: "Pipeline" }), name);
+  await expect(stageSelect).toHaveText("Choose a stage");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Choose a stage.")).toBeVisible();
   await expect(stageSelect).toHaveAttribute("aria-invalid", "true");
   await expect(page).toHaveURL(/\/edit$/);
-  await stageSelect.selectOption("Demo");
+  await choose(stageSelect, "Demo");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(toast(page, "Changes saved")).toBeVisible();
   const timeline = page.getByRole("region", { name: "Timeline" });
@@ -105,7 +105,7 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   const remove = page.getByRole("alertdialog", { name: "Delete Demo?" });
   await expect(remove).toContainText("2 deals are in Demo. Move them to:");
   await expect(remove.getByRole("button", { name: "Delete stage" })).toBeDisabled();
-  await remove.getByLabel("Move to").selectOption("Umowa");
+  await choose(remove.getByLabel("Move to"), "Umowa");
   await remove.getByRole("button", { name: "Delete stage" }).click();
   await expect(toast(page, "Demo deleted")).toBeVisible();
   await expect(stages).toHaveText([/^Nowy/, /^Umowa/, /^Won/, /^Lost/]);
@@ -141,8 +141,8 @@ test("pipelines from Settings to the board: stages, a pipeline move in the edit 
   const archive = page.getByRole("alertdialog", { name: `Archive ${name}?` });
   await expect(archive).toContainText(`2 deals are in ${name}. Move them to:`);
   await expect(archive.getByRole("button", { name: "Archive pipeline" })).toBeDisabled();
-  await archive.getByLabel("Pipeline").selectOption({ label: "Sprzedaż" });
-  await archive.getByLabel("Stage for open deals").selectOption("Lead");
+  await choose(archive.getByLabel("Pipeline"), "Sprzedaż");
+  await choose(archive.getByLabel("Stage for open deals"), "Lead");
   await archive.getByRole("button", { name: "Archive pipeline" }).click();
   await expect(toast(page, `${name} archived`)).toBeVisible();
   await expect(page.getByRole("link", { name: `Stages of ${name}` })).toHaveCount(0);
@@ -190,8 +190,8 @@ test("Polish settings and dialogs; on a phone the switcher and the card stage se
   await page.getByRole("button", { name: `Archiwizuj ${name}` }).click();
   const archive = page.getByRole("alertdialog", { name: `Zarchiwizować lejek ${name}?` });
   await expect(archive).toContainText(`W lejku ${name} jest 1 szansa. Przenieś ją do:`);
-  await archive.getByLabel("Lejek").selectOption({ label: "Sprzedaż" });
-  await archive.getByLabel("Etap dla otwartych szans").selectOption("Lead");
+  await choose(archive.getByLabel("Lejek"), "Sprzedaż");
+  await choose(archive.getByLabel("Etap dla otwartych szans"), "Lead");
   await archive.getByRole("button", { name: "Archiwizuj lejek" }).click();
   await expect(toast(page, `Zarchiwizowano: ${name}`)).toBeVisible();
   expect(stageOfDeal(dealId)).toBe("Sprzedaż / Lead");

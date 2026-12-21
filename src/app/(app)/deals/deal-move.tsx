@@ -1,10 +1,8 @@
 "use client";
 
-import { cn } from "cn";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import {
@@ -17,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Select } from "@/components/ui/select";
 import type { StageOption } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { moveDealAction, undoMoveDealAction } from "./actions";
@@ -102,42 +101,21 @@ export function useDealMove(stages: StageOption[], optimistic?: (id: string, sta
   return { move, dialog, pending };
 }
 
-/** The keyboard and screen-reader path for a move: a native select of the pipeline's stages. */
-export function StageSelect({
-  deal,
-  stages,
-  onMove,
-  label,
-  id,
-  disabled,
-  className,
-}: {
-  deal: Movable;
-  stages: StageOption[];
-  onMove: (stageId: string) => void;
-  label: string;
-  id?: string;
-  disabled?: boolean;
-  className?: string;
-}) {
-  return (
-    <NativeSelect id={id} aria-label={id ? undefined : label} value={deal.stageId} disabled={disabled} onChange={(e) => onMove(e.target.value)} className={cn(className)}>
-      {stages.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-}
-
 /** The deal page's (and the Deals list's, 016 FR-024) stage control, among the stages of the deal's pipeline. */
 export function DealStage({ deal, stages, label, id = "deal-stage", className = "w-full max-md:h-11" }: { deal: Movable; stages: StageOption[]; label: string; id?: string; className?: string }) {
   const [stageId, setStageId] = useOptimistic(deal.stageId);
   const { move, dialog, pending } = useDealMove(stages, (_, to) => setStageId(to));
   return (
     <>
-      <StageSelect id={id || undefined} deal={{ ...deal, stageId }} stages={stages} label={label} disabled={pending} onMove={(to) => move(deal, to)} className={className} />
+      <Select
+        id={id || undefined}
+        aria-label={id ? undefined : label}
+        value={stageId}
+        disabled={pending}
+        onValueChange={(to) => move(deal, to)}
+        options={stages.map((s) => ({ value: s.id, label: s.name }))}
+        className={className}
+      />
       {dialog}
     </>
   );

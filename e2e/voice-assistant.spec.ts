@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, type Member, sql, signIn, stageId, tag, test, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, stageId, tag, test, type Member, wcagViolations } from "./fixtures";
 
 // 014, project "assistant" (playwright.config.ts): after live-voice, with Chromium's fake microphone (a steady tone).
 // It changes the instance-wide AI functions, live minutes and the assistant setting. The member speaks through the fake
@@ -281,7 +281,7 @@ test("US4 and US5: the briefs, typed mode with ⌘K, the speech switch, typed ta
   await expect(brief.locator('[data-section="tasksToday"]')).toContainText(`Brief ${t}`);
   await expect(bubbles(page, "assistant").last()).toHaveText(/^Dziś masz 1 zadania/);
   // Typed: no microphone, no speech.
-  let log = (await fakeLog(page)).slice(before);
+  const log = (await fakeLog(page)).slice(before);
   expect(log.filter((e) => e.method === "WS")).toEqual([]);
   expect(speeches(log)).toEqual([]);
   await input.fill("Co mam dziś do zrobienia?");
@@ -290,9 +290,8 @@ test("US4 and US5: the briefs, typed mode with ⌘K, the speech switch, typed ta
   await page.getByRole("switch", { name: "Czytaj odpowiedzi" }).check();
   await input.fill("Co mam dziś do zrobienia?");
   await input.press("Enter");
-  await state(page, "speaking");
-  log = (await fakeLog(page)).slice(before);
-  expect(speeches(log).length).toBeGreaterThan(0);
+  // The fake's short clip can end before a poll sees "speaking": wait for the speech request instead.
+  await expect.poll(async () => speeches((await fakeLog(page)).slice(before)).length).toBeGreaterThan(0);
   expect(await page.evaluate(() => localStorage.getItem("hydrophone.assistant.speak"))).toBe('{"typed":true}');
   await state(page, "typed", 20_000);
 
@@ -410,7 +409,7 @@ test("US6: MAI voice id saved and audited, Test TTS asks PCM, Test Assistant, tu
   const m = await member(page, "settings");
   await page.goto("/integrations");
   const tts = page.getByRole("group", { name: /^Głos/ });
-  await tts.getByLabel("Dostawca").selectOption("openrouter");
+  await choose(tts.getByLabel("Dostawca"), "openrouter");
   await tts.getByLabel("Model").fill("google/gemini-3.8-flash-tts");
   await tts.getByLabel("ID głosu").fill("pl-PL-Harper:MAI-Voice-2.1-Flash");
   const before = (await fakeLog(page)).length;

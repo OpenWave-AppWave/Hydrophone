@@ -109,3 +109,15 @@ export async function moveTo(card: Locator, label: string, stage: string) {
 /** The height a finger can hit: DS controls keep a small look and reach 44 px through their ::after (owner #38.1). */
 export const hitHeight = (control: Locator) =>
   control.evaluate((el) => Math.max(el.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(el, "::after").height) || 0));
+
+/**
+ * Picks an option of a DS Select (the app has no native selects, DESIGN.md §10): opens the trigger and clicks the option
+ * whose text or posted value (`data-value`) is `option`, like Playwright's `selectOption` did on a native select.
+ */
+export async function choose(trigger: Locator, option: string) {
+  await trigger.click();
+  const list = trigger.page().getByRole("listbox");
+  await list.getByRole("option", { name: option, exact: true }).or(list.locator(`[role="option"][data-value="${option}"]`)).first().click();
+  // The list closes; an inline select may save at once and take its trigger with it.
+  await expect(list).toBeHidden();
+}

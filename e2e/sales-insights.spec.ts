@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, pipelineId, signIn, sql, stageId, tag, test, toast, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, pipelineId, signIn, sql, stageId, tag, test, toast, wcagViolations } from "./fixtures";
 
 // Runs in the "insights" project (playwright.config.ts): after live voice, with Chromium's fake microphone, because it
 // sets the instance-wide speech and AI functions (a diarizing speech-to-text model). It saves the keys and upserts
@@ -173,7 +173,7 @@ test("record a conversation: the notice gates Start; two speakers; labels; the a
   const labels = recording.getByRole("region", { name: "Who is who" });
   await labels.getByRole("radiogroup", { name: "Speaker 1" }).getByText("Our team").click();
   await labels.getByRole("radiogroup", { name: "Speaker 2" }).getByText("Client").click();
-  await labels.getByLabel("Which client (Speaker 2)").selectOption({ label: `Jan Zieliński ${t}` });
+  await choose(labels.getByLabel("Which client (Speaker 2)"), `Jan Zieliński ${t}`);
   await expect(recording.getByText(`Jan Zieliński ${t} (client):`)).toBeVisible();
   await expect(recording.getByText("Our team:").first()).toBeVisible();
   // The labels show at once and save in the background: reload only once the last choice is stored.

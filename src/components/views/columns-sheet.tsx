@@ -4,12 +4,12 @@ import { ArrowDown, ArrowUp, Columns3 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SHEET_CLASS, useFieldLabel, useSheetSide } from "@/components/views/filter-sheet";
 import { encodeSort, type FieldMeta, listHref, sameJson, type Sort, type ViewEntity } from "@/lib/views/config";
+import { Select } from "@/components/ui/select";
 
 const MAX_COLUMNS = 30;
 
@@ -115,23 +115,27 @@ export function ColumnsSheet({ entity, path, query, fields, columns, sort, baseC
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)] gap-3">
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={`${id}-sort`}>{t("sortBy")}</Label>
-              <NativeSelect id={`${id}-sort`} value={sortField} onChange={(e) => setSortField(e.target.value)} className="w-full max-md:h-11">
-                <option value="">{t("defaultOrder")}</option>
-                {fields
-                  .filter((f) => f.sort)
-                  .map((f) => (
-                    <option key={f.key} value={f.key}>
-                      {fieldLabel(f)}
-                    </option>
-                  ))}
-              </NativeSelect>
+              <Select
+                id={`${id}-sort`}
+                value={sortField}
+                onValueChange={setSortField}
+                options={[{ value: "", label: t("defaultOrder") }, ...fields.filter((f) => f.sort).map((f) => ({ value: f.key, label: fieldLabel(f) }))]}
+                className="w-full max-md:h-11"
+              />
             </div>
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={`${id}-dir`}>{t("direction")}</Label>
-              <NativeSelect id={`${id}-dir`} value={dir} disabled={!sortField} onChange={(e) => setDir(e.target.value === "desc" ? "desc" : "asc")} className="w-full max-md:h-11">
-                <option value="asc">{t("asc")}</option>
-                <option value="desc">{t("desc")}</option>
-              </NativeSelect>
+              <Select
+                id={`${id}-dir`}
+                value={dir}
+                disabled={!sortField}
+                onValueChange={(v) => setDir(v === "desc" ? "desc" : "asc")}
+                options={[
+                  { value: "asc", label: t("asc") },
+                  { value: "desc", label: t("desc") },
+                ]}
+                className="w-full max-md:h-11"
+              />
             </div>
           </div>
           <SheetFooter className="flex-row justify-end p-0">

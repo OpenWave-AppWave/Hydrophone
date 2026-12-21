@@ -5,7 +5,6 @@ import { useId } from "react";
 import { CustomFields } from "@/components/custom-fields";
 import { CitationChips } from "@/components/insights/citation-chip";
 import { Field } from "@/components/field";
-import { NativeSelect } from "@/components/native-select";
 import { type ComboChoice, RecordCombobox } from "@/components/record-combobox";
 import { Textarea } from "@/components/textarea";
 import { Label } from "@/components/ui/label";
@@ -13,6 +12,7 @@ import { CURRENCIES, type CustomEntity, type CustomFieldDef, type StageOption } 
 import { MAX } from "@/lib/crm-input";
 import { type Candidates, ENTITY_OF, fieldsOf, type Option, type Payload, type ProposalKind } from "@/lib/extraction/schema";
 import type { Passage } from "@/lib/insights/read";
+import { Select } from "@/components/ui/select";
 
 export type ProposalView = {
   id: string;
@@ -157,14 +157,15 @@ export function ProposalRow({
       <div key={field} className="grid gap-1.5">
         <Label htmlFor={pickerId}>{label}</Label>
         {choice ? (
-          <NativeSelect id={pickerId} value={value} onChange={(e) => set(field, e.target.value)} aria-invalid={invalid} aria-describedby={describedBy} className="w-full max-md:h-11">
-            <option value="">{t("voice.assignPick")}</option>
-            {choice.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            id={pickerId}
+            value={value}
+            onValueChange={(next) => set(field, next)}
+            invalid={invalid}
+            aria-describedby={describedBy}
+            options={[{ value: "", label: t("voice.assignPick") }, ...choice.options.map((o) => ({ value: o.id, label: o.label }))]}
+            className="w-full max-md:h-11"
+          />
         ) : (
           <RecordCombobox
             id={pickerId}
@@ -221,22 +222,19 @@ export function ProposalRow({
           {target && (
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor={`${id}-target`}>{t(`voice.proposals.which.${targetType}`)}</Label>
-              <NativeSelect
+              <Select
                 id={`${id}-target`}
                 value={state.target}
-                onChange={(e) => onChange({ ...state, target: e.target.value })}
-                aria-invalid={errors?.target ? true : undefined}
+                onValueChange={(next) => onChange({ ...state, target: next })}
+                invalid={Boolean(errors?.target)}
                 aria-describedby={errors?.target ? `${id}-target-error` : `${id}-target-help`}
+                options={[
+                  { value: "", label: t("voice.assignPick") },
+                  ...target.options.map((o) => ({ value: o.id, label: t("voice.proposals.existing", { name: o.label }) })),
+                  ...(target.allowNew ? [{ value: "new", label: t(`voice.proposals.createNew.${targetType}`) }] : []),
+                ]}
                 className="w-full max-md:h-11"
-              >
-                <option value="">{t("voice.assignPick")}</option>
-                {target.options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {t("voice.proposals.existing", { name: o.label })}
-                  </option>
-                ))}
-                {target.allowNew && <option value="new">{t(`voice.proposals.createNew.${targetType}`)}</option>}
-              </NativeSelect>
+              />
               <p id={`${id}-target-help`} className="text-xs text-muted-foreground">
                 {t(target.allowNew ? "voice.proposals.duplicateHelp" : "voice.proposals.ambiguousHelp")}
               </p>
@@ -257,35 +255,20 @@ export function ProposalRow({
               return (
                 <div key={field} className="grid gap-1.5">
                   <Label htmlFor={fieldId}>{label}</Label>
-                  <NativeSelect
+                  <Select
                     id={fieldId}
                     value={value}
-                    onChange={(e) => set(field, e.target.value)}
-                    aria-invalid={errors?.[field] ? true : undefined}
+                    onValueChange={(next) => set(field, next)}
+                    invalid={Boolean(errors?.[field])}
                     aria-describedby={[help && `${fieldId}-help`, errors?.[field] && `${fieldId}-error`].filter(Boolean).join(" ") || undefined}
+                    placeholder={t("deals.fields.chooseStage")}
+                    groups={
+                      field === "currency"
+                        ? [{ options: CURRENCIES.map((v) => ({ value: v, label: v })) }]
+                        : stageGroups.map((g) => ({ label: g.name, options: g.stages.map((s) => ({ value: s.id, label: s.name })) }))
+                    }
                     className="w-full max-md:h-11"
-                  >
-                    {field === "currency"
-                      ? CURRENCIES.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))
-                      : (
-                          <>
-                            {!stageGroups.some((g) => g.stages.some((s) => s.id === value)) && <option value="">{t("deals.fields.chooseStage")}</option>}
-                            {stageGroups.map((g) => (
-                              <optgroup key={g.id} label={g.name}>
-                                {g.stages.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </>
-                        )}
-                  </NativeSelect>
+                  />
                   {help && (
                     <p id={`${fieldId}-help`} className="text-xs text-muted-foreground">
                       {help}

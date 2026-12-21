@@ -2,10 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { Field } from "@/components/field";
-import { NativeSelect } from "@/components/native-select";
 import { Label } from "@/components/ui/label";
 import { CURRENCIES, CUSTOM_MAX, type CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
+import { Select } from "@/components/ui/select";
 
 const LIMIT: Record<string, number> = { text: CUSTOM_MAX.text, url: MAX.website, email: MAX.email, phone: MAX.phone };
 const INPUT: Record<string, { type?: string; inputMode?: "url" | "decimal" | "email" }> = {
@@ -47,6 +47,7 @@ export function CustomFields({
         const value = values[key] ?? "";
         const error = errors?.[key] && t(`errors.${errors[key]}`, { max: LIMIT[f.type] ?? "" });
         const bind = (k: string, v: string) => (onChange ? { value: v, onChange: (e: { target: { value: string } }) => onChange(k, e.target.value) } : { name: k, defaultValue: v });
+        const bindSelect = (k: string, v: string) => (onChange ? { value: v, onValueChange: (next: string) => onChange(k, next) } : { name: k, defaultValue: v });
         const hint = help?.(key);
         const describedBy = (extra?: string) => [hint && `${id}-help`, error && `${id}-error`, extra].filter(Boolean).join(" ") || undefined;
         const notes = (
@@ -85,21 +86,16 @@ export function CustomFields({
               />
               <div className="grid content-start gap-1.5">
                 <Label htmlFor={`${prefix}-${currencyKey}`}>{t("deals.fields.currency")}</Label>
-                <NativeSelect
+                <Select
                   id={`${prefix}-${currencyKey}`}
                   // Names its amount too: a form may hold several money fields.
                   aria-label={t("fields.currencyOf", { label: f.label })}
-                  aria-invalid={currencyError ? true : undefined}
+                  invalid={Boolean(currencyError)}
                   aria-describedby={currencyError ? `${prefix}-${currencyKey}-error` : undefined}
+                  options={CURRENCIES.map((c) => ({ value: c, label: c }))}
                   className="w-full max-md:h-11"
-                  {...bind(currencyKey, values[currencyKey] || "PLN")}
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  {...bindSelect(currencyKey, values[currencyKey] || "PLN")}
+                />
                 {currencyError && (
                   <p id={`${prefix}-${currencyKey}-error`} className="text-xs text-destructive">
                     {currencyError}
@@ -113,14 +109,14 @@ export function CustomFields({
           return (
             <div key={f.id} className="grid content-start gap-1.5">
               <Label htmlFor={id}>{f.label}</Label>
-              <NativeSelect id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy()} className="w-full max-md:h-11" {...bind(key, value)}>
-                <option value="">{t("fields.noValue")}</option>
-                {shown.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {optionLabel(o)}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select
+                id={id}
+                invalid={Boolean(error)}
+                aria-describedby={describedBy()}
+                options={[{ value: "", label: t("fields.noValue") }, ...shown.map((o) => ({ value: o.id, label: optionLabel(o) }))]}
+                className="w-full max-md:h-11"
+                {...bindSelect(key, value)}
+              />
               {notes}
             </div>
           );

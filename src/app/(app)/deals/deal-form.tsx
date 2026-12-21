@@ -7,12 +7,12 @@ import { type ComponentProps, type ReactNode, useState, useTransition } from "re
 import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { RecordCombobox } from "@/components/record-combobox";
 import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { CURRENCIES, type CustomFieldDef, type StageOption } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { amountInput } from "@/lib/money";
@@ -70,8 +70,8 @@ export function DealForm({
   const stages = pipelines.find((p) => p.id === pipelineId)?.stages ?? [];
   const kind = stages.find((s) => s.id === stageId)?.kind;
   const error = (field: string) => state.errors?.[field] && t(`errors.${state.errors[field]}`, { max: field === "lostReason" ? MAX.lostReason : MAX.title });
-  const select = (field: string, label: string, props: ComponentProps<"select">, help?: string) => labelled(field, label, help, (id, describedBy) => (
-    <NativeSelect id={id} name={field} aria-invalid={error(field) ? true : undefined} aria-describedby={describedBy} className="w-full max-md:h-11" {...props} />
+  const select = (field: string, label: string, props: Omit<ComponentProps<typeof Select>, "name" | "id">, help?: string) => labelled(field, label, help, (id, describedBy) => (
+    <Select id={id} name={field} invalid={Boolean(error(field))} aria-describedby={describedBy} className="w-full max-md:h-11" {...props} />
   ));
   const labelled = (field: string, label: string, help: string | undefined, control: (id: string, describedBy: string | undefined) => ReactNode) => {
     const id = `deal-${field}`;
@@ -132,58 +132,30 @@ export function DealForm({
         {select(
           "currency",
           t("deals.fields.currency"),
-          {
-            defaultValue: initial.currency,
-            children: CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            )),
-          },
+          { defaultValue: initial.currency, options: CURRENCIES.map((c) => ({ value: c, label: c })) },
         )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {select("pipelineId", t("deals.fields.pipeline"), {
           value: pipelineId,
-          onChange: (e) => {
-            setPipelineId(e.target.value);
-            setStageId(e.target.value === initial.pipelineId ? initial.stageId : "");
+          onValueChange: (next) => {
+            setPipelineId(next);
+            setStageId(next === initial.pipelineId ? initial.stageId : "");
           },
-          children: pipelines.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          )),
+          options: pipelines.map((p) => ({ value: p.id, label: p.name })),
         })}
         {select("stageId", t("deals.fields.stage"), {
           value: stageId,
           required: true,
-          onChange: (e) => setStageId(e.target.value),
-          children: (
-            <>
-              {!stages.some((s) => s.id === stageId) && <option value="">{t("deals.fields.chooseStage")}</option>}
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </>
-          ),
+          onValueChange: setStageId,
+          placeholder: t("deals.fields.chooseStage"),
+          options: stages.map((s) => ({ value: s.id, label: s.name })),
         })}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {select("ownerId", t("deals.fields.owner"), {
           defaultValue: initial.ownerId ?? "",
-          children: (
-            <>
-              <option value="">{t("deals.fields.noOwner")}</option>
-              {owners.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </>
-          ),
+          options: [{ value: "", label: t("deals.fields.noOwner") }, ...owners.map((o) => ({ value: o.id, label: o.name }))],
         })}
       </div>
       {kind === "lost" && (

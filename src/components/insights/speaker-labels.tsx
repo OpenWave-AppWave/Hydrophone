@@ -5,12 +5,12 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { saveSpeakerLabelsAction } from "@/app/(app)/insights/actions";
 import { clock, useSpeakerName } from "@/components/insights/citation-chip";
-import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import type { Option } from "@/lib/extraction/schema";
 import { SPEAKER_ROLES, type SpeakerLabel, type Turn } from "@/lib/insights/schema";
 import { speakerNumber } from "@/lib/insights/speakers";
+import { Select } from "@/components/ui/select";
 
 const FIRST_TURNS = 20;
 
@@ -171,14 +171,13 @@ function SpeakerLabels({
                 <label htmlFor={`${noteId}-${speaker}-person`} className="text-xs text-muted-foreground">
                   {t("recordings.labels.person", { speaker: speakerName })}
                 </label>
-                <NativeSelect id={`${noteId}-${speaker}-person`} value={label.personId ?? ""} onChange={(e) => set({ role: "client", ...(e.target.value && { personId: e.target.value }) })} className="w-full max-w-xs max-md:h-11">
-                  <option value="">{t("recordings.labels.unnamed")}</option>
-                  {choices.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select
+                  id={`${noteId}-${speaker}-person`}
+                  value={label.personId ?? ""}
+                  onValueChange={(v) => set({ role: "client", ...(v && { personId: v }) })}
+                  options={[{ value: "", label: t("recordings.labels.unnamed") }, ...choices.map((c) => ({ value: c.id, label: c.label }))]}
+                  className="w-full max-w-xs max-md:h-11"
+                />
               </div>
             )}
           </fieldset>

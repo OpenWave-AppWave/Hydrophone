@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, type Member, newUserPage, signIn, signOut, sql, tag, test, toast, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, newUserPage, signIn, signOut, sql, tag, test, toast, type Member, wcagViolations } from "./fixtures";
 import { compose, inbox } from "./mail";
 import { decrypt, type PushKeys, pushes, stubPush, stubState } from "./push";
 
@@ -75,7 +75,7 @@ test("US2 and US4: a timed reminder at the lead time, once, generic until titles
   const member = pushMember("push-timed");
   await signIn(page, member);
   await turnOn(page);
-  await page.getByLabel("Remind me").selectOption({ label: "15 minutes before" });
+  await choose(page.getByLabel("Remind me"), "15 minutes before");
   await expect(toast(page, "Saved.")).toBeVisible();
 
   const t = tag();
