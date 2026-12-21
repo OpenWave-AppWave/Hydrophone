@@ -439,8 +439,10 @@ test("US3: every realtime failure continues in the standard mode, same conversat
 });
 
 test("accessibility: axe in fast mode at 390 and 1440 px, light and dark; the switch at every width (T018)", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   engine("realtime");
+  // The relay allows 16 upstream connects a minute (Scribe included); US3 just spent them. Four conversations here need 8.
+  await new Promise((resolve) => setTimeout(resolve, 60_000));
   for (const [colorScheme, width] of [
     ["light", 390],
     ["dark", 1440],

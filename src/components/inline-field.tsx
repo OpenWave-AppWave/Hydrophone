@@ -2,9 +2,11 @@
 
 import { cn } from "cn";
 import { Pencil } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ComponentType, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { DateField } from "@/components/date-field";
+import { parseValue } from "@/components/date-parse";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +37,6 @@ const INPUT: Partial<Record<InlineKind, { type: string; inputMode?: "email" | "t
   phone: { type: "tel", inputMode: "tel" },
   url: { type: "url", inputMode: "url" },
   number: { type: "text", inputMode: "decimal" },
-  date: { type: "date" },
 };
 const TOUCH = "max-md:min-h-11 max-md:min-w-11";
 const same = (a: Values, b: Values) => Object.keys(b).every((k) => (a[k] ?? "") === (b[k] ?? ""));
@@ -93,6 +94,7 @@ export function InlineField({
   focusFallback?: string;
 }) {
   const t = useTranslations();
+  const lang = useLocale() === "en" ? "en" : "pl";
   const toast = useToast();
   const id = useId();
   const keys = Object.keys(loaded);
@@ -228,10 +230,10 @@ export function InlineField({
       }
     });
 
-  // A Select's list lives in a portal: its keys and focus belong to the list, not to the editor around it.
-  const inList = (el: EventTarget | null) => el instanceof Element && el.closest('[data-slot="select-content"]') !== null;
-  // The editor's first Select takes the focus when it opens (stable, so it runs once per mount).
-  const focusSelect = useCallback((el: HTMLElement | null) => el?.querySelector<HTMLElement>("button")?.focus(), []);
+  // A Select's list and a DateField's calendar live in a portal: their keys and focus belong to them, not to the editor.
+  const inList = (el: EventTarget | null) => el instanceof Element && el.closest('[data-slot="select-content"], [data-slot="popover-content"]') !== null;
+  // The editor's first control (a Select's button, a DateField's text) takes the focus when it opens (stable, so it runs once per mount).
+  const focusFirst = useCallback((el: HTMLElement | null) => el?.querySelector<HTMLElement>('input:not([type="hidden"]), button')?.focus(), []);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.defaultPrevented || inList(e.target)) return;
     if (e.key === "Escape") {
@@ -247,6 +249,17 @@ export function InlineField({
   // list); runs in the capture phase, before Radix's own handler, which then sees the default prevented.
   const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
     const el = e.target as HTMLElement;
+    // Enter in a DateField saves what it reads; DateField would only read it (and keep Enter to itself). Unreadable text
+    // goes on to DateField, which shows why.
+    const dateKey = e.key === "Enter" && !e.nativeEvent.isComposing && el instanceof HTMLInputElement && keys.find((k) => el.id === `${id}-${k}`);
+    if ((kind === "date" || kind === "due") && dateKey) {
+      const read = parseValue(el.value, dateKey === "dueTime" ? "time" : "date", lang, new Date());
+      if (read === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      commit({ ...draft, [dateKey]: read, ...(dateKey === "dueDate" && !read && { dueTime: "" }) }, true);
+      return;
+    }
     if (kind !== "money" || e.key !== "Enter" || el.dataset.slot !== "select-trigger" || el.getAttribute("aria-expanded") === "true") return;
     e.preventDefault();
     commit(draft, true);
@@ -266,13 +279,19 @@ export function InlineField({
   const editor = () => {
     const k = keys[0];
     switch (kind) {
+      case "date":
+        return (
+          <div ref={focusFirst} className="contents">
+            <DateField id={`${id}-${k}`} name="" label={label} hideLabel invalid={invalid} describedBy={describedBy} value={draft[k]} onValueChange={(v) => set(k, v)} className="w-40" />
+          </div>
+        );
       case "multiline":
         return <textarea autoFocus aria-label={label} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-base outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm", control)} />;
       case "due":
         return (
-          <div className="flex flex-wrap gap-2">
-            <Input autoFocus type="date" aria-label={keyLabels?.dueDate ?? label} value={draft.dueDate} onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value, dueTime: e.target.value ? d.dueTime : "" }))} {...common} className={cn("w-auto", control)} />
-            <Input type="time" aria-label={keyLabels?.dueTime ?? label} value={draft.dueTime} onChange={(e) => set("dueTime", e.target.value)} {...common} className={cn("w-auto", control)} />
+          <div ref={focusFirst} className="flex flex-wrap gap-2">
+            <DateField id={`${id}-dueDate`} name="" label={keyLabels?.dueDate ?? label} hideLabel invalid={invalid} describedBy={describedBy} value={draft.dueDate} onValueChange={(v) => setDraft((d) => ({ ...d, dueDate: v, dueTime: v ? d.dueTime : "" }))} className="w-40" />
+            <DateField id={`${id}-dueTime`} name="" mode="time" label={keyLabels?.dueTime ?? label} hideLabel invalid={invalid} describedBy={describedBy} value={draft.dueTime} onValueChange={(v) => set("dueTime", v)} className="w-28" />
           </div>
         );
       case "money":
@@ -285,7 +304,7 @@ export function InlineField({
       case "select":
       case "member":
         return (
-          <div ref={focusSelect} className="contents">
+          <div ref={focusFirst} className="contents">
             <Select
               aria-label={label}
               value={draft[k]}

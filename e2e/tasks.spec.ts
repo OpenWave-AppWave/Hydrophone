@@ -21,7 +21,7 @@ test("a task from a deal page: listed there and under Today, ticked with Undo, t
   const title = `Wyślij ofertę ${t}`;
   await section.getByLabel("Task").fill(title);
   await section.getByLabel("Due date").fill(warsawDay());
-  await section.getByLabel("Time").fill("09:30");
+  await section.getByLabel("Time", { exact: true }).fill("09:30");
   await expect(section.getByLabel("Assigned to")).toHaveText(member.name);
   await section.getByRole("button", { name: "Add task" }).click();
   await expect(toast(page, "Task added")).toBeVisible();
@@ -103,7 +103,7 @@ test("the Tasks page filters by assignee, status and due date in the URL (old li
   await page.getByRole("link", { name: "Edit task" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Edit task" })).toBeVisible();
   await page.getByLabel("Task", { exact: true }).fill(`Renamed ${t}`);
-  await page.getByLabel("Time").fill("14:00");
+  await page.getByLabel("Time", { exact: true }).fill("14:00");
   await choose(page.getByLabel("Assigned to"), member.name);
   await page.getByRole("button", { name: "Save task" }).click();
   await expect(toast(page, "Task saved")).toBeVisible();

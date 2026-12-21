@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { DateField } from "@/components/date-field";
 import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
 import { CURRENCIES, CUSTOM_MAX, type CustomFieldDef } from "@/lib/crm-constants";
@@ -14,7 +15,6 @@ const INPUT: Record<string, { type?: string; inputMode?: "url" | "decimal" | "em
   email: { type: "email" },
   phone: { type: "tel" },
   number: { inputMode: "decimal" },
-  date: { type: "date" },
 };
 
 /**
@@ -167,6 +167,10 @@ export function CustomFields({
               {notes}
             </div>
           );
+        }
+        if (f.type === "date") {
+          // Controlled (the proposals panel) posts nothing: an empty name.
+          return <DateField key={f.id} id={id} label={f.label} help={hint} error={error || undefined} {...(onChange ? { name: "", value, onValueChange: (next: string) => onChange(key, next) } : { name: key, defaultValue: value })} />;
         }
         return (
           <Field

@@ -185,7 +185,7 @@ test.describe("record pages", () => {
     await expect(saved(page, "Task")).toBeVisible();
 
     await add(page, "Due").click();
-    await page.getByLabel("Time").fill("09:30");
+    await page.getByLabel("Time", { exact: true }).fill("09:30");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("alert").filter({ hasText: "A time needs a due date." })).toBeVisible();
     await page.getByLabel("Due date").fill("2027-03-05");
@@ -593,7 +593,7 @@ test.describe("keyboard and touch", () => {
     await choose(page.getByRole("combobox", { name: "Owner" }), piotr.name);
     await expect(saved(page, "Owner")).toBeVisible();
     await add(page, "Expected close").tap();
-    await expect(page.getByRole("textbox", { name: "Expected close" })).toHaveAttribute("type", "date");
+    await big(page.getByRole("textbox", { name: "Expected close" }));
     await page.getByRole("textbox", { name: "Expected close" }).fill("2027-04-01");
     await page.getByRole("textbox", { name: "Expected close" }).press("Enter");
     await expect(saved(page, "Expected close")).toBeVisible();

@@ -324,7 +324,7 @@ test("a reminder becomes a task proposal; Confirm writes it with its due date an
   const review = panel(page).getByRole("region", { name: "Proposed changes" });
   await expect(review).toBeVisible({ timeout: 30_000 });
   const task = review.locator('[data-proposal="create_task"]');
-  await expect(task.getByLabel("Time")).toHaveValue("10:00");
+  await expect(task.getByLabel("Time", { exact: true })).toHaveValue("10:00");
   await expect(task.getByLabel("About")).toHaveAttribute("data-value", `person:${personId}`);
   // Picked again by typing: the search offers people, companies and deals by name.
   await task.getByRole("combobox", { name: "About" }).fill(`Kowal${t}`);

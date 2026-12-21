@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { CustomFields } from "@/components/custom-fields";
 import { CitationChips } from "@/components/insights/citation-chip";
+import { DateField } from "@/components/date-field";
 import { Field } from "@/components/field";
 import { type ComboChoice, RecordCombobox } from "@/components/record-combobox";
 import { Textarea } from "@/components/textarea";
@@ -51,7 +52,8 @@ const labelKey = (kind: ProposalKind, field: string) =>
           : field === "body"
             ? "voice.proposals.noteBody"
             : `${AREA[kind]}.fields.${field}`;
-const INPUT_TYPE: Record<string, string> = { email: "email", phone: "tel", expectedClose: "date", dueDate: "date", dueTime: "time" };
+const INPUT_TYPE: Record<string, string> = { email: "email", phone: "tel" };
+const DATE_MODE: Record<string, "date" | "time"> = { expectedClose: "date", dueDate: "date", dueTime: "time" };
 const MAX_LENGTH: Record<string, number> = { firstName: MAX.name, lastName: MAX.name, name: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title, city: MAX.city, website: MAX.website };
 
 /** The name a proposal is about, for its heading and the checkbox's label. */
@@ -288,6 +290,9 @@ export function ProposalRow({
                   <Textarea id={fieldId} label={label} rows={3} maxLength={MAX.note} value={state.values.body ?? ""} onChange={(e) => set(field, e.target.value)} error={errorText(field)} className="w-full" />
                 </div>
               );
+            }
+            if (DATE_MODE[field]) {
+              return <DateField key={field} id={fieldId} name="" mode={DATE_MODE[field]} label={label} value={state.values[field] ?? ""} onValueChange={(next) => set(field, next)} help={help} error={errorText(field)} />;
             }
             return (
               <Field
