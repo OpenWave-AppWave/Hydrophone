@@ -101,7 +101,7 @@ export async function InlineDetails({
   const [{ t, fields, props }, text] = await Promise.all([inlineKit(type), customFormatter()]);
   const all: DetailItem[] = [...items, ...fields.map((f) => ({ field: `cf:${f.id}`, display: customDisplay(text, f, row.custom[f.id]) }))];
   return (
-    <section aria-labelledby="details-title" className="glass-dense grid gap-3 rounded-lg p-5">
+    <section aria-labelledby="details-title" className="surface-panel grid gap-3 rounded-lg p-5">
       <h2 id="details-title" className="text-base font-medium">
         {title}
       </h2>

@@ -47,7 +47,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
       {header}
       <ListView entity="person" path="/people" view={view} userId={user.id} />
       <ListSearch label={t("people.search")} help={t("people.searchHelp")} q={q} />
-      <section aria-labelledby="people-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="people-count" className="surface-panel grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="people-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("people.count", { count: result.total })}
         </h2>

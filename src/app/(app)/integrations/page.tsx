@@ -43,9 +43,9 @@ export default async function IntegrationsPage() {
   const usd = (value: number) => format.number(value, { style: "currency", currency: "USD" });
   const changed = (by: string | null | undefined, at: Date) => t("changed", { name: by ?? t("system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   return (
-    <div className="grid max-w-3xl grid-cols-1 gap-6">
+    <div className="grid w-full max-w-work grid-cols-1 gap-6">
       <PageHeader title={t("title")} description={t("intro")} />
-      <section aria-labelledby="mail-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="mail-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Mail aria-hidden className="size-6 text-text-secondary" />
@@ -66,7 +66,7 @@ export default async function IntegrationsPage() {
         )}
         <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
       </section>
-      <section aria-labelledby="ai-title" className="glass-dense grid gap-5 rounded-lg p-5">
+      <section aria-labelledby="ai-title" className="surface-panel grid gap-5 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <AudioLines aria-hidden className="size-6 text-text-secondary" />
@@ -115,7 +115,7 @@ export default async function IntegrationsPage() {
           <FunctionsForm saved={ai.functions} keys={{ openrouter: ai.openrouter.state, elevenlabs: ai.elevenlabs.state }} />
         </div>
       </section>
-      <section aria-labelledby="research-title" className="glass-dense grid gap-5 rounded-lg p-5">
+      <section aria-labelledby="research-title" className="surface-panel grid gap-5 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Building2 aria-hidden className="size-6 text-text-secondary" />
@@ -150,7 +150,7 @@ export default async function IntegrationsPage() {
           </div>
         </div>
       </section>
-      <section aria-labelledby="recordings-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="recordings-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Mic aria-hidden className="size-6 text-text-secondary" />
@@ -163,7 +163,7 @@ export default async function IntegrationsPage() {
         {retention.updatedAt && <p className="text-xs text-muted-foreground">{changed(retention.updatedBy, retention.updatedAt)}</p>}
         <RetentionForm days={retention.days} />
       </section>
-      <section aria-labelledby="live-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="live-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Radio aria-hidden className="size-6 text-text-secondary" />
@@ -185,7 +185,7 @@ export default async function IntegrationsPage() {
         {live.updatedAt && <p className="text-xs text-muted-foreground">{changed(live.updatedBy, live.updatedAt)}</p>}
         <LiveVoiceForm minutes={path ? liveMinutes(live, path) : (live.minutesPerDay ?? 0)} allowNonZdr={live.allowNonZdr} showOptIn={path === "relay" && (!zdr || live.allowNonZdr)} />
       </section>
-      <section aria-labelledby="assistant-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="assistant-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex items-center gap-3">
             <Sparkles aria-hidden className="size-6 text-text-secondary" />

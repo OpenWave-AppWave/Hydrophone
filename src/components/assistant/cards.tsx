@@ -11,7 +11,7 @@ import { type AssistantCard, formatValue, type PendingView } from "@/lib/assista
  * the server sent (tool data, never model text). Every link is the server's internal href. Dense surface, full width.
  */
 const linkClass = "font-medium text-brand-ink underline-offset-4 hover:underline [overflow-wrap:anywhere]";
-const box = "glass-dense grid gap-2 rounded-lg p-3 text-sm";
+const box = "surface-panel grid gap-2 rounded-lg p-3 text-sm";
 
 type Change = { record: string; field: string; before: string | null; after: string | null };
 
@@ -43,7 +43,7 @@ export function PendingCard({ pending, focus, onConfirm, onCancel }: { pending: 
     if (focus) confirmRef.current?.focus();
   }, [focus, pending.id]);
   return (
-    <section aria-labelledby={`pending-${pending.id}`} data-pending-card="" className="glass-dense grid gap-2 rounded-lg border border-brand-ink/40 p-3 text-sm">
+    <section aria-labelledby={`pending-${pending.id}`} data-pending-card="" className="surface-panel grid gap-2 rounded-lg border border-brand-ink/40 p-3 text-sm">
       <h3 id={`pending-${pending.id}`} className="text-xs font-medium text-text-secondary">
         {t("title")}
       </h3>

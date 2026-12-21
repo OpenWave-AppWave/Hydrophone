@@ -74,7 +74,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
             ]}
           />
           <ResearchPanel company={found} />
-          <section aria-labelledby="company-people-title" className="glass-dense grid gap-3 rounded-lg p-5">
+          <section aria-labelledby="company-people-title" className="surface-panel grid gap-3 rounded-lg p-5">
             <h2 id="company-people-title" className="flex items-baseline justify-between gap-2 text-base font-medium">
               {t("companies.people")}
               <span className="text-sm font-normal text-text-secondary tabular-nums">{found.people.length}</span>

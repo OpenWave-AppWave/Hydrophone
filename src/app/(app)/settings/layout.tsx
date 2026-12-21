@@ -9,7 +9,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
   await requireMember();
   const t = await getTranslations("settings");
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("title")} description={t("description")} />
       <SectionTabs
         label={t("sections")}

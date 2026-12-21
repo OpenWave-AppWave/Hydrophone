@@ -35,7 +35,7 @@ export default async function PipelineStagesPage({ params }: PageProps<"/setting
         <ArrowLeft aria-hidden="true" className="size-4" />
         {t("settings.pipelines.back")}
       </Link>
-      <section aria-labelledby="stages-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="stages-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-0.5">
             <h2 id="stages-title" className="text-base font-medium [overflow-wrap:anywhere]">

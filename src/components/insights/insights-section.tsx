@@ -37,7 +37,7 @@ export async function InsightsSection({ subject, label, memberId }: { subject: S
     </h3>
   );
   return (
-    <section aria-labelledby="insights-title" className="glass-dense grid min-w-0 content-start gap-4 rounded-lg p-5" data-insights={view?.status ?? "none"}>
+    <section aria-labelledby="insights-title" className="surface-panel grid min-w-0 content-start gap-4 rounded-lg p-5" data-insights={view?.status ?? "none"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 id="insights-title" className="text-base font-medium">

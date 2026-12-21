@@ -39,9 +39,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const [members, fields, t] = await Promise.all([activeMembers(), activeFields("task"), getTranslations()]);
 
   return (
-    <div className="group/live grid min-w-0 gap-6">
+    <div className="group/live grid w-full max-w-work min-w-0 gap-6">
       <PageHeader title={t("tasks.title")} description={t("pageHeader.tasks")} />
-      <section aria-labelledby="add-task-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="add-task-title" className="surface-panel grid gap-3 rounded-lg p-5">
         <h2 id="add-task-title" className="text-base font-medium">
           {t("tasks.add")}
         </h2>
@@ -68,7 +68,7 @@ async function TaskView({ params, userId }: { params: Params; userId: string }) 
   return (
     <>
       <ListView entity="task" path="/tasks" view={view} userId={userId} />
-      <section aria-labelledby="tasks-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="tasks-count" className="surface-panel grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="tasks-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("tasks.count", { count: result.total })}
         </h2>

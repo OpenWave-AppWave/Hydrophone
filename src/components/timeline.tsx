@@ -49,7 +49,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     };
   };
   return (
-    <section aria-labelledby="timeline-title" className="glass-dense grid content-start gap-4 rounded-lg p-5">
+    <section aria-labelledby="timeline-title" className="surface-panel grid content-start gap-4 rounded-lg p-5">
       <h2 id="timeline-title" className="text-base font-medium">
         {t("notes.title")}
       </h2>

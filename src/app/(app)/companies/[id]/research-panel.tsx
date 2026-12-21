@@ -32,7 +32,7 @@ export async function ResearchPanel({ company }: { company: Company }) {
   const sources = company.registrySources?.length ? format.list(company.registrySources.map((s) => t(`registry.sources.${s}`))) : null;
   const fromWeb = company.descriptionSources;
   return (
-    <section aria-labelledby="research-title" className="glass-dense grid gap-4 rounded-lg p-5">
+    <section aria-labelledby="research-title" className="surface-panel grid gap-4 rounded-lg p-5">
       <div className="grid gap-1">
         <h2 id="research-title" className="text-base font-medium">
           {t("research.title")}

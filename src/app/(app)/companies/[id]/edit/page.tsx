@@ -19,9 +19,9 @@ export default async function EditCompanyPage({ params }: PageProps<"/companies/
   const [found, fields, locale, t] = await Promise.all([id.success ? withoutQueryValues(getCompany(id.data)) : null, activeFields("company"), getLocale(), getTranslations("companies")]);
   if (!found) notFound();
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("editTitle", { name: found.name })} />
-      <section aria-label={t("edit")} className="glass-dense max-w-3xl rounded-lg p-5">
+      <section aria-label={t("edit")} className="surface-panel max-w-3xl rounded-lg p-5">
         <CompanyForm companyId={found.id} initial={found} fields={fields} custom={customFormValues(fields, found.custom, locale === "pl" ? "," : ".")} />
       </section>
     </div>

@@ -31,9 +31,9 @@ export default async function EditDealPage({ params }: PageProps<"/deals/[id]/ed
       ? [...options.owners, { id: found.ownerId, name: t("deactivated", { name: found.ownerName ?? "" }) }]
       : options.owners;
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("editTitle", { name: found.title })} />
-      <section aria-label={t("edit")} className="glass-dense max-w-3xl rounded-lg p-5">
+      <section aria-label={t("edit")} className="surface-panel max-w-3xl rounded-lg p-5">
         <DealForm dealId={found.id} initial={found} {...options} owners={owners} fields={fields} custom={customFormValues(fields, found.custom, locale === "pl" ? "," : ".")} />
       </section>
     </div>

@@ -13,9 +13,9 @@ export default async function NewPersonPage() {
   await requireMember();
   const [fields, t] = await Promise.all([activeFields("person"), getTranslations("people")]);
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("add")} />
-      <section aria-label={t("add")} className="glass-dense max-w-3xl rounded-lg p-5">
+      <section aria-label={t("add")} className="surface-panel max-w-3xl rounded-lg p-5">
         <PersonForm personId={null} fields={fields} custom={{}} />
       </section>
     </div>

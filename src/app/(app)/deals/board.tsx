@@ -149,7 +149,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
               onDragLeave={() => setOver((current) => (current === stage ? null : current))}
               onDrop={drop(stage)}
               className={cn(
-                "glass-dense grid w-[min(18rem,85vw)] shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-120",
+                "surface-panel grid w-[min(18rem,85vw)] shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-120",
                 target && "border-brand-ink ring-2 ring-brand/40",
               )}
             >
@@ -235,7 +235,7 @@ export function Board({ deals, stats, stages, cap, showAll }: { deals: BoardDeal
         createPortal(
           <div
             aria-hidden="true"
-            className="glass-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium"
+            className="surface-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium"
             style={{ left: ghost.x, top: ghost.y, transform: "translate(-50%, calc(-100% - 16px))" }}
           >
             {ghost.title}

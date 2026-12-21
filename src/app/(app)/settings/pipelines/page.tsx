@@ -18,7 +18,7 @@ export default async function PipelinesPage() {
   const [pipelines, t] = await Promise.all([withoutQueryValues(activePipelines()), getTranslations()]);
   const ids = pipelines.map((p) => p.id);
   return (
-    <section aria-labelledby="pipelines-title" className="glass-dense grid gap-4 rounded-lg p-5">
+    <section aria-labelledby="pipelines-title" className="surface-panel grid gap-4 rounded-lg p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 id="pipelines-title" className="text-base font-medium">

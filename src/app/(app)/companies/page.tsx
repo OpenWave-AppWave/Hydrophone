@@ -47,7 +47,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
       {header}
       <ListView entity="company" path="/companies" view={view} userId={user.id} />
       <ListSearch label={t("companies.search")} help={t("companies.searchHelp")} q={q} />
-      <section aria-labelledby="companies-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="companies-count" className="surface-panel grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="companies-count" tabIndex={-1} aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("companies.count", { count: result.total })}
         </h2>

@@ -10,7 +10,7 @@ export async function DealsSection({ parent }: { parent: { personId: string } | 
   const [deals, t, format] = await Promise.all([withoutQueryValues(dealsFor(parent)), getTranslations("deals"), getFormatter()]);
   const query = "personId" in parent ? `person=${parent.personId}` : `company=${parent.companyId}`;
   return (
-    <section aria-labelledby="deals-title" className="glass-dense grid gap-3 rounded-lg p-5">
+    <section aria-labelledby="deals-title" className="surface-panel grid gap-3 rounded-lg p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 id="deals-title" className="flex items-baseline gap-2 text-base font-medium">
           {t("section")}

@@ -43,7 +43,7 @@ export default async function EditTaskPage({ params }: PageProps<"/tasks/[id]/ed
           )
         }
       />
-      <section aria-label={t("editTitle")} className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-label={t("editTitle")} className="surface-panel grid gap-4 rounded-lg p-5">
         <TaskForm taskId={found.id} initial={found} members={options} done={`/tasks/${found.id}`} custom={{ fields, values: custom }} />
       </section>
     </div>
