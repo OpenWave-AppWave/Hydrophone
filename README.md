@@ -2,6 +2,8 @@
 
 English | [Polski](README.pl.md)
 
+[![CI](https://github.com/OpenWave-AppWave/Hydrophone/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenWave-AppWave/Hydrophone/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/OpenWave-AppWave/Hydrophone)](LICENSE)
+
 Hydrophone is an open-source, self-hosted, voice-first CRM for a small sales team. It installs on a phone as a web
 app (PWA). After a call or a meeting you say what happened: Hydrophone transcribes it, proposes the changes to
 people, companies, deals and tasks, and writes them once you confirm. A voice assistant answers questions about your
@@ -237,6 +239,28 @@ Recording a conversation needs the other side to know about it, and under GDPR t
 people are personal data. Hydrophone reminds you what to tell the other side before you record a conversation,
 deletes audio after 30 days by default and deletes a person's notes and recordings together with the person. You
 remain responsible for telling the people you record and for the lawful basis of what you keep.
+
+## Project status
+
+Hydrophone is under active development by the OpenWave-AppWave team. Versions follow Semantic Versioning; before 1.0.0 a
+minor version may change behaviour. Releases are listed on the [Releases](https://github.com/OpenWave-AppWave/Hydrophone/releases) page and, from the first
+release on, in `CHANGELOG.md`.
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from the Conventional
+Commit titles of merged pull requests. A release pull request collects the changes since the last version; merging it
+tags the new version and writes `CHANGELOG.md`.
+
+## Contributing
+
+Hydrophone is open source, not open contribution: you may use, modify and fork it under the MIT license, but it is
+developed by the OpenWave-AppWave team only, and pull requests from outside the team are closed without review. Report
+bugs and suggest features with the [issue forms](https://github.com/OpenWave-AppWave/Hydrophone/issues/new/choose), and ask questions in
+[Discussions](https://github.com/OpenWave-AppWave/Hydrophone/discussions). Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+
+Report vulnerabilities privately through [private vulnerability reporting](https://github.com/OpenWave-AppWave/Hydrophone/security/advisories/new), never in a
+public issue or discussion. We confirm receipt within 5 working days. Details: [SECURITY.md](.github/SECURITY.md).
 
 ## License
 
