@@ -419,7 +419,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
             {clock(elapsed)}
           </span>
           <span aria-hidden="true" className="h-1.5 w-12 overflow-hidden bg-muted sm:w-16">
-            <span ref={meter} className="block h-full origin-left scale-x-0 bg-brand-ink transition-transform duration-[120ms]" />
+            <span ref={meter} className="block h-full origin-left scale-x-0 bg-brand-ink transition-transform duration-[120ms] motion-reduce:transition-none" />
           </span>
           {elapsed >= WARN_MS && <span className="text-xs font-medium text-warning">{t("oneMinuteLeftShort")}</span>}
           <Button type="button" variant="ghost" size="icon" aria-label={t("discard")} title={t("discard")} onClick={() => stop(true)} className="max-md:size-11">
