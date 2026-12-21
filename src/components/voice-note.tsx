@@ -3,7 +3,7 @@ import { Mic } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BlobAvatar } from "@/components/blob-avatar";
+import { TimelineEntry } from "@/components/timeline-list";
 import { RecordingTranscript } from "@/components/insights/speaker-labels";
 import type { ProposalView } from "@/components/proposals/proposal-row";
 import { ProposalsPanel } from "@/components/proposals/proposals-panel";
@@ -25,6 +25,7 @@ export type VoiceNoteData = {
   body: string | null;
   authorId: string | null;
   authorName: string | null;
+  createdAt: Date;
   durationMs: number | null;
   transcriptStatus: (typeof TRANSCRIPT_STATUSES)[number] | null;
   transcriptError: string | null;
@@ -57,14 +58,13 @@ const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms
  */
 export async function VoiceNote({
   note,
-  when,
   whenFull,
   canSuggest = false,
   parent,
   children,
 }: {
   note: VoiceNoteData;
-  when: ReactNode;
+  /** The time as the list shows it (DESIGN.md TimelineList: the full date). */
   whenFull: string;
   canSuggest?: boolean;
   // 012: the record whose timeline shows it (the people a client label may name).
@@ -89,13 +89,16 @@ export async function VoiceNote({
     extraction === "proposed" || extraction === "applied" ? ((await withoutQueryValues(noteProposals(note.id))) as (Omit<ProposalView, "payload"> & { payload: Payload; resultId: string | null })[]) : [];
   const extractReason = note.extractionError && (EXTRACT_FAILURES.has(note.extractionError) ? note.extractionError : note.extractionError.startsWith("http_") ? "http" : "unknown");
   return (
-    <li id={`note-${note.id}`} className="grid scroll-mt-20 grid-cols-1 gap-3 rounded-md bg-muted/50 p-3 target:ring-2 target:ring-brand-ink">
-      <div className="flex items-start gap-3">
-        <BlobAvatar seed={note.authorId ?? "unknown"} label={author} />
-        <div className="grid min-w-0 flex-1 gap-2">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+    <TimelineEntry
+      id={`note-${note.id}`}
+      at={note.createdAt.toISOString()}
+      time={whenFull}
+      marker="contact"
+      className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
+      action={<DeleteVoiceNote id={note.id} label={t("voice.deleteFrom", { author, date: whenFull })} />}
+      title={
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{author}</span>
-            {when}
             <span className="inline-flex items-center gap-1 text-xs text-text-secondary">
               <Mic aria-hidden="true" className="size-3" />
               <span className="sr-only">{t("voice.voiceNote")}, </span>
@@ -110,7 +113,10 @@ export async function VoiceNote({
                 {t("voice.status.failed")}
               </Badge>
             )}
-          </p>
+        </span>
+      }
+      comment={status === "done" && !diarization?.turns.length && note.body ? note.body : undefined}
+    >
           {note.audioDeletedAt && <p className="text-xs text-muted-foreground">{t("voice.audioDeleted")}</p>}
           {diarization && speakers ? (
             <RecordingTranscript
@@ -125,7 +131,7 @@ export async function VoiceNote({
           ) : (
             !note.audioDeletedAt && <audio controls preload="none" src={`/api/voice-notes/${note.id}/audio`} aria-label={t("voice.playFrom", { author, date: whenFull })} className="h-10 w-full max-w-md" />
           )}
-          {status === "done" && !diarization?.turns.length && (note.body ? <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{note.body}</p> : <p className="text-sm text-muted-foreground">{t("voice.noSpeech")}</p>)}
+          {status === "done" && !diarization?.turns.length && !note.body && <p className="text-sm text-muted-foreground">{t("voice.noSpeech")}</p>}
           {status === "waiting_provider" && (
             <p className="text-xs text-text-secondary">
               {t.rich(note.transcriptError === "needs_elevenlabs" ? "voice.errors.needs_elevenlabs" : "voice.waitingHelp", {
@@ -185,10 +191,7 @@ export async function VoiceNote({
             </div>
           )}
           {children}
-        </div>
-        <DeleteVoiceNote id={note.id} label={t("voice.deleteFrom", { author, date: whenFull })} />
-      </div>
-      {/* Below the note at its full width: a phone has room for the fields only there. */}
+      {/* At the entry's full width: a phone has room for the fields only there. */}
       {status === "done" && extraction === "proposed" && proposals.length > 0 && (
         <ProposalsPanel
           key={note.extractionVersion}
@@ -199,6 +202,6 @@ export async function VoiceNote({
           stages={[...(await stageLabels())].map(([id, s]) => ({ id, name: s.name, kind: s.kind, pipelineId: s.pipelineId, pipelineName: s.pipelineName, archived: s.archived }))}
         />
       )}
-    </li>
+    </TimelineEntry>
   );
 }

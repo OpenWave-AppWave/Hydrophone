@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { TimelineList } from "@/components/timeline-list";
 import { changeGroups, changeRenderer } from "@/components/change-entries";
 import { CrmField } from "@/components/crm-field";
 import { DeleteRecord } from "@/components/delete-record";
@@ -94,17 +95,9 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         {changes.length === 0 ? (
           <EmptyState compact headingLevel={3} title={t("tasks.historyEmpty")} />
         ) : (
-          <ol className="grid gap-3">
-            {changeGroups(changes).map((entry) => {
-              const full = format.dateTime(entry.createdAt, { dateStyle: "medium", timeStyle: "short" });
-              return change(
-                entry,
-                <time dateTime={entry.createdAt.toISOString()} title={full} className="text-xs text-muted-foreground tabular-nums">
-                  {format.relativeTime(entry.createdAt, now)}
-                </time>,
-              );
-            })}
-          </ol>
+          <TimelineList label={t("tasks.history")}>
+            {changeGroups(changes).map((entry) => change(entry, format.dateTime(entry.createdAt, { dateStyle: "medium", timeStyle: "short" })))}
+          </TimelineList>
         )}
       </section>
     </div>

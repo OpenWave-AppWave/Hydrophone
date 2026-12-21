@@ -2,8 +2,9 @@
 
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Textarea } from "@/components/textarea";
+import { TimelineEntry, type TimelineEntryProps } from "@/components/timeline-list";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { addNoteAction, deleteNoteAction, restoreNoteAction } from "@/app/(app)/notes/actions";
@@ -45,7 +46,8 @@ export function NoteForm({ parent }: { parent: NoteParent }) {
 }
 
 /** One note on the timeline; deleting hides it at once and offers Undo for 8 seconds. */
-export function NoteEntry({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+/** A note on a record's TimelineList: deleted with Undo, hidden at once. */
+export function NoteEntry({ id, label, ...entry }: { id: string; label: string } & Omit<TimelineEntryProps, "id" | "action" | "className">) {
   const t = useTranslations();
   const toast = useToast();
   const [hidden, setHidden] = useState(false);
@@ -68,11 +70,15 @@ export function NoteEntry({ id, label, children }: { id: string; label: string; 
     });
   };
   return (
-    <li id={`note-${id}`} className="group/note flex scroll-mt-20 items-start gap-3 rounded-md bg-muted/50 p-3 target:ring-2 target:ring-brand-ink">
-      {children}
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={t("notes.delete")} onClick={remove} className="shrink-0 text-text-secondary max-md:size-11">
-        <Trash2 aria-hidden="true" />
-      </Button>
-    </li>
+    <TimelineEntry
+      {...entry}
+      id={`note-${id}`}
+      className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
+      action={
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={t("notes.delete")} onClick={remove} className="shrink-0 text-text-secondary max-md:size-11">
+          <Trash2 aria-hidden="true" />
+        </Button>
+      }
+    />
   );
 }

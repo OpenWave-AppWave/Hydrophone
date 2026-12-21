@@ -1,11 +1,10 @@
-import { cn } from "cn";
 import { Mic } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { STAGE_MARK, stageTone } from "@/app/(app)/deals/stage-tone";
-import { BlobAvatar } from "@/components/blob-avatar";
+import { stageTone } from "@/app/(app)/deals/stage-tone";
 import { changeGroups, changeRenderer } from "@/components/change-entries";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
+import { TimelineEntry, TimelineList, type TimelineMarker } from "@/components/timeline-list";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
@@ -39,24 +38,13 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
     return found.archived ? t("deals.archivedSuffix", { name: found.name }) : found.name;
   };
   // TimelineList (DESIGN.md v3): a move is marked in its target stage's ramp colour; Lost and archived stages stay quiet.
-  const stageMark = (id: string) => {
+  const stageMark = (id: string): TimelineMarker => {
     const found = stages.get(id);
-    if (!found || found.archived || found.kind === "lost") return STAGE_MARK.lost;
+    if (!found || found.archived || found.kind === "lost") return "system";
     const open = [...stages].filter(([, s]) => s.pipelineId === found.pipelineId && s.kind === "open" && !s.archived).map(([key]) => key);
-    return STAGE_MARK[stageTone(found.kind, open.indexOf(id), open.length)];
+    return stageTone(found.kind, open.indexOf(id), open.length);
   };
-  const now = new Date();
-  const when = (date: Date) => {
-    const full = format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
-    return {
-      full,
-      node: (
-        <time dateTime={date.toISOString()} title={full} className="text-xs text-muted-foreground tabular-nums">
-          {format.relativeTime(date, now)}
-        </time>
-      ),
-    };
-  };
+  const when = (date: Date) => format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
   return (
     <section aria-labelledby="timeline-title" className="surface-panel grid content-start gap-4 rounded-lg p-5">
       <h2 id="timeline-title" className="text-base font-medium">
@@ -67,9 +55,10 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
       {entries.length === 0 ? (
         <EmptyState compact headingLevel={3} title={t("notes.empty")} description={t("notes.emptyBody")} />
       ) : (
-        <ol className="grid gap-3">
+        <TimelineList label={t("notes.title")}>
           {entries.map((entry) => {
-            if (entry.kind === "voice_change") return change(entry, when(entry.createdAt).node);
+            if (entry.kind === "voice_change") return change(entry, when(entry.createdAt));
+            const at = entry.createdAt.toISOString();
             if (entry.kind === "stage") {
               const actor = entry.actorName ?? t("notes.unknownAuthor");
               const to = stageName(entry.toStageId);
@@ -81,53 +70,58 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                 : from && toLabel && from.pipelineId !== toLabel.pipelineId
                   ? t("deals.timelineMovedPipeline", { fromPipeline: from.pipelineName, from: stageName(entry.fromStageId), toPipeline: toLabel.pipelineName, to })
                   : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
-              return (
-                <li key={entry.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1">
-                  <span aria-hidden="true" className={cn("mt-1.5 ml-2 size-2", stageMark(entry.toStageId))} />
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-medium [overflow-wrap:anywhere]">{text}</span>
-                    <span className="text-text-secondary">{actor}</span>
-                    <span className="ml-auto">{when(entry.createdAt).node}</span>
-                  </p>
-                </li>
-              );
+              return <TimelineEntry key={entry.id} at={at} time={when(entry.createdAt)} marker={stageMark(entry.toStageId)} title={<Sentence text={text} actor={actor} />} />;
             }
             if (entry.kind === "task_done") {
               return (
-                <li key={entry.id} id={`note-${entry.id}`} className="grid scroll-mt-20 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1 target:rounded-md target:ring-2 target:ring-brand-ink">
-                  <span aria-hidden="true" className="mt-1.5 ml-2 size-2 bg-success" />
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-                    <span className="font-medium [overflow-wrap:anywhere]">{t("tasks.timelineDone", { title: entry.body ?? "" })}</span>
-                    <span className="text-text-secondary">{entry.authorName ?? t("notes.unknownAuthor")}</span>
-                    <span className="ml-auto">{when(entry.createdAt).node}</span>
-                  </p>
-                </li>
+                <TimelineEntry
+                  key={entry.id}
+                  id={`note-${entry.id}`}
+                  at={at}
+                  time={when(entry.createdAt)}
+                  marker="success"
+                  className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
+                  title={<Sentence text={t("tasks.timelineDone", { title: entry.body ?? "" })} actor={entry.authorName ?? t("notes.unknownAuthor")} />}
+                />
               );
             }
             const author = entry.authorName ?? t("notes.unknownAuthor");
-            const { full, node } = when(entry.createdAt);
-            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} when={node} whenFull={full} canSuggest={canSuggest} parent={parent} />;
+            const full = when(entry.createdAt);
+            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;
             return (
-              <NoteEntry key={entry.id} id={entry.id} label={t("notes.deleteFrom", { author, date: full })}>
-                <BlobAvatar seed={entry.authorId ?? "unknown"} label={author} />
-                <div className="grid min-w-0 flex-1 gap-1">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+              <NoteEntry
+                key={entry.id}
+                id={entry.id}
+                label={t("notes.deleteFrom", { author, date: full })}
+                at={at}
+                time={full}
+                marker="note"
+                title={
+                  <>
                     <span className="font-medium">{author}</span>
-                    {node}
                     {entry.fromVoice && (
-                      <span className="inline-flex items-center gap-1 text-xs text-text-secondary">
+                      <span className="ml-2 inline-flex items-center gap-1 text-xs text-text-secondary">
                         <Mic aria-hidden="true" className="size-3" />
                         {t("voice.changes.fromVoice")}
                       </span>
                     )}
-                  </p>
-                  <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.body}</p>
-                </div>
-              </NoteEntry>
+                  </>
+                }
+                comment={entry.body}
+              />
             );
           })}
-        </ol>
+        </TimelineList>
       )}
     </section>
+  );
+}
+
+/** An app sentence on the rail: what happened, then who did it. */
+function Sentence({ text, actor }: { text: string; actor: string }) {
+  return (
+    <>
+      <span className="font-medium [overflow-wrap:anywhere]">{text}</span> <span className="text-text-secondary">{actor}</span>
+    </>
   );
 }

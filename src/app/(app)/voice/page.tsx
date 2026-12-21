@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { TimelineList } from "@/components/timeline-list";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
 import { aiConfig } from "@/lib/ai/settings";
@@ -20,7 +21,6 @@ export default async function VoiceInboxPage() {
   await requireMember();
   const [notes, t, format] = await Promise.all([withoutQueryValues(voiceInbox()), getTranslations(), getFormatter()]);
   const canSuggest = notes.some((n) => n.extractionStatus === "none" && n.body) && Boolean((await aiConfig()).llm.key);
-  const now = new Date();
   return (
     <div className="grid w-full max-w-work grid-cols-1 gap-6">
       <PageHeader title={t("voice.inbox.title")} description={t("voice.inbox.intro")} />
@@ -29,14 +29,9 @@ export default async function VoiceInboxPage() {
       ) : (
         <section aria-label={t("voice.inbox.title")} className="surface-panel grid grid-cols-1 gap-3 rounded-lg p-5">
           {notes.some((n) => n.transcriptStatus === "pending" || n.extractionStatus === "pending") && <RefreshWhileTranscribing />}
-          <ol className="grid grid-cols-1 gap-3">
+          <TimelineList label={t("voice.inbox.title")}>
             {notes.map((note) => {
               const full = format.dateTime(note.createdAt, { dateStyle: "medium", timeStyle: "short" });
-              const when = (
-                <time dateTime={note.createdAt.toISOString()} title={full} className="text-xs text-muted-foreground tabular-nums">
-                  {format.relativeTime(note.createdAt, now)}
-                </time>
-              );
               // A failed note that already has its record links to it; an unassigned one gets the assign form.
               const record = note.personId
                 ? { href: `/people/${note.personId}`, name: note.personName ?? "" }
@@ -46,7 +41,7 @@ export default async function VoiceInboxPage() {
                     ? { href: `/deals/${note.dealId}`, name: note.dealTitle ?? "" }
                     : null;
               return (
-                <VoiceNote key={note.id} note={note} when={when} whenFull={full} canSuggest={canSuggest}>
+                <VoiceNote key={note.id} note={note} whenFull={full} canSuggest={canSuggest}>
                   {record ? (
                     <p className="text-xs text-text-secondary">
                       {t.rich("voice.inbox.on", {
@@ -64,7 +59,7 @@ export default async function VoiceInboxPage() {
                 </VoiceNote>
               );
             })}
-          </ol>
+          </TimelineList>
         </section>
       )}
     </div>
