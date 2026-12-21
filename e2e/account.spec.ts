@@ -1,11 +1,11 @@
-import { createMember, expect, newPassword, newUserPage, signIn, signOut, test } from "./fixtures";
+import { createMember, expect, expectSignedIn, newPassword, newUserPage, signIn, signOut, test } from "./fixtures";
 
 test("changing the password requires the current one and ends other sessions", async ({ page, browser }) => {
   const member = createMember("pwchange");
   await signIn(page, member);
   const otherDevice = await newUserPage(browser);
   await signIn(otherDevice, member);
-  await expect(otherDevice.getByRole("heading", { name: `Hi, ${member.name}` })).toBeVisible();
+  await expectSignedIn(otherDevice, member.name);
 
   await page.goto("/account");
   const chosen = newPassword();
@@ -25,7 +25,7 @@ test("changing the password requires the current one and ends other sessions", a
   await expect(otherDevice).toHaveURL(/\/sign-in/);
   await signOut(page);
   await signIn(page, { email: member.email, password: chosen });
-  await expect(page.getByRole("heading", { name: `Hi, ${member.name}` })).toBeVisible();
+  await expectSignedIn(page, member.name);
 });
 
 test("the chosen language follows the member to a new session", async ({ page, browser }) => {

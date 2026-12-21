@@ -161,7 +161,7 @@
     "settings": "Ustawienia CRM"
   },
   "dashboard": {
-    "greeting": "Cześć, {name}",
+    "title": "Pulpit",
     "description": "Co jest na dziś i na ten tydzień.",
     "overdue": "Zaległe",
     "today": "Dziś",
@@ -585,6 +585,20 @@
     "previous": "Poprzednia strona",
     "next": "Następna strona",
     "page": "Strona {page} z {pages}"
+  },
+  "firstSteps": {
+    "person": {
+      "title": "Zacznij od osoby",
+      "description": "Imię, kontakt i firma, w której pracuje."
+    },
+    "company": {
+      "title": "Zacznij od firmy",
+      "description": "Nazwa, strona i miasto. Osoby przypiszesz do niej później."
+    },
+    "deal": {
+      "title": "Zacznij od szansy",
+      "description": "Co sprzedajesz, komu i za ile."
+    }
   },
   "people": {
     "title": "Osoby",

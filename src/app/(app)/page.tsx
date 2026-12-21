@@ -23,9 +23,9 @@ export default async function HomePage() {
   ] as const;
   const nothingToday = agenda.overdue.length + agenda.today.length === 0;
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <div className="grid w-full max-w-work grid-cols-1 gap-6">
       <PageHeader
-        title={t("greeting", { name: user.name })}
+        title={t("title")}
         description={t("description")}
         actions={
           <Link href="/tasks" className={buttonVariants({ variant: "secondary", className: "max-md:h-11" })}>
@@ -35,11 +35,11 @@ export default async function HomePage() {
       />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid grid-cols-1 gap-4">
-          {nothingToday && <EmptyState compact headingLevel={2} title={t("nothingTitle")} description={t("nothingBody")} className="glass-dense rounded-lg" />}
+          {nothingToday && <EmptyState compact headingLevel={2} title={t("nothingTitle")} description={t("nothingBody")} className="surface-panel rounded-lg" />}
           {groups.map(
             ({ key, rows }) =>
               rows.length > 0 && (
-                <section key={key} aria-labelledby={`agenda-${key}`} className="glass-dense grid grid-cols-1 gap-2 rounded-lg p-5">
+                <section key={key} aria-labelledby={`agenda-${key}`} className="surface-panel grid grid-cols-1 gap-2 rounded-lg p-5">
                   <h2 id={`agenda-${key}`} className={key === "overdue" ? "flex items-baseline gap-2 text-base font-medium text-warning" : "flex items-baseline gap-2 text-base font-medium"}>
                     {t(key)}
                     <span className="text-sm font-normal text-text-secondary tabular-nums">{rows.length}</span>
@@ -49,7 +49,7 @@ export default async function HomePage() {
               ),
           )}
         </div>
-        <section aria-labelledby="quick-add-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <section aria-labelledby="quick-add-title" className="surface-panel grid gap-3 rounded-lg p-5">
           <h2 id="quick-add-title" className="text-base font-medium">
             {t("quickAdd")}
           </h2>

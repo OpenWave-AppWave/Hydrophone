@@ -161,7 +161,7 @@
     "settings": "CRM settings"
   },
   "dashboard": {
-    "greeting": "Hi, {name}",
+    "title": "Home",
     "description": "What is due today and this week.",
     "overdue": "Overdue",
     "today": "Today",
@@ -585,6 +585,20 @@
     "previous": "Previous page",
     "next": "Next page",
     "page": "Page {page} of {pages}"
+  },
+  "firstSteps": {
+    "person": {
+      "title": "Start with a person",
+      "description": "Name, contact details and the company they work at."
+    },
+    "company": {
+      "title": "Start with a company",
+      "description": "Name, website and city. Assign people to it later."
+    },
+    "deal": {
+      "title": "Start with a deal",
+      "description": "What you are selling, to whom and for how much."
+    }
   },
   "people": {
     "title": "People",
