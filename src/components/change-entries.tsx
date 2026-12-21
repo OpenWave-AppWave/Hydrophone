@@ -1,7 +1,7 @@
 import { Mic, Pencil } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { TimelineEntry } from "@/components/timeline-list";
 import type { voiceChangesFor } from "@/lib/extraction/read";
 import type { FormType } from "@/lib/extraction/context";
 import { valueFormatter } from "@/lib/field-text";
@@ -38,7 +38,7 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
   const t = await getTranslations();
   const show = await valueFormatter(type, rows.flatMap((r) => [{ field: r.field, value: r.before }, { field: r.field, value: r.after }]));
   const labels = FIELD_LABELS[type];
-  return function changeEntry(entry: ChangeGroup, when: ReactNode) {
+  return function changeEntry(entry: ChangeGroup, time: string) {
     const first = entry.rows[0];
     const created = entry.rows.some((r) => r.field === null);
     const fields = entry.rows.filter((r) => r.field && (labels[r.field] || r.field.startsWith("cf:")));
@@ -53,12 +53,14 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
     const Icon = first.source === "inline" ? Pencil : Mic;
     const label = (field: string) => (field.startsWith("cf:") ? (show.label(field) ?? t("fields.deleted")) : t(labels[field]));
     return (
-      <li key={entry.id} className="flex items-start gap-3 px-3 py-1">
-        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center bg-muted text-text-secondary">
-          <Icon className="size-3.5" />
-        </span>
-        <div className="grid min-w-0 gap-0.5 text-sm">
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <TimelineEntry
+        key={entry.id}
+        at={entry.createdAt.toISOString()}
+        time={time}
+        marker="system"
+        title={
+          <>
+            <Icon aria-hidden="true" className="mr-1.5 inline size-3.5 align-[-0.125rem] text-text-secondary" />
             <span className="font-medium">
               {home && !home.endsWith(recordId) ? (
                 <Link href={home} className="text-brand-ink underline-offset-4 hover:underline">
@@ -67,21 +69,21 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
               ) : (
                 title
               )}
-            </span>
+            </span>{" "}
             <span className="text-text-secondary">{first.actorName ?? t("notes.unknownAuthor")}</span>
-            {when}
-          </p>
-          {fields.length > 0 && (
-            <ul className="grid gap-0.5 text-text-secondary">
-              {fields.map((r) => (
-                <li key={r.id} className="[overflow-wrap:anywhere]">
-                  {t("voice.changes.field", { field: label(r.field!), before: show(r.field!, r.before, first.currency), after: show(r.field!, r.after, first.currency) })}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </li>
+          </>
+        }
+      >
+        {fields.length > 0 && (
+          <ul className="grid gap-0.5 text-sm text-text-secondary">
+            {fields.map((r) => (
+              <li key={r.id} className="[overflow-wrap:anywhere]">
+                {t("voice.changes.field", { field: label(r.field!), before: show(r.field!, r.before, first.currency), after: show(r.field!, r.after, first.currency) })}
+              </li>
+            ))}
+          </ul>
+        )}
+      </TimelineEntry>
     );
   };
 }
