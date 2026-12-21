@@ -32,7 +32,9 @@ test("the chosen language follows the member to a new session", async ({ page, b
   const member = createMember("lang");
   await signIn(page, member);
   await page.goto("/account");
-  await page.getByRole("combobox", { name: "Language" }).selectOption("pl");
+  // The language picker is the design system's Select (a Radix listbox), not a native <select>.
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "Polski" }).click();
   await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
