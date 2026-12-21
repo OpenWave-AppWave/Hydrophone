@@ -8,7 +8,7 @@ export default function Loading() {
       <Skeleton className="h-9 w-40" />
       <div className="flex gap-3 overflow-hidden">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-80 w-72 shrink-0" />
+          <Skeleton key={i} className="h-[calc(100dvh-20rem)] min-w-52 flex-1" />
         ))}
       </div>
     </SkeletonPage>

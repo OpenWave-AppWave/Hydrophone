@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { createMember, expect, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
 // The board filtered to the member's own deals (009's URL form; the old `?owner=me` link redirects here).
 const MINE = `/deals?view=all&f=${Buffer.from(JSON.stringify([{ field: "ownerId", op: "any_of", value: ["me"] }])).toString("base64url")}`;
@@ -109,7 +109,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await expect(column(page, "Lead")).toContainText("PLN 500.00");
 
   // Keyboard path: the card's stage select. Stage names are the seeded Polish ones in every language (008).
-  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("Oferta");
+  await moveTo(card(page, title), `Stage of ${title}`, "Oferta");
   await expect(column(page, "Oferta").getByRole("link", { name: title })).toBeVisible();
   await expect(toast(page, `${title} moved to Oferta`)).toBeVisible();
   await expect(column(page, "Oferta")).toContainText("€1,000.00");
@@ -127,9 +127,9 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await expect(column(page, "Negocjacje").getByRole("link", { name: title })).toBeVisible();
 
   // Won closes the deal; Lost asks for a reason.
-  await card(page, title).getByLabel(`Stage of ${title}`).selectOption("Wygrana");
+  await moveTo(card(page, title), `Stage of ${title}`, "Wygrana");
   await expect(column(page, "Wygrana").getByRole("link", { name: title })).toBeVisible();
-  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Przegrana");
+  await moveTo(card(page, other), `Stage of ${other}`, "Przegrana");
   const dialog = page.getByRole("alertdialog", { name: `Mark ${other} as lost?` });
   await dialog.getByLabel("Reason lost").fill("Budget cut");
   await dialog.getByRole("button", { name: "Mark as lost" }).click();
@@ -146,7 +146,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
   await page.goto(MINE);
   const otherId = sql(`select id from deal where title = '${other}';`).trim();
   sql(`delete from deal where id = '${otherId}';`);
-  await card(page, other).getByLabel(`Stage of ${other}`).selectOption("Lead");
+  await moveTo(card(page, other), `Stage of ${other}`, "Lead");
   await expect(toast(page, "Not found. Reload the page.")).toBeVisible();
   await expect(card(page, other)).toHaveCount(0);
 
