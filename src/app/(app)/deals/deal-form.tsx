@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, type ReactNode, useState, useTransition } from "react";
 import { CustomFields } from "@/components/custom-fields";
+import { DateField } from "@/components/date-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { RecordCombobox } from "@/components/record-combobox";
@@ -223,15 +224,7 @@ export function DealForm({
           </>
         ))}
       </div>
-      <Field
-        id="deal-expectedClose"
-        name="expectedClose"
-        type="date"
-        label={t("deals.fields.expectedClose")}
-        defaultValue={initial.expectedClose ?? ""}
-        error={error("expectedClose") || undefined}
-        className="w-full max-md:h-11 sm:w-48"
-      />
+      <DateField id="deal-expectedClose" name="expectedClose" label={t("deals.fields.expectedClose")} defaultValue={initial.expectedClose ?? ""} error={error("expectedClose") || undefined} className="w-full sm:w-48" />
       <CustomFields prefix="deal" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">

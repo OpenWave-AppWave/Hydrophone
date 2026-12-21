@@ -70,8 +70,8 @@ test("a note on a company page proposes a deal, a task and a note; the member un
   await expect(deal.getByLabel("Contact person")).toHaveAttribute("data-value", personId);
   await expect(deal.getByLabel("Contact person")).toHaveValue(`Łukasz Nowak${t}`);
   // "do piątku": a Friday, resolved and shown as a date.
-  const due = await task.getByLabel("Due date").inputValue();
-  expect(new Date(`${due}T12:00:00Z`).getUTCDay()).toBe(5);
+  const due = await task.getByLabel("Due date").inputValue(); // shown as "6 Mar 2027"
+  expect(new Date(`${due} 12:00 UTC`).getUTCDay()).toBe(5);
   await expect(note.getByLabel("About")).toHaveAttribute("data-value", `person:${personId}`);
   // The pickers search on the server as you type (no record lists in the page): "None", then the contact again by keyboard.
   const contact = deal.getByRole("combobox", { name: "Contact person" });

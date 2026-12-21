@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { type TaskFormState, saveTaskAction } from "@/app/(app)/tasks/actions";
 import { CustomFields } from "@/components/custom-fields";
+import { DateField } from "@/components/date-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { useToast } from "@/components/toast";
@@ -69,8 +70,8 @@ export function TaskForm({
       ))}
       <Field id="task-title" name="title" label={t("tasks.fields.title")} defaultValue={initial.title} maxLength={MAX.task} required autoComplete="off" error={error("title")} className="max-md:h-11" />
       <div className="grid grid-cols-2 gap-3 @lg:grid-cols-[10rem_7.5rem_minmax(0,14rem)]">
-        <Field id="task-dueDate" name="dueDate" type="date" label={t("tasks.fields.dueDate")} defaultValue={initial.dueDate ?? ""} error={error("dueDate")} className="max-md:h-11" />
-        <Field id="task-dueTime" name="dueTime" type="time" label={t("tasks.fields.dueTime")} defaultValue={initial.dueTime?.slice(0, 5) ?? ""} error={error("dueTime")} className="max-md:h-11" />
+        <DateField id="task-dueDate" name="dueDate" label={t("tasks.fields.dueDate")} defaultValue={initial.dueDate ?? ""} error={error("dueDate") || undefined} />
+        <DateField id="task-dueTime" name="dueTime" mode="time" label={t("tasks.fields.dueTime")} defaultValue={initial.dueTime?.slice(0, 5) ?? ""} error={error("dueTime") || undefined} />
         <div className="col-span-2 grid content-start gap-1.5 @lg:col-span-1">
           <Label htmlFor="task-assigneeId">{t("tasks.fields.assignee")}</Label>
           <Select

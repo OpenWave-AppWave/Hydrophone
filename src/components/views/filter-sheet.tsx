@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { searchRecordsAction } from "@/app/(app)/views/actions";
+import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -114,7 +115,7 @@ function DayInput({ value, onChange, label, invalid }: { value: string; onChange
         options={(["date", "today", "future", "past"] as const).map((k) => ({ value: k, label: t(k) }))}
         className="w-full max-md:h-11"
       />
-      {kind === "date" && <Input type="date" aria-label={label} aria-invalid={invalid ? true : undefined} aria-describedby={invalid} value={value} onChange={(e) => onChange(e.target.value)} className="max-md:h-11" />}
+      {kind === "date" && <DateField name="" label={label} hideLabel invalid={Boolean(invalid)} describedBy={invalid} value={value} onValueChange={onChange} />}
       {(kind === "future" || kind === "past") && (
         <Input
           type="number"
