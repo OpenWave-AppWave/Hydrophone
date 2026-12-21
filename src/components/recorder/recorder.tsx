@@ -410,7 +410,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
       </p>
       {pending.length > 0 && !recording && <WaitingNotes pending={pending} memberId={memberId} />}
       {recording ? (
-        <div className="glass-float flex items-center gap-3 py-1.5 pr-1.5 pl-4 lg:py-0.5 lg:pr-0.5">
+        <div className="surface-float flex items-center gap-3 py-1.5 pr-1.5 pl-4 lg:py-0.5 lg:pr-0.5">
           <span aria-hidden="true" className="relative size-2.5 shrink-0">
             <span className="absolute inset-0 bg-destructive" />
           </span>
@@ -468,7 +468,7 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
         type="button"
         variant="secondary"
         onClick={() => setOpenedAt(Date.now())}
-        className={cn("glass-float h-11 px-3 lg:h-8", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
+        className={cn("surface-float h-11 px-3 lg:h-8", pending.some((p) => p.error || p.memberId !== memberId) && "text-destructive")}
       >
         <CloudOff aria-hidden="true" />
         {t("waiting", { count: pending.length })}

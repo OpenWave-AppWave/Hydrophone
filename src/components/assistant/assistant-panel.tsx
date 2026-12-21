@@ -87,7 +87,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
         else if (active) c.end("tap");
         else c.close();
       }}
-      className="glass-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 sm:p-4 lg:right-6 lg:bottom-18 lg:left-auto lg:w-[26rem]"
+      className="surface-float pointer-events-auto fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 grid max-h-[min(70dvh,40rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 sm:p-4 lg:right-6 lg:bottom-18 lg:left-auto lg:w-[26rem]"
     >
       <div className="flex min-w-0 items-center gap-2">
         <button

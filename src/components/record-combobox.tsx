@@ -227,7 +227,7 @@ export function RecordCombobox({
         createPortal(
         <div
           style={{ left: place.left, width: place.width, top: place.top, bottom: place.bottom, maxHeight: place.maxHeight }}
-          className="glass-float fixed z-50 flex flex-col rounded-md p-1 text-popover-foreground"
+          className="surface-float fixed z-50 flex flex-col rounded-md p-1 text-popover-foreground"
         >
           <ul id={listId} role="listbox" aria-label={name} className="min-h-0 overflow-y-auto">
             {empty !== undefined && option(items[0])}

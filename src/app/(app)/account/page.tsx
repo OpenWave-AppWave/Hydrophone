@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { PageHeader } from "@/components/page-header";
 import { requireMember } from "@/lib/session";
 import { publicPushKey } from "@/lib/push/send";
 import { LeadTimeSelect, PasswordForm, PreferenceToggle, ProfileForm, PushDevice } from "./account-forms";
@@ -13,21 +14,21 @@ export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
   const publicKey = await publicPushKey();
   return (
-    <div className="grid gap-6">
-      <h1 className="text-xl font-medium tracking-tight">{t("account.title")}</h1>
-      <section aria-labelledby="profile-title" className="glass-dense grid gap-4 rounded-lg p-5">
+    <div className="grid w-full max-w-work gap-6">
+      <PageHeader title={t("account.title")} />
+      <section aria-labelledby="profile-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <h2 id="profile-title" className="text-base font-medium">
           {t("account.profile")}
         </h2>
         <ProfileForm name={user.name} email={user.email} />
       </section>
-      <section aria-labelledby="password-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="password-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <h2 id="password-title" className="text-base font-medium">
           {t("account.passwordTitle")}
         </h2>
         <PasswordForm />
       </section>
-      <section aria-labelledby="reminders-title" className="glass-dense grid gap-5 rounded-lg p-5">
+      <section aria-labelledby="reminders-title" className="surface-panel grid gap-5 rounded-lg p-5">
         <h2 id="reminders-title" className="text-base font-medium">
           {t("account.reminders")}
         </h2>
@@ -43,7 +44,7 @@ export default async function AccountPage() {
           <PreferenceToggle name="taskPush" on={user.taskPush} label={t("account.morning.push")} help={t("account.morning.pushHelp")} />
         </fieldset>
       </section>
-      <section aria-labelledby="language-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="language-title" className="surface-panel grid gap-3 rounded-lg p-5">
         <h2 id="language-title" className="text-base font-medium">
           {t("language.label")}
         </h2>

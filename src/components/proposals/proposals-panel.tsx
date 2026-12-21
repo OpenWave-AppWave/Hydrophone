@@ -106,7 +106,7 @@ export function ProposalsPanel({
           />
         ))}
       </ul>
-      <div className="glass-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap lg:bottom-3">
+      <div className="surface-float sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-lg p-2 max-sm:flex-nowrap lg:bottom-3">
         <Button type="button" pending={pending} disabled={!count} onClick={confirm} className="max-sm:min-w-0 max-sm:flex-1 max-md:h-11">
           {!pending && <Check aria-hidden="true" />}
           <span className="truncate">{t("voice.proposals.confirm", { count })}</span>

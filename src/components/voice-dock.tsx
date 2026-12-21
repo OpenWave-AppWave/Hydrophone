@@ -62,7 +62,7 @@ export function VoiceDock({ memberId, assistant }: { memberId: string; assistant
           title={title}
           aria-describedby={!online || recording ? "assistant-button-why" : undefined}
           data-assistant-button=""
-          className="glass-float size-12 lg:h-8 lg:w-auto lg:px-3 [&_svg:not([class*='size-'])]:size-5 lg:[&_svg:not([class*='size-'])]:size-4"
+          className="surface-float size-12 lg:h-8 lg:w-auto lg:px-3 [&_svg:not([class*='size-'])]:size-5 lg:[&_svg:not([class*='size-'])]:size-4"
         >
           <Sparkles aria-hidden="true" />
           <span className="max-lg:sr-only">{t("button")}</span>
