@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { createMember, expect, type Member, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast, type Member } from "./fixtures";
 
 const memberId = (m: Member) => `(select id from "user" where email = '${m.email}')`;
 const warsawDay = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() + offset * 86_400_000));
@@ -16,8 +16,8 @@ const filtersOf = (page: Page) => {
 async function addCondition(page: Page, n: number, field: string, op: string) {
   const dialog = sheet(page, "Filters");
   await dialog.getByRole("button", { name: "Add condition" }).click();
-  await dialog.getByLabel(`Field of condition ${n}`).selectOption({ label: field });
-  await dialog.getByLabel(`Condition ${n}`, { exact: true }).selectOption({ label: op });
+  await choose(dialog.getByLabel(`Field of condition ${n}`), field);
+  await choose(dialog.getByLabel(`Condition ${n}`, { exact: true }), op);
   return dialog;
 }
 
@@ -65,8 +65,8 @@ test("US1: filters, columns and sort on companies live in the URL and survive a 
 
     await page.getByRole("button", { name: "Columns" }).click();
     await sheet(page, "Columns and sort").getByRole("checkbox", { name: `Industry ${t}` }).check();
-    await sheet(page, "Columns and sort").getByLabel("Sort by").selectOption({ label: "Name" });
-    await sheet(page, "Columns and sort").getByLabel("Direction").selectOption("asc");
+    await choose(sheet(page, "Columns and sort").getByLabel("Sort by"), "Name");
+    await choose(sheet(page, "Columns and sort").getByLabel("Direction"), "asc");
     await sheet(page, "Columns and sort").getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/cols=/);
     const panel = /^\d+ compan/;
@@ -158,7 +158,7 @@ test("US1: deals by pipeline, stage kind and amount (no amount last); tasks due 
   await expect(names(page, tasks, t)).toHaveText([`Late ${t}`, `Soon ${t}`, `Undated ${t}`]);
   await page.getByRole("button", { name: "Filters (2)" }).click();
   const dialog = await addCondition(page, 3, "Due", "is before");
-  await dialog.getByLabel("Kind of day for Value of condition 3").selectOption({ label: "Today" });
+  await choose(dialog.getByLabel("Kind of day for Value of condition 3"), "Today");
   await dialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(names(page, tasks, t)).toHaveText([`Late ${t}`]);
   await expect(page.getByRole("list", { name: "Active filters" })).toContainText("Assigned to is any of Me");

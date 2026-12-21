@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, signIn, sql, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, test, toast } from "./fixtures";
 
 // Runs against e2e/fake-ai (compose.dev.yaml): keys starting with "bad" are refused, "down" drops the connection,
 // models containing "unknown" and the voice "missing" are not found. The keys are instance-wide, so one serial test.
@@ -48,7 +48,9 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
 
   // Only OpenRouter connected: ElevenLabs cannot be picked, and the functions set to it are not configured.
   const sttProvider = fn(page, STT).getByLabel("Provider");
-  await expect(sttProvider.getByRole("option", { name: "ElevenLabs" })).toBeDisabled();
+  await sttProvider.click();
+  await expect(page.getByRole("listbox").getByRole("option", { name: "ElevenLabs" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(fn(page, STT).getByText("Connect ElevenLabs to choose it.")).toBeVisible();
   await expect(fn(page, STT).getByText("Not configured")).toBeVisible();
   await expect(fn(page, LLM).getByText("Not configured")).toHaveCount(0);
@@ -61,11 +63,11 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   // Every function through OpenRouter, each with a Test.
   await runTest(page, LLM);
   await expect(fn(page, LLM).getByRole("status")).toHaveText(/^“Warszawa” in \d+\.\d s$/);
-  await sttProvider.selectOption("openrouter");
+  await choose(sttProvider, "openrouter");
   await expect(fn(page, STT).getByLabel("Model")).toHaveValue("elevenlabs/scribe-v2");
   await runTest(page, STT);
   await expect(fn(page, STT).getByRole("status")).toHaveText(/^“Dzień dobry\. Test\.” in \d+\.\d s$/);
-  await fn(page, TTS).getByLabel("Provider").selectOption("openrouter");
+  await choose(fn(page, TTS).getByLabel("Provider"), "openrouter");
   await fn(page, TTS).getByLabel("Voice ID").fill("alloy");
   await runTest(page, TTS);
   await expect(fn(page, TTS).getByRole("status")).toHaveText(/^Sample ready in \d+\.\d s$/);
@@ -94,11 +96,11 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await expect(toast(page, "ElevenLabs connected.")).toBeVisible();
   await expect(elevenlabs.getByText("Key …efgh")).toBeVisible();
   await expect(elevenlabs.getByText("EU data residency", { exact: true })).toBeVisible();
-  await sttProvider.selectOption("elevenlabs");
+  await choose(sttProvider, "elevenlabs");
   await expect(fn(page, STT).getByLabel("Model")).toHaveValue("scribe_v3");
   await runTest(page, STT);
   await expect(fn(page, STT).getByRole("status")).toHaveText(/^“Dzień dobry\. Test\.” in \d+\.\d s$/);
-  await fn(page, TTS).getByLabel("Provider").selectOption("elevenlabs");
+  await choose(fn(page, TTS).getByLabel("Provider"), "elevenlabs");
   await fn(page, TTS).getByLabel("Voice ID").fill("missing");
   await runTest(page, TTS);
   await expect(fn(page, TTS).getByRole("alert")).toHaveText("Test failed: the provider does not know this voice (voice_not_found).");

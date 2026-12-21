@@ -1,4 +1,4 @@
-import { createMember, expect, type Member, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast, type Member } from "./fixtures";
 import { compose, decodedBody, inbox } from "./mail";
 
 // "Today" is a calendar day in Europe/Warsaw, as in the app.
@@ -22,7 +22,7 @@ test("a task from a deal page: listed there and under Today, ticked with Undo, t
   await section.getByLabel("Task").fill(title);
   await section.getByLabel("Due date").fill(warsawDay());
   await section.getByLabel("Time").fill("09:30");
-  await expect(section.getByLabel("Assigned to").locator("option:checked")).toHaveText(member.name);
+  await expect(section.getByLabel("Assigned to")).toHaveText(member.name);
   await section.getByRole("button", { name: "Add task" }).click();
   await expect(toast(page, "Task added")).toBeVisible();
   await expect(section.getByRole("link", { name: title })).toBeVisible();
@@ -81,9 +81,9 @@ test("the Tasks page filters by assignee, status and due date in the URL (old li
   await page.getByRole("button", { name: "Filters (2)" }).click();
   const dialog = page.getByRole("dialog", { name: "Filters" });
   await dialog.getByRole("button", { name: "Add condition" }).click();
-  await dialog.getByLabel("Field of condition 3").selectOption({ label: "Due" });
-  await dialog.getByLabel("Condition 3", { exact: true }).selectOption({ label: "is before" });
-  await dialog.getByLabel("Kind of day for Value of condition 3").selectOption({ label: "Today" });
+  await choose(dialog.getByLabel("Field of condition 3"), "Due");
+  await choose(dialog.getByLabel("Condition 3", { exact: true }), "is before");
+  await choose(dialog.getByLabel("Kind of day for Value of condition 3"), "Today");
   await dialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/f=/);
   await expect(titles()).toHaveText([`Past ${t}`]);
@@ -104,7 +104,7 @@ test("the Tasks page filters by assignee, status and due date in the URL (old li
   await expect(page.getByRole("heading", { level: 1, name: "Edit task" })).toBeVisible();
   await page.getByLabel("Task", { exact: true }).fill(`Renamed ${t}`);
   await page.getByLabel("Time").fill("14:00");
-  await page.getByLabel("Assigned to").selectOption({ label: member.name });
+  await choose(page.getByLabel("Assigned to"), member.name);
   await page.getByRole("button", { name: "Save task" }).click();
   await expect(toast(page, "Task saved")).toBeVisible();
   await expect(page).toHaveURL(/\/tasks\/[\da-f-]{36}$/);

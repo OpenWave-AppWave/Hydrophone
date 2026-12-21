@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Field } from "@/components/field";
-import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -20,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { MAX } from "@/lib/crm-input";
 import type { StageOption } from "@/lib/crm-constants";
 
@@ -259,14 +259,7 @@ function TargetSelect({ id, label, value, onChange, options }: { id: string; lab
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect id={id} value={value} required onChange={(e) => onChange(e.target.value)} className="w-full max-md:h-11">
-        <option value="">{t("choose")}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </NativeSelect>
+      <Select id={id} value={value} required placeholder={t("choose")} onValueChange={onChange} options={options.map((o) => ({ value: o.id, label: o.name }))} className="w-full max-md:h-11" />
     </div>
   );
 }

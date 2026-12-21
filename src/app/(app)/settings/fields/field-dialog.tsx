@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +13,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { CUSTOM_MAX, CUSTOM_TYPES, type CustomEntity, type CustomOption, type CustomType, MAX_AI_FIELDS, MAX_OPTIONS } from "@/lib/crm-constants";
 import { createFieldAction, purgeOptionAction, setOptionArchivedAction, updateFieldAction } from "./actions";
 import { PurgeDialog } from "./purge-dialog";
+import { Select } from "@/components/ui/select";
 
 export type EditedField = { id: string; label: string; type: CustomType; options: CustomOption[]; aiFill: boolean; aiHint: string | null };
 type Row = { key: string; id?: string; label: string; archived: boolean };
@@ -141,20 +141,15 @@ export function FieldDialog({ entity, field, aiCount, optionCounts }: { entity: 
           />
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-type`}>{t("fields.type")}</Label>
-            <NativeSelect
+            <Select
               id={`${id}-type`}
               value={type}
-              onChange={(e) => setType(e.target.value as CustomType)}
+              onValueChange={(v) => setType(v as CustomType)}
               disabled={Boolean(field)}
               aria-describedby={field ? `${id}-type-help` : undefined}
+              options={CUSTOM_TYPES.map((v) => ({ value: v, label: t(`fields.types.${v}`) }))}
               className="w-full max-md:h-11"
-            >
-              {CUSTOM_TYPES.map((v) => (
-                <option key={v} value={v}>
-                  {t(`fields.types.${v}`)}
-                </option>
-              ))}
-            </NativeSelect>
+            />
             {field && (
               <p id={`${id}-type-help`} className="text-xs text-muted-foreground">
                 {t("fields.typeFixed")}

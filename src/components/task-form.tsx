@@ -7,12 +7,12 @@ import { type TaskFormState, saveTaskAction } from "@/app/(app)/tasks/actions";
 import { CustomFields } from "@/components/custom-fields";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
+import { Select } from "@/components/ui/select";
 
 export type TaskValues = { title: string; dueDate: string | null; dueTime: string | null; assigneeId: string | null; personId: string | null; companyId: string | null; dealId: string | null };
 
@@ -73,21 +73,15 @@ export function TaskForm({
         <Field id="task-dueTime" name="dueTime" type="time" label={t("tasks.fields.dueTime")} defaultValue={initial.dueTime?.slice(0, 5) ?? ""} error={error("dueTime")} className="max-md:h-11" />
         <div className="col-span-2 grid content-start gap-1.5 @lg:col-span-1">
           <Label htmlFor="task-assigneeId">{t("tasks.fields.assignee")}</Label>
-          <NativeSelect
+          <Select
             id="task-assigneeId"
             name="assigneeId"
             defaultValue={initial.assigneeId ?? ""}
-            aria-invalid={assigneeError ? true : undefined}
+            invalid={Boolean(assigneeError)}
             aria-describedby={assigneeError ? "task-assigneeId-error" : undefined}
+            options={[{ value: "", label: t("tasks.unassigned") }, ...members.map((m) => ({ value: m.id, label: m.name }))]}
             className="w-full max-md:h-11"
-          >
-            <option value="">{t("tasks.unassigned")}</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </NativeSelect>
+          />
           {assigneeError && (
             <p id="task-assigneeId-error" className="text-xs text-destructive">
               {assigneeError}

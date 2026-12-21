@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, moveTo, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast } from "./fixtures";
 
 // The board filtered to the member's own deals (009's URL form; the old `?owner=me` link redirects here).
 const MINE = `/deals?view=all&f=${Buffer.from(JSON.stringify([{ field: "ownerId", op: "any_of", value: ["me"] }])).toString("base64url")}`;
@@ -10,7 +10,7 @@ async function addDeal(page: Page, title: string, fields: { amount?: string; cur
   await page.goto("/deals/new");
   await page.getByLabel("Title").fill(title);
   if (fields.amount) await page.getByLabel("Amount").fill(fields.amount);
-  if (fields.currency) await page.getByLabel("Currency").selectOption(fields.currency);
+  if (fields.currency) await choose(page.getByLabel("Currency"), fields.currency);
   await page.getByRole("button", { name: "Add deal" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   return page.url().split("/").pop()!;
@@ -27,7 +27,7 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   await page.getByRole("region", { name: /Deals/ }).getByRole("link", { name: "Add deal" }).click();
   await expect(page.getByLabel("Company", { exact: true })).toHaveAttribute("data-value", companyId);
   await expect(page.getByLabel("Company", { exact: true })).toHaveValue(`Acme ${t}`);
-  await expect(page.getByLabel("Owner").locator("option:checked")).toHaveText(member.name);
+  await expect(page.getByLabel("Owner")).toHaveText(member.name);
 
   const title = `Wdrożenie CRM ${t}`;
   await page.getByLabel("Title").fill(title);
@@ -48,7 +48,7 @@ test("a deal from a company page: prefilled company, contact, amount in both lan
   const details = page.getByRole("region", { name: "Details" });
   await expect(details).toContainText("PLN 24,000.50");
   await expect(details).toContainText("Jan 31, 2027");
-  await expect(details.getByLabel("Stage")).toHaveValue(stageId("Lead"));
+  await expect(details.getByLabel("Stage")).toHaveText("Lead");
   await expect(page.getByRole("region", { name: "Timeline" }).getByText("Created in Lead")).toBeVisible();
   const dealUrl = page.url();
 
@@ -80,7 +80,7 @@ test("a title alone: Lead, mine, no amount; bad amounts and a contact from anoth
   await page.getByRole("button", { name: "Add deal" }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Solo ${t}` })).toBeVisible();
   const details = page.getByRole("region", { name: "Details" });
-  await expect(details.getByLabel("Stage")).toHaveValue(stageId("Lead"));
+  await expect(details.getByLabel("Stage")).toHaveText("Lead");
   await expect(details).toContainText(member.name);
   await expect(details).toContainText("AmountAdd…");
 
@@ -152,7 +152,7 @@ test("the board moves a deal by select and by drag, with Undo, history and total
 
   // Back to an open stage reopens the deal.
   await page.goto(`/deals/${id}`);
-  await page.getByRole("region", { name: "Details" }).getByLabel("Stage").selectOption("Lead");
+  await choose(page.getByRole("region", { name: "Details" }).getByLabel("Stage"), "Lead");
   await expect(toast(page, `${title} moved to Lead`)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("region", { name: "Timeline" }).getByText("Wygrana → Lead")).toHaveCount(1);
@@ -176,7 +176,7 @@ test("Owner is me filters board and list through the Filters sheet; the list sea
   await page.getByRole("button", { name: "Filters" }).click();
   const dialog = page.getByRole("dialog", { name: "Filters" });
   await dialog.getByRole("button", { name: "Add condition" }).click();
-  await dialog.getByLabel("Field of condition 1").selectOption({ label: "Owner" });
+  await choose(dialog.getByLabel("Field of condition 1"), "Owner");
   await dialog.getByRole("group", { name: "Values of condition 1" }).getByLabel("Me", { exact: true }).check();
   await dialog.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/f=/);

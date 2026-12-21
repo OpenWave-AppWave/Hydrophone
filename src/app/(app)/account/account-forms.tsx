@@ -5,11 +5,11 @@ import { useActionState, useEffect, useOptimistic, useState, useSyncExternalStor
 import { useToast } from "@/components/toast";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { current, pushSupport, subscribe, syncPush } from "@/components/push-device";
 import { Button } from "@/components/ui/button";
 import { runLong } from "@/lib/run-long";
 import { changePasswordAction, removePushAction, setPreferenceAction, subscribePushAction, updateProfileAction } from "./actions";
+import { Select } from "@/components/ui/select";
 
 export function ProfileForm({ name, email }: { name: string; email: string }) {
   const t = useTranslations();
@@ -98,26 +98,21 @@ export function LeadTimeSelect({ value }: { value: 0 | 15 | 60 }) {
       <label htmlFor="push-lead" className="text-sm font-medium">
         {t("account.push.lead")}
       </label>
-      <NativeSelect
+      <Select
         id="push-lead"
-        value={selected}
+        value={String(selected)}
         aria-describedby="push-lead-help"
         className="max-md:h-11"
-        onChange={(e) => {
-          const next = Number(e.target.value) as 0 | 15 | 60;
+        options={LEADS.map((minutes) => ({ value: String(minutes), label: t(`account.push.lead${minutes}`) }))}
+        onValueChange={(v) => {
+          const next = Number(v) as 0 | 15 | 60;
           startTransition(async () => {
             setSelected(next);
             const result = await setPreferenceAction({ name: "pushLeadMinutes", value: next });
             toast(result.ok ? { title: t("account.saved") } : { variant: "error", title: t(`errors.${result.error}`) });
           });
         }}
-      >
-        {LEADS.map((minutes) => (
-          <option key={minutes} value={minutes}>
-            {t(`account.push.lead${minutes}`)}
-          </option>
-        ))}
-      </NativeSelect>
+      />
       <p id="push-lead-help" className="text-xs text-muted-foreground">
         {t("account.push.leadHelp")}
       </p>

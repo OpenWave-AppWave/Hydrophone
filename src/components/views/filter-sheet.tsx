@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { searchRecordsAction } from "@/app/(app)/views/actions";
-import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -13,6 +12,7 @@ import { CURRENCIES } from "@/lib/crm-constants";
 import { amountInput, parseAmount } from "@/lib/money";
 import { checkValue, encodeFilters, type FieldMeta, type Filter, listHref, type MoneyValue, NO_VALUE, type Op, OPS_BY_TYPE, sameJson, type ViewEntity } from "@/lib/views/config";
 import type { Choice, RefLabel } from "@/lib/views/resolve";
+import { Select } from "@/components/ui/select";
 
 const PHONE = "(max-width: 767px)";
 /** Below `md` the view sheets open from the bottom (spec Edge Cases); the server renders the desktop side. */
@@ -107,18 +107,13 @@ function DayInput({ value, onChange, label, invalid }: { value: string; onChange
   const n = kind === "future" || kind === "past" ? value.slice(6) : "";
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-      <NativeSelect
+      <Select
         aria-label={t("kind", { label })}
         value={kind}
-        onChange={(e) => onChange({ date: "", today: "today", future: "today+7", past: "today-30" }[e.target.value]!)}
+        onValueChange={(v) => onChange({ date: "", today: "today", future: "today+7", past: "today-30" }[v]!)}
+        options={(["date", "today", "future", "past"] as const).map((k) => ({ value: k, label: t(k) }))}
         className="w-full max-md:h-11"
-      >
-        {(["date", "today", "future", "past"] as const).map((k) => (
-          <option key={k} value={k}>
-            {t(k)}
-          </option>
-        ))}
-      </NativeSelect>
+      />
       {kind === "date" && <Input type="date" aria-label={label} aria-invalid={invalid ? true : undefined} aria-describedby={invalid} value={value} onChange={(e) => onChange(e.target.value)} className="max-md:h-11" />}
       {(kind === "future" || kind === "past") && (
         <Input
@@ -268,32 +263,21 @@ export function FilterSheet({ entity, path, query, fields, filters, baseFilters,
               return (
                 <li key={row.key} className="grid min-w-0 gap-2 rounded-lg border border-border bg-muted/40 p-3">
                   <div className="flex min-w-0 items-center gap-2">
-                    <NativeSelect
+                    <Select
                       aria-label={t("filters.field", { n })}
                       value={row.field}
-                      onChange={(e) => {
-                        const next = byKey.get(e.target.value)!;
+                      onValueChange={(v) => {
+                        const next = byKey.get(v)!;
                         set(row.key, { ...blankRow(next), key: row.key });
                       }}
+                      options={filterable.map((f) => ({ value: f.key, label: fieldLabel(f) }))}
                       className="min-w-0 flex-1 max-md:h-11"
-                    >
-                      {filterable.map((f) => (
-                        <option key={f.key} value={f.key}>
-                          {fieldLabel(f)}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    />
                     <Button type="button" variant="ghost" size="icon" className="shrink-0 max-md:size-11" aria-label={t("filters.remove", { n })} onClick={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
                       <X aria-hidden="true" />
                     </Button>
                   </div>
-                  <NativeSelect aria-label={t("filters.op", { n })} value={row.op} onChange={(e) => set(row.key, { op: e.target.value as Op })} className="w-full max-md:h-11">
-                    {OPS_BY_TYPE[field.type].map((op) => (
-                      <option key={op} value={op}>
-                        {t(`ops.${op}`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select aria-label={t("filters.op", { n })} value={row.op} onValueChange={(v) => set(row.key, { op: v as Op })} options={OPS_BY_TYPE[field.type].map((op) => ({ value: op, label: t(`ops.${op}`) }))} className="w-full max-md:h-11" />
                   {!NO_VALUE.includes(row.op) &&
                     (CHOICE_TYPES.includes(field.type) ? (
                       <div id={`${id}-${row.key}-value`} tabIndex={-1}>
@@ -314,11 +298,7 @@ export function FilterSheet({ entity, path, query, fields, filters, baseFilters,
                     ) : (
                       <div className="flex min-w-0 items-center gap-2">
                         {field.type === "money" && (
-                          <NativeSelect aria-label={t("filters.currency", { n })} value={row.currency} onChange={(e) => set(row.key, { currency: e.target.value })} className="w-24 shrink-0 max-md:h-11">
-                            {CURRENCIES.map((c) => (
-                              <option key={c}>{c}</option>
-                            ))}
-                          </NativeSelect>
+                          <Select aria-label={t("filters.currency", { n })} value={row.currency} onValueChange={(v) => set(row.key, { currency: v })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} className="w-24 shrink-0 max-md:h-11" />
                         )}
                         {[...(between ? ["a", "b"] : ["a"])].map((part) => (
                           <Input

@@ -5,10 +5,10 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { ListSearch, Pager } from "@/components/list-search";
 import { LiveFilterForm } from "@/components/live-filter-form";
-import { NativeSelect } from "@/components/native-select";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
 import { buttonVariants } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { ListView } from "@/components/views/list-view";
 import { ViewTable } from "@/components/views/view-table";
 import { fullName, listParams } from "@/lib/crm-input";
@@ -76,13 +76,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
     pipelines.length > 1 &&
     (pipelines.length > 4 ? (
       <LiveFilterForm keep={["view", "f"]} aria-label={t("deals.pipelineSwitcher")}>
-        <NativeSelect name="pipeline" aria-label={t("deals.fields.pipeline")} defaultValue={shown.id} className="w-48 max-md:h-11">
-          {pipelines.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select name="pipeline" aria-label={t("deals.fields.pipeline")} defaultValue={shown.id} options={pipelines.map((p) => ({ value: p.id, label: p.name }))} className="w-48 max-md:h-11" />
       </LiveFilterForm>
     ) : (
       <SegmentedControl label={t("deals.pipelineSwitcher")} value={shown.id} items={pipelines.map((p) => ({ value: p.id, label: p.name, href: listHref("/deals", view.query, { pipeline: p.id }) }))} />

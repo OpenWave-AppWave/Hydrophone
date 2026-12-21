@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, sql, signIn, stageId, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast } from "./fixtures";
 
 // Runs in the "voice-crm" project (playwright.config.ts): after the voice notes spec, with Chromium's fake microphone,
 // because it changes the instance-wide speech and AI settings. The fake STT model id picks the transcript and the fake
@@ -65,7 +65,7 @@ test("a note on a company page proposes a deal, a task and a note; the member un
   const note = proposals.locator('[data-proposal="add_note"]');
   await expect(deal.getByLabel("Title")).toHaveValue("Oferta dla Acme");
   await expect(deal.getByLabel("Amount")).toHaveValue("24000");
-  await expect(deal.getByLabel("Stage")).toHaveValue(stageId("Oferta"));
+  await expect(deal.getByLabel("Stage")).toHaveText("Oferta");
   await expect(deal.getByLabel("Company")).toHaveAttribute("data-value", companyId);
   await expect(deal.getByLabel("Contact person")).toHaveAttribute("data-value", personId);
   await expect(deal.getByLabel("Contact person")).toHaveValue(`Łukasz Nowak${t}`);
@@ -141,14 +141,16 @@ test("an ambiguous name asks which record is meant before anything is written", 
   const proposals = recorded(page, member.email).getByRole("region", { name: "Proposed changes" });
   await expect(proposals).toBeVisible({ timeout: 45_000 });
   const about = proposals.getByLabel("About");
-  await expect(about).toHaveValue("");
-  expect((await about.locator("option").allTextContents()).sort()).toEqual([`Anna Kowalski-e2e-${t}`, "Choose…", `Jan Kowalski-e2e-${t}`]);
+  await expect(about).toHaveText("Choose…");
+  await about.click();
+  expect((await page.getByRole("listbox").getByRole("option").allTextContents()).sort()).toEqual([`Anna Kowalski-e2e-${t}`, "Choose…", `Jan Kowalski-e2e-${t}`]);
+  await page.keyboard.press("Escape");
   await proposals.getByRole("button", { name: "Confirm 1 change" }).click();
   await expect(toast(page, "Correct the marked fields, then confirm again.")).toBeVisible();
   await expect(proposals.getByText("Choose one of the options.")).toBeVisible();
   expect(sql(`select count(*) from note where person_id in ('${jan}', '${anna}');`).trim()).toBe("0");
 
-  await about.selectOption({ label: `Anna Kowalski-e2e-${t}` });
+  await choose(about, `Anna Kowalski-e2e-${t}`);
   await proposals.getByRole("button", { name: "Confirm 1 change" }).click();
   await expect(toast(page, "1 change saved")).toBeVisible();
   // The summary and the voice note itself are on Anna's timeline now.
