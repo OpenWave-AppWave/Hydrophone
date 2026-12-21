@@ -26,19 +26,19 @@ playwright/.cache/
 data/
 storage/
 
-# AQUA state and decisions hold infrastructure details; the repository is public (same as MailOcean, ADTsunami)
-.aqua/
-docs/aqua.md
+# AQUA workflow: decisions, agents, specs and Claude Code setup stay local (public repo; same as MailOcean, ADTsunami)
+/.aqua/
+/.claude/
+/.specify/
+/specs/
+/docs/aqua.md
+/CLAUDE.md
 
 # misc
 .DS_Store
 *.log
 .vercel
 e2e/results/
-
-# Security notes and review findings stay local (public repo)
-/specs/*/notes.md
-/specs/*/checklists/security.md
 
 # Per-worktree compose overrides (ports of a parallel stack)
 compose.local.yaml
