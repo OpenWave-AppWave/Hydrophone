@@ -29,6 +29,8 @@ CREATE TRIGGER deal_status_outbox AFTER UPDATE OF stage_id, amount_minor, curren
 CREATE OR REPLACE FUNCTION external_ref_erase() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_ARGV[0] <> 'note' THEN
+    -- The links before the queue, in one order with a deletion reported from there and with connecting again.
+    PERFORM 1 FROM external_ref WHERE local_type = TG_ARGV[0] AND local_id = OLD.id FOR UPDATE;
     DELETE FROM ocean_outbox WHERE subject_id = OLD.id::text;
     INSERT INTO ocean_outbox (connection_id, type, subject_type, subject_id, params, occurred_at, next_attempt_at)
     SELECT r.connection_id, 'record.erased', TG_ARGV[0], OLD.id::text,

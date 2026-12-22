@@ -100,8 +100,8 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
   await choose(page.getByRole("region", { name: "Details" }).getByLabel("Stage"), "Wygrana");
   await expect.poll(() => sql(`select state from ocean_outbox where subject_id = '${body.result.deal.id}'`).trim()).toBe("pending");
   sql("update ocean_outbox set not_before = now()");
-  const told = async (type: string) => (await fake("events")).filter((e: { type: string }) => e.type === type).map((e: { data: object }) => e.data);
-  await expect.poll(() => told("record.status"), { timeout: 100_000 }).toMatchObject([{ ref: lead.ref, state: "won", stage: { name: "Wygrana" }, amountMinor: 120000, currency: "PLN" }]);
+  const told = async () => (await fake("events")).filter((e: { type: string; data: { deal?: { id: string } } }) => e.type === "record.status" && e.data.deal?.id === body.result.deal.id).map((e: { data: object }) => e.data);
+  await expect.poll(told, { timeout: 100_000 }).toMatchObject([{ ref: lead.ref, state: "won", stage: { name: "Wygrana" }, amountMinor: 120000, currency: "PLN" }]);
 
   // FR-023: what never got through.
   sql("update ocean_outbox set state = 'dead'");

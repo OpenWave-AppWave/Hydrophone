@@ -17,6 +17,7 @@ import { recordUrl } from "./receive";
 type Ref = EventData<"record.erased">["ref"];
 type Row = typeof oceanOutbox.$inferSelect;
 const AT_ONCE = 5;
+const ROUND_MS = 50_000;
 const KEEP_MS = 90 * 86_400_000;
 
 /** What each event says, read when it is sent; null: nothing to say any more. */
@@ -87,7 +88,9 @@ async function send(row: Row) {
 
 async function deliverTo(connectionId: string): Promise<number> {
   let sent = 0;
-  for (;;) {
+  // The rest in the next run: the worker starts it only when this one is over, for the other app too.
+  const until = Date.now() + ROUND_MS;
+  while (Date.now() < until) {
     const rows = await claim(connectionId);
     if (!rows.length) return sent;
     sent += rows.length;
@@ -102,6 +105,7 @@ async function deliverTo(connectionId: string): Promise<number> {
     );
     if (outcomes.includes("closed")) return sent;
   }
+  return sent;
 }
 
 /** Every minute (worker): sends what is due, to each app on its own, so that one that hangs does not hold up the other. */

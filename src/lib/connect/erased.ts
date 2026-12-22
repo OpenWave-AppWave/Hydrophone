@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { externalRef, oceanOutbox, oceanProposal, person } from "@/db/schema";
 import type { EventData } from "@/lib/ocean/contract";
@@ -17,6 +18,8 @@ export async function receiveErased(tx: Tx, from: Sender, { scope, ref }: EventD
   const theirs = and(eq(externalRef.connectionId, from.id), eq(externalRef.remoteId, ref.id), isNull(externalRef.erasedAt));
   const done = { ok: true, value: {} } as const;
   const [link] = await tx.select({ personId: externalRef.localId, status: sql<{ erasedBy?: string } | null>`${externalRef.status}` }).from(externalRef).where(and(theirs, eq(externalRef.localType, "person")));
+  // K37: not here yet; the lead may still come, late, and is refused then. Its marker needs some id.
+  if (!link) await tx.insert(externalRef).values({ connectionId: from.id, remoteType: "person", remoteId: ref.id, localType: "person", localId: randomUUID(), erasedAt: new Date() }).onConflictDoNothing();
   // Told before.
   if (link?.status?.erasedBy) return done;
   // The person before their links, like a deletion here.

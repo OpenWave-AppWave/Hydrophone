@@ -298,6 +298,16 @@ describe("deletions", () => {
     expect(await waiting()).toHaveLength(1);
   });
 
+  it("a deletion that overtakes its lead: the lead is refused when it comes (K37)", async () => {
+    const n = randomUUID().slice(0, 8);
+    const ref = { type: "lead", id: `late-${n}` };
+    expect((await send("record.erased", { scope: "person", ref, peer: null })).status).toBe(200);
+    const late = await send("record.send", { ref, url: `${peerUrl}/leads/${n}`, person: { name: "Ola Późna", email: `ola.${n}@klient.example`, phone: null, company: null, title: null }, target: { pipelineId: st.id, stageId: st.lead, ownerId: me }, deal: { title: "Późna", amountMinor: null, currency: null }, attribution: null, answers: [], email: null });
+    expect([late.status, late.body.error.code]).toEqual([409, "erased_here"]);
+    expect(await db.$count(person, eq(person.email, `ola.${n}@klient.example`))).toBe(0);
+    expect(await waiting()).toEqual([]);
+  });
+
   it("deleted on their own page while the question waits: nobody is recorded as the one who decided", async () => {
     const { ref, personId } = await lead();
     await send("record.erased", { scope: "person", ref, peer: null });
