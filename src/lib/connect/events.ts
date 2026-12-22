@@ -69,9 +69,9 @@ export const eventRoute = guarded("ocean-events", 600, async (request) => {
     return done.reply.ok ? reply(done.repeated ? "duplicate" : "applied", done.reply.value) : refuse(done.reply.status, done.reply.code);
   };
   if (parsed.type === "options.get") return reply("applied", parsed.event.data.kind === "deals" ? await dealOptions() : { kind: "campaigns", accepts: false, campaigns: [] });
+  // Two apps may share an address, so the limit above is not one app's own.
+  if (!allow(`ocean-records:${connectionId}`, 120, 60_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(`ocean-records:${connectionId}`)) });
   if (parsed.type === "record.send") {
-    // Two apps may share an address, so the limit above is not one app's own.
-    if (!allow(`ocean-leads:${connectionId}`, 120, 60_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(`ocean-leads:${connectionId}`)) });
     const { event } = parsed;
     return once((tx) => receiveLead(tx, from, event.data, event.actor?.name ?? null, event.occurredAt));
   }

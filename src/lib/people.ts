@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, type SQL, sql, TransactionRollbackError } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { company, deal, externalRef, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
@@ -158,16 +158,19 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
 /** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. `allowed`: asked under the person's lock; false leaves them. */
 export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) => Promise<boolean>) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
-    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
-    if (allowed && !(await allowed(tx))) return false;
     await deleteDoneTasks(tx, { personId: id });
+    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
+    if (allowed && !(await allowed(tx))) tx.rollback();
     if (held) await forgetInTitles(tx, id, held);
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
-  }, purged);
+  }, purged).catch((error: unknown) => {
+    if (error instanceof TransactionRollbackError) return false;
+    throw error;
+  });
 }
 
 /**

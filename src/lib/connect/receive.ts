@@ -43,6 +43,9 @@ export async function sourceOf(dealId: string) {
   return row?.url ? { name: APP_NAMES[row.app], url: row.url } : null;
 }
 
+/** One event about a record of the other app at a time. */
+export const lockRef = (tx: Tx, connectionId: string, ref: { type: string; id: string }) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ocean_ref:${connectionId}:${ref.type}:${ref.id}`}, 0))`);
+
 type Lead = EventData<"record.send">;
 type Known = { id: string; created: boolean };
 
@@ -104,7 +107,7 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
   const { ref } = data;
   if (ref.type !== SENDS[from.app]) return refused(400, "invalid");
   // Two events about one record wait for each other, so it never gets two deals (FR-013).
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ocean_ref:${from.id}:${ref.type}:${ref.id}`}, 0))`);
+  await lockRef(tx, from.id, ref);
   const links = await tx
     .select({ type: externalRef.remoteType, localId: externalRef.localId, erasedAt: externalRef.erasedAt })
     .from(externalRef)

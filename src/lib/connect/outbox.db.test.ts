@@ -198,12 +198,13 @@ describe("how a deal is doing", () => {
   });
 
   it("after connecting again the state of now goes out once (K14)", async () => {
-    const { dealId } = await lead();
+    const { ref, dealId } = await lead();
     const gone = await lead();
+    await moveDeal(dealId, st.qualified, me);
     await disconnect(me, connectionId);
     await moveDeal(dealId, st.won, me);
     await deleteDeal(gone.dealId);
-    await db.execute(sql`delete from ocean_outbox`);
+    expect(await deliver()).toEqual([]);
     const sessionId = randomUUID();
     await db.execute(sql`insert into session (id, token, user_id, expires_at, updated_at) values (${sessionId}, ${sessionId}, ${me}, now() + interval '1 hour', now())`);
     const code = await createCode(me, sessionId, "adtsunami", peerUrl);
@@ -211,7 +212,11 @@ describe("how a deal is doing", () => {
     answer = (event) => (event.type === "connection.verify" ? { status: 200, body: { status: "applied", result: { app: "adtsunami", contractVersion: 1, baseUrl: "http://localhost:1" } } } : fine());
     const response = await pairRoute(new Request("http://localhost/api/v1/connections/pair", { method: "POST", headers: { "x-forwarded-for": t }, body: JSON.stringify({ code: code.code, connectionId: randomUUID(), app: "adtsunami", baseUrl: peerUrl, secret, contractVersion: 1 }) }));
     expect(response.status).toBe(200);
-    expect((await deliver()).map((e) => [e.type, (e.data.deal as { id: string }).id, e.data.state])).toEqual([["record.status", dealId, "won"]]);
+    const events = await deliver();
+    expect(events).toHaveLength(2);
+    expect(events).toContainEqual(expect.objectContaining({ type: "record.status", data: expect.objectContaining({ ref, state: "won" }) }));
+    // Deleted while nobody could be told.
+    expect(events).toContainEqual(expect.objectContaining({ type: "record.erased", data: { scope: "deal", ref: { type: "deal", id: gone.dealId }, peer: gone.ref } }));
   });
 });
 
@@ -245,7 +250,7 @@ describe("deletions", () => {
     expect(more).toEqual([]);
     expect(item).toMatchObject({ app: "ADTsunami", person: { id: personId, name: expect.stringMatching(/^Ewa Wysłana/) } });
     expect(await personThere(personId)).toBe(true);
-    // The deal is ours; the app that forgot the person hears no more of it.
+    // The deal is ours; the app that forgot the person hears no more of it, not even what already waited.
     await moveDeal(dealId, st.won, me);
     expect(await personToErase(item.id)).toBe(personId);
     const decide = () => deletePerson(personId, [], (tx) => decideErasure(tx, me, item.id));
@@ -256,6 +261,48 @@ describe("deletions", () => {
     expect(await deliver()).toEqual([]);
     expect(await db.select().from(oceanProposal)).toMatchObject([{ state: "approved", decidedById: me, subjectId: personId }]);
     expect(await db.select().from(externalRef).where(eq(externalRef.localId, personId))).toMatchObject([{ status: null, url: null, erasedAt: expect.any(Date) }]);
+  });
+
+  it("a deletion is not given up on; one that finds the lead still being saved, or its person already gone, is not missed", async () => {
+    const { ref, personId, dealId } = await lead();
+    await deletePerson(personId);
+    answer = () => ({ status: 422, body: { error: { code: "unsupported", message: "x" } } });
+    await deliver();
+    expect(await outbox()).toMatchObject([{ state: "rejected", errorCode: "unsupported" }]);
+    await cleanupOutbox();
+    answer = fine;
+    expect((await deliver()).map((e) => e.data.scope)).toEqual(["person"]);
+    // Deleted there as well: its deal is no longer theirs to follow.
+    await moveDeal(dealId, st.won, me);
+    await send("record.erased", { scope: "person", ref, peer: null });
+    await moveDeal(dealId, st.lead, me);
+    await deleteDeal(dealId);
+    expect(await deliver()).toEqual([]);
+
+    const n = randomUUID().slice(0, 8);
+    const at = { type: "lead", id: `race-${n}` };
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const lead2 = { ref: at, url: `${peerUrl}/leads/${n}`, person: { name: "Ada Szybka", email: `ada.${n}@klient.example`, phone: null, company: null, title: null }, target: { pipelineId: st.id, stageId: st.lead, ownerId: me }, deal: { title: "Szybka", amountMinor: null, currency: null }, attribution: null, answers: [], email: null };
+    // The lead is held up in the middle: its stage is locked.
+    const both = await db
+      .transaction(async (tx) => {
+        await tx.execute(sql`select 1 from pipeline_stage where id = ${st.lead} for update`);
+        const sending = send("record.send", lead2);
+        await pause(400);
+        const erasing = send("record.erased", { scope: "person", ref: at, peer: null });
+        await pause(200);
+        return { sending, erasing };
+      })
+      .then(({ sending, erasing }) => Promise.all([sending, erasing]));
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(await waiting()).toHaveLength(1);
+  });
+
+  it("deleted on their own page while the question waits: nobody is recorded as the one who decided", async () => {
+    const { ref, personId } = await lead();
+    await send("record.erased", { scope: "person", ref, peer: null });
+    await deletePerson(personId);
+    expect(await db.select().from(oceanProposal)).toMatchObject([{ state: "expired", errorCode: "deleted", decidedById: null }]);
   });
 
   it("kept: they stay, the choice is recorded and not asked again; deleted later, still nothing goes back", async () => {
