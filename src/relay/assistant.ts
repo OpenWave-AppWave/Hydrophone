@@ -403,10 +403,16 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
       const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
       // An audio delta of 64 KiB base64 plus its envelope.
       if (bytes.length > 70_000) return malformedEvent();
-      const event = upstreamEvent(bytes.toString("utf8"));
-      if (event === "ignored") return;
-      if (event === "malformed") return malformedEvent();
-      onEvent(event);
+      // A mistake here costs this conversation its fast engine, not everyone their relay.
+      try {
+        const event = upstreamEvent(bytes.toString("utf8"));
+        if (event === "ignored") return;
+        if (event === "malformed") return malformedEvent();
+        onEvent(event);
+      } catch (error) {
+        deps.log(`live-relay ${session.id} realtime_event_failed ${error instanceof Error ? error.name : "unknown"}`);
+        fallback("internal_error");
+      }
     });
   }
 
