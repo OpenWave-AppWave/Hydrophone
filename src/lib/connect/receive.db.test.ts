@@ -290,7 +290,7 @@ describe("other events", () => {
     expect(sold.stages.map((s: { id: string }) => s.id)).toEqual([st.lead, st.qualified, st.proposal, st.negotiation]);
     expect(body.result.members).toContainEqual({ id: owner, name: "Ola Odbiorcza", email: `receive.${t}@db-test.example` });
     expect((await send({ kind: "campaigns" }, { type: "options.get" })).body.result).toEqual({ kind: "campaigns", accepts: false, campaigns: [] });
-    expect((await send({ scope: "person", ref: { type: "lead", id: "1" }, peer: null }, { type: "record.erased" })).status).toBe(503);
+    expect((await send({ scope: "recording", ref: { type: "recording", id: "1" }, peer: null }, { type: "record.erased" })).status).toBe(503);
   });
 
   it("a closed connection takes nothing", async () => {

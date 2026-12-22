@@ -1,5 +1,5 @@
 import en from "../messages/en.json" with { type: "json" };
-import { createMember, expect, hitHeight, signIn, sql, tag, test, wcagViolations } from "./fixtures";
+import { createMember, expect, choose, hitHeight, signIn, sql, tag, test, wcagViolations } from "./fixtures";
 
 const t = en.integrations.ocean;
 const named = (text: string, name = "MailOcean") => text.replaceAll("{name}", name);
@@ -93,9 +93,52 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
   const timeline = page.getByRole("region", { name: "Timeline" });
   await expect(timeline.getByRole("listitem").filter({ hasText: "Re: oferta" })).toHaveCount(1);
   for (const text of [`Proszę o ofertę ${n}`, "MailOcean, sent by Anna Testowa", "Ogrody Żółć"]) await expect(timeline).toContainText(text);
+  await expect(page.getByRole("link", { name: "MailOcean" })).toHaveAttribute("href", lead.url);
+
+  // US3: how it goes is told to MailOcean; the minute of waiting is skipped, the worker looks once a minute.
+  test.setTimeout(240_000);
+  await choose(page.getByRole("region", { name: "Details" }).getByLabel("Stage"), "Wygrana");
+  await expect.poll(() => sql(`select state from ocean_outbox where subject_id = '${body.result.deal.id}'`).trim()).toBe("pending");
+  sql("update ocean_outbox set not_before = now()");
+  const told = async (type: string) => (await fake("events")).filter((e: { type: string }) => e.type === type).map((e: { data: object }) => e.data);
+  await expect.poll(() => told("record.status"), { timeout: 100_000 }).toMatchObject([{ ref: lead.ref, state: "won", stage: { name: "Wygrana" }, amountMinor: 120000, currency: "PLN" }]);
+
+  // FR-023: what never got through.
+  sql("update ocean_outbox set state = 'dead'");
+  await page.goto("/integrations#ocean");
+  await expect(app.getByText("1 change did not reach MailOcean.")).toBeVisible();
+  await app.getByRole("button", { name: named(t.sendAgainNamed) }).click();
+  await expect(app.getByText("did not reach")).toHaveCount(0);
+
   await page.goto(new URL(body.result.person.url).pathname);
   await expect(page.getByRole("heading", { level: 1, name: `Łucja Wysłana${n}` })).toBeVisible();
   await expect(page.getByRole("region", { name: "Timeline" })).toContainText("Created MailOcean");
+
+  // US4: deleted in MailOcean, a member decides; deleted here, MailOcean hears of it by ids.
+  const second = { ...lead, ref: { type: "contact", id: `contact2-${n}` }, person: { ...lead.person, name: `Iga Druga${n}`, email: `iga.${n}@klient.example` }, email: null };
+  const other = (await fake("emit", { type: "record.send", data: second })).body.result;
+  for (const { ref } of [lead, second]) await fake("emit", { type: "record.erased", data: { scope: "person", ref, peer: null } });
+  await page.goto("/confirm");
+  const asks = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await wcagViolations(page)).toEqual([]);
+  }
+  for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBe(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const name of ["Delete here too", "Keep"]) expect(await hitHeight(asks(`Iga Druga${n}`).getByRole("button", { name }))).toBeGreaterThanOrEqual(44);
+  await asks(`Iga Druga${n}`).getByRole("button", { name: "Keep" }).click();
+  await expect(asks(`Iga Druga${n}`)).toHaveCount(0);
+  await asks(`Łucja Wysłana${n}`).getByRole("button", { name: "Delete here too" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(asks(`Łucja Wysłana${n}`)).toHaveCount(0);
+  expect(sql(`select count(*) from person where id = '${body.result.person.id}'`).trim()).toBe("0");
+  expect(sql(`select title from deal where id = '${body.result.deal.id}'`).trim()).toBe("Odpowiedź: Usunięta osoba");
+  expect(sql(`select state from ocean_proposal where subject_id = '${other.person.id}'`).trim()).toBe("rejected");
+  expect(sql("select count(*) from ocean_outbox where type = 'record.erased'").trim()).toBe("0");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

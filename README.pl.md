@@ -68,6 +68,9 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   może połączenie sprawdzić i zakończyć.
 - Wysłany stamtąd lead od razu staje się osobą, szansą i wpisem na osi czasu, z e-mailem albo odpowiedziami z formularza.
   Osoby dopasowujemy po e-mailu; tego, co już o nich wiecie, nic nie nadpisze.
+- Aplikacja, z której przyszedł lead, sama dowiaduje się, co z jego szansą: etap, wygrana lub przegrana, kwota.
+- Gdy ktoś usunie osobę w jednej aplikacji, druga się o tym dowie. Osoba usunięta tam czeka w **Do potwierdzenia**, gdzie
+  członek zespołu decyduje, czy usunąć ją też tutaj.
 
 **API i asystenci AI**
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę

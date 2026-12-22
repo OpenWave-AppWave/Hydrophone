@@ -39,7 +39,7 @@ describe("/api/v1", () => {
   // folders take from the app is listed by name.
   it("reaches only the listed functions of the app", () => {
     const ALLOWED: Record<string, string[]> = {
-      "@/db/schema": ["accountEvent", "apiKey", "appConnection", "company", "CONNECTED_APPS", "connectionCode", "customField", "deal", "dealStageChange", "externalRef", "note", "NOTE_KINDS", "oceanInbox", "oceanProposal", "ORIGIN_KINDS", "person", "piiToken", "piiTokenRef", "pipelineStage", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
+      "@/db/schema": ["accountEvent", "apiKey", "appConnection", "company", "CONNECTED_APPS", "connectionCode", "customField", "deal", "dealStageChange", "externalRef", "note", "NOTE_KINDS", "oceanInbox", "oceanOutbox", "oceanProposal", "ORIGIN_KINDS", "person", "piiToken", "piiTokenRef", "pipelineStage", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
       "@/lib/db": ["db", "withoutQueryValues"],
       "@/lib/team": ["actorIsActive", "isUniqueViolation"],
       // Other apps are reached only at public addresses.

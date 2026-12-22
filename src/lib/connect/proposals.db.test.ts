@@ -50,7 +50,7 @@ async function proposed(name: string, args: object): Promise<OpenProposal> {
   return shown(answer.proposalId);
 }
 /** As its link opens it: first on the page. */
-const shown = async (id: string) => (await openProposals(id)).items[0];
+const shown = async (id: string) => (await openProposals(id)).items[0] as OpenProposal;
 const confirm = (p: OpenProposal, values: Record<string, string> = {}, target = p.proposal.targetId ?? "") => confirmProposal(me, { id: p.id, version: p.version, values: { ...p.proposal.payload.values, ...values }, target });
 const stateOf = async (id: string) => (await db.select({ state: oceanProposal.state, params: oceanProposal.params, by: oceanProposal.decidedById }).from(oceanProposal).where(eq(oceanProposal.id, id)))[0];
 

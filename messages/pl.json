@@ -165,7 +165,7 @@
   },
   "confirm": {
     "title": "Do potwierdzenia",
-    "intro": "Zmiany, które proponują asystenci AI. Nic nie trafia do CRM, dopóki ktoś z zespołu tego nie zatwierdzi.",
+    "intro": "Zmiany, które proponują asystenci AI, oraz osoby usunięte w innych aplikacjach Ocean. Nic się nie zmieni, dopóki ktoś z zespołu nie zdecyduje.",
     "empty": "Nic nie czeka",
     "emptyBody": "Gdy asystent AI zaproponuje zmianę, znajdziesz ją tutaj. Klucz dla asystenta utworzysz w Integracjach.",
     "from": "AI: {name}, {date}",
@@ -180,6 +180,13 @@
     "dismiss": "Odrzuć",
     "done": "Zapisano w CRM",
     "dismissed": "Propozycja odrzucona",
+    "erasure": {
+      "from": "{name}, {date}",
+      "body": "{app}: usunięto tam dane osoby {name}. Usunąć ją też z CRM?",
+      "delete": "Usuń też tutaj",
+      "keep": "Zostaw",
+      "kept": "Osoba zostaje w CRM."
+    },
     "failed": "Nie zapisano tej zmiany"
   },
   "dashboard": {
@@ -210,6 +217,10 @@
       "test": "Testuj",
       "testNamed": "Testuj połączenie z {name}",
       "tested": "{name} odpowiada.",
+      "undelivered": "{count, plural, one {# zmiana nie dotarła do {name}.} few {# zmiany nie dotarły do {name}.} many {# zmian nie dotarło do {name}.} other {# zmiany nie dotarło do {name}.}} Próbowaliśmy przez trzy dni.",
+      "sendAgain": "Wyślij ponownie",
+      "sendAgainNamed": "Wyślij ponownie do {name}",
+      "sentAgain": "Wyślemy w ciągu minuty.",
       "disconnect": "Rozłącz",
       "disconnectNamed": "Rozłącz {name}",
       "disconnectTitle": "Rozłączyć {name}?",
@@ -978,6 +989,7 @@
     "deleteFrom": "Usuń wpis: {app}, {date}"
   },
   "deals": {
+    "source": "Źródło",
     "title": "Szanse",
     "add": "Dodaj szansę",
     "empty": "Nie ma jeszcze szans sprzedaży",

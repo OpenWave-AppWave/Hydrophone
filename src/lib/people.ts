@@ -151,15 +151,16 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
     }
     if (next !== title) await tx.update(deal).set({ title: next, updatedAt: new Date() }).where(eq(deal.id, dealId));
     await tx.delete(voiceChange).where(and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")));
-    await tx.update(externalRef).set({ status: null }).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId)));
+    await tx.update(externalRef).set({ status: sql`nullif(${externalRef.status} - 'title', '{}')` }).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId)));
   }
 }
 
-/** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. */
-export function deletePerson(id: string, purged?: Subject[]) {
+/** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. `allowed`: asked under the person's lock; false leaves them. */
+export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) => Promise<boolean>) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
-    await deleteDoneTasks(tx, { personId: id });
     const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
+    if (allowed && !(await allowed(tx))) return false;
+    await deleteDoneTasks(tx, { personId: id });
     if (held) await forgetInTitles(tx, id, held);
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);

@@ -880,7 +880,9 @@ export const piiTokenRef = pgTable(
   (table) => [primaryKey({ columns: [table.token, table.subject] }), index("pii_token_ref_subject_idx").on(table.subject)],
 );
 
-export const PROPOSAL_SOURCES = ["mcp"] as const;
+export const PROPOSAL_SOURCES = ["mcp", "connection"] as const;
+/** `erase_person`: a connected app deleted someone it had sent; a member decides whether they go here too. */
+export const OCEAN_PROPOSAL_KINDS = [...PROPOSAL_KINDS, "erase_person"] as const;
 export const PROPOSAL_STATES = ["pending", "approved", "rejected", "expired"] as const;
 export const PROPOSAL_SUBJECTS = ["person", "company", "deal"] as const;
 /**
@@ -895,7 +897,7 @@ export const oceanProposal = pgTable(
     source: text("source", { enum: PROPOSAL_SOURCES }).notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceName: text("source_name").notNull(),
-    kind: text("kind", { enum: PROPOSAL_KINDS }).notNull(),
+    kind: text("kind", { enum: OCEAN_PROPOSAL_KINDS }).notNull(),
     subjectType: text("subject_type", { enum: PROPOSAL_SUBJECTS }),
     subjectId: uuid("subject_id"),
     subjectVersion: text("subject_version"),
@@ -909,7 +911,7 @@ export const oceanProposal = pgTable(
   },
   (table) => [
     check("ocean_proposal_source_check", inList(table.source, PROPOSAL_SOURCES)),
-    check("ocean_proposal_kind_check", inList(table.kind, PROPOSAL_KINDS)),
+    check("ocean_proposal_kind_check", inList(table.kind, OCEAN_PROPOSAL_KINDS)),
     check("ocean_proposal_state_check", inList(table.state, PROPOSAL_STATES)),
     check("ocean_proposal_subject_check", sql`(${table.subjectType} is null) = (${table.subjectId} is null) and ${inList(table.subjectType, PROPOSAL_SUBJECTS)}`),
     index("ocean_proposal_pending_idx").on(table.createdAt).where(sql`${table.state} = 'pending'`),
@@ -946,6 +948,46 @@ export const externalRef = pgTable(
     check("external_ref_local_type_check", inList(table.localType, LINKED_TYPES)),
     check("external_ref_marker_check", sql`${table.erasedAt} is null or num_nonnulls(${table.url}, ${table.status}, ${table.statusAt}) = 0`),
     index("external_ref_local_idx").on(table.localType, table.localId),
+  ],
+);
+
+export const OUTBOX_STATES = ["pending", "delivered", "rejected", "dead"] as const;
+/**
+ * 017: events for the connected apps, written by triggers with their cause (migration 0033): a changed linked deal
+ * (`ocean_queue_status`) and a deleted linked person or deal (`external_ref_erase`). Ids only: the content is put
+ * together when it is sent. The id is the event's, the same on every attempt.
+ */
+export const oceanOutbox = pgTable(
+  "ocean_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => appConnection.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+    origin: text("origin").notNull().default("hydrophone"),
+    actorId: text("actor_id").references(() => user.id),
+    occurredAt: timestamp("occurred_at").notNull(),
+    notBefore: timestamp("not_before"),
+    state: text("state", { enum: OUTBOX_STATES }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at").notNull(),
+    leaseUntil: timestamp("lease_until"),
+    leaseToken: uuid("lease_token"),
+    errorCode: text("error_code"),
+    result: jsonb("result"),
+    finishedAt: timestamp("finished_at"),
+  },
+  (table) => [
+    check("ocean_outbox_state_check", inList(table.state, OUTBOX_STATES)),
+    index("ocean_outbox_due_idx").on(table.nextAttemptAt).where(sql`${table.state} = 'pending'`),
+    index("ocean_outbox_subject_idx").on(table.subjectId),
+    index("ocean_outbox_connection_idx").on(table.connectionId, table.state),
+    // One waiting status of a deal takes in later changes until its first attempt (K10).
+    uniqueIndex("ocean_outbox_status_idx").on(table.connectionId, table.subjectId).where(sql`${table.type} = 'record.status' and ${table.state} = 'pending' and ${table.attempts} = 0`),
   ],
 );
 

@@ -1,0 +1,60 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useTransition } from "react";
+import { useToast } from "@/components/toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import type { Erasure } from "@/lib/connect/proposals";
+import { dismissProposalAction, eraseHereAction } from "./actions";
+
+/** 017 (FR-025): someone another app sent was deleted there: here too, or do they stay? */
+export function ErasureCard({ item: { id, app, person } }: { item: Erasure }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const decide = (action: typeof eraseHereAction | typeof dismissProposalAction, done: string) =>
+    startTransition(async () => {
+      const result = await action(id);
+      toast(result.ok ? { title: done } : { variant: "error", title: t(`errors.${result.error}`) });
+    });
+  return (
+    <>
+      <p className="text-sm [overflow-wrap:anywhere]">{t("confirm.erasure.body", { app, name: person.name })}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button type="button" variant="destructive" pending={pending} className="max-md:h-11">
+              {t("confirm.erasure.delete")}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("people.deleteTitle", { name: person.name })}</AlertDialogTitle>
+              <AlertDialogDescription>{t("people.deleteBody")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => decide(eraseHereAction, t("people.deleted", { name: person.name }))}>
+                {t("people.delete")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => decide(dismissProposalAction, t("confirm.erasure.kept"))} className="max-md:h-11">
+          {t("confirm.erasure.keep")}
+        </Button>
+      </div>
+    </>
+  );
+}

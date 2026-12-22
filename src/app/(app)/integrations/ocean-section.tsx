@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import type { ConnectedApp } from "@/db/schema";
 import type { ConnectionRow } from "@/lib/connect/connections";
 import { runLong } from "@/lib/run-long";
-import { createConnectionCodeAction } from "./actions";
+import { createConnectionCodeAction, sendAgainAction } from "./actions";
 
 const NAMES: Record<ConnectedApp, string> = { mailocean: "MailOcean", adtsunami: "ADTsunami" };
 const TAP = "max-md:h-11";
@@ -50,7 +50,7 @@ export function OceanSection({ apps, connections }: { apps: readonly ConnectedAp
                   <h3 id={`ocean-${app}`} className="text-sm font-medium">
                     {NAMES[app]}
                   </h3>
-                  {connection ? <Badge variant={connection.lastError ? "warning" : "success"}>{t(connection.lastError ? "trouble" : "connected")}</Badge> : <Badge variant="neutral">{t("off")}</Badge>}
+                  {connection ? <Badge variant={connection.lastError || connection.undelivered ? "warning" : "success"}>{t(connection.lastError ? "trouble" : "connected")}</Badge> : <Badge variant="neutral">{t("off")}</Badge>}
                 </div>
                 <p className="max-w-prose text-sm text-text-secondary">{t(`about.${app}`)}</p>
               </div>
@@ -81,6 +81,26 @@ function Connected({ name, connection }: { name: string; connection: ConnectionR
         </p>
         {connection.lastError && connection.lastErrorAt && <p className="text-text-secondary">{t("lastError", { date: when(connection.lastErrorAt), error: errorText(connection.lastError) })}</p>}
       </div>
+      {connection.undelivered > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <p className="text-warning">{t("undelivered", { count: connection.undelivered, name })}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            className={TAP}
+            aria-label={t("sendAgainNamed", { name })}
+            onClick={() =>
+              start(async () => {
+                const result = await sendAgainAction(connection.id);
+                toast(result.ok ? { title: t("sentAgain") } : { title: errorText(result.error), variant: "error" });
+              })
+            }
+          >
+            {t("sendAgain")}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

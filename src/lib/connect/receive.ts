@@ -1,6 +1,6 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type ConnectedApp, deal, externalRef, person, pipelineStage, user, voiceChange } from "@/db/schema";
+import { appConnection, type ConnectedApp, deal, externalRef, person, pipelineStage, user, voiceChange } from "@/db/schema";
 import { CURRENCIES, MAX_AMOUNT_MINOR } from "@/lib/crm-constants";
 import { email as emailInput, MAX, type PersonInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
@@ -18,10 +18,10 @@ import { client } from "./peer";
 /** 017 (US2): a lead another Ocean app sends becomes a person, a deal and an entry on the timeline. */
 export const APP_NAMES: Record<ConnectedApp, string> = { mailocean: "MailOcean", adtsunami: "ADTsunami" };
 /** The one kind of record each app sends: a person link is known by the id alone. */
-const SENDS: Record<ConnectedApp, string> = { mailocean: "contact", adtsunami: "lead" };
+export const SENDS: Record<ConnectedApp, string> = { mailocean: "contact", adtsunami: "lead" };
 export type Sender = { id: string; app: ConnectedApp; baseUrl: string };
 
-const recordUrl = (path: "people" | "deals", id: string) => new URL(`/${path}/${id}`, process.env.BETTER_AUTH_URL).href;
+export const recordUrl = (path: "people" | "deals", id: string) => new URL(`/${path}/${id}`, process.env.BETTER_AUTH_URL).href;
 
 /** One line of outside text (K15): nothing that hides, turns the direction or breaks the line. */
 export const oneLine = (value: string | null | undefined, max: number = MAX.name) =>
@@ -35,6 +35,12 @@ const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) ||
 export async function dealOptions(): Promise<EventResult<"options.get">> {
   const [pipelines, members] = await Promise.all([activePipelines(), db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(sql`${user.deactivatedAt} is null`).orderBy(user.name)]);
   return { kind: "deals", pipelines: pipelines.map((p) => ({ id: p.id, name: p.name, stages: p.stages.filter((s) => s.kind === "open").map(({ id, name }) => ({ id, name })) })), members };
+}
+
+/** Where a deal came from, for its page (FR-005). */
+export async function sourceOf(dealId: string) {
+  const [row] = await db.select({ app: appConnection.app, url: externalRef.url }).from(externalRef).innerJoin(appConnection, eq(appConnection.id, externalRef.connectionId)).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId), isNotNull(externalRef.url)));
+  return row?.url ? { name: APP_NAMES[row.app], url: row.url } : null;
 }
 
 type Lead = EventData<"record.send">;
