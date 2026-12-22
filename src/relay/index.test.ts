@@ -46,6 +46,18 @@ async function start(using = deps) {
 }
 
 describe("relay server", () => {
+  it("an address that is no address is refused, and the relay keeps running", async () => {
+    const { port } = await start();
+    for (const path of ["//", "/".repeat(5_000), "http://", "//[", "*", "/live/../live", "/%"]) {
+      const { promise, resolve } = Promise.withResolvers<string>();
+      const socket = createConnection(port, "127.0.0.1", () => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nOrigin: ${ORIGIN}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`));
+      let got = "";
+      socket.on("data", (d) => (got += d)).on("error", () => {}).on("close", () => resolve(got));
+      expect(await promise, path.slice(0, 20)).toMatch(/^HTTP\/1\.1 40[04] /);
+    }
+    expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
+  });
+
   it("answers /health and nothing else over HTTP", async () => {
     const { port } = await start();
     expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
@@ -58,6 +70,7 @@ describe("relay server", () => {
     expect(await connect("/live", "http://localhost:3003.evil.example").result).toBe(403);
     expect(await connect("/live", "null").result).toBe(403);
     expect(await connect("/other").result).toBe(404);
+    expect(await connect("/live?x=1").result).toBe("open");
     expect(await connect("/live/../x").result).toBe(404);
     expect(await connect("/live?ticket=x").result).toBe("open");
   });
