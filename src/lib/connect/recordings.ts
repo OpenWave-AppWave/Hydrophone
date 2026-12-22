@@ -23,6 +23,9 @@ const DAILY_BYTES = 5 * 1024 ** 3;
 export const FLOOR_BYTES = 1024 ** 3;
 const GIVE_UP_MS = 24 * 3_600_000;
 const ROUND_MS = 10 * 60_000;
+/** Far beyond two hours of talk; the page shows all of it. */
+const MAX_TURNS = 10_000;
+const MAX_WORDS = 1_000_000;
 
 const spoken = ({ text, segments }: { text: string; segments: { speaker: number | null; start: number; end: number; text: string }[] | null }): { body: string; diarization: Diarization | null } => ({
   body: text,
@@ -47,16 +50,27 @@ export async function receiveRecording(tx: Tx, from: Sender, data: EventData<"re
     .from(externalRef)
     .where(and(eq(externalRef.connectionId, from.id), sql`(${externalRef.remoteType}, ${externalRef.remoteId}) in ((${ref.type}, ${ref.id}), ('person', ${ref.id}), ('recording', ${recording.id}))`));
   const [lead, who, known] = [ref.type, "person", "recording"].map((type) => links.find((l) => l.type === type));
-  if (known?.erasedAt || who?.erasedAt || who?.status?.erasedBy) return refused(409, "erased_here");
+  if (known?.erasedAt || lead?.erasedAt || who?.erasedAt || who?.status?.erasedBy) return refused(409, "erased_here");
   if (!who || !lead) return refused(404, "not_found");
   if (!(await tx.select({ id: person.id }).from(person).where(eq(person.id, who.localId)).for("key share")).length) return refused(409, "erased_here");
 
+  const [before] = known ? await tx.select({ received: note.received, personId: note.personId }).from(note).where(of(known.localId)).for("update") : [];
+  if (known && !before) return refused(409, "erased_here");
+  const held = before && (before.received as ReceivedRecording);
+  // One conversation belongs to one lead.
+  if (held && (before.personId !== who.localId || held.dealId !== lead.localId)) return refused(400, "invalid");
+  // Here already: said again, for a source that lost the first answer. On its way: nothing to add.
+  if (known && held?.state === "ready") await report(tx, from.id, known.localId, recording.id, null);
+  if (held && held.state !== "failed") return done;
+
+  // One count at a time, or many sent at once would each find room.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ocean_files:${from.id}`}, 0))`);
   const day = warsawMidnight(warsawToday(new Date())).toISOString();
   const [{ used }] = await tx
-    .select({ used: sql<string>`coalesce(sum((${note.received}->>'sizeBytes')::bigint), 0)` })
+    .select({ used: sql<string>`coalesce(sum((${note.received}->>'dayBytes')::bigint), 0)` })
     .from(note)
     .innerJoin(externalRef, and(eq(externalRef.localId, note.id), eq(externalRef.localType, "note"), eq(externalRef.connectionId, from.id)))
-    .where(and(eq(note.kind, "recording"), sql`${note.received}->>'askedAt' >= ${day}`, sql`${note.received}->>'state' <> 'failed'`));
+    .where(and(eq(note.kind, "recording"), sql`${note.received}->>'askedAt' >= ${day}`));
   const over = Number(used) + recording.sizeBytes > DAILY_BYTES;
   const received: ReceivedRecording = {
     type: "recording",
@@ -69,17 +83,12 @@ export async function receiveRecording(tx: Tx, from: Sender, data: EventData<"re
     transcriptFile: data.transcriptFile,
     summary: data.summary,
     askedAt: new Date().toISOString(),
+    dayBytes: (held && held.askedAt >= day ? held.dayBytes : 0) + (over ? 0 : recording.sizeBytes),
     state: over ? "failed" : "waiting",
     error: over ? "daily_limit" : null,
   };
   const extra = { ...(data.transcript ? spoken(data.transcript) : { body: "", diarization: null }), durationMs: recording.durationMs, recordedAt: new Date(dateOr(recording.occurredAt, occurredAt)) };
   if (known) {
-    const [row] = await tx.select({ received: note.received }).from(note).where(of(known.localId)).for("update");
-    if (!row) return refused(409, "erased_here");
-    const { state } = row.received as ReceivedRecording;
-    // Here already: said again, for a source that lost the first answer. On its way: nothing to add.
-    if (state === "ready") await report(tx, from.id, known.localId, recording.id, null);
-    if (state !== "failed") return done;
     await tx.update(note).set({ received, ...extra }).where(of(known.localId));
     if (over) await report(tx, from.id, known.localId, recording.id, received.error);
     return done;
@@ -90,11 +99,18 @@ export async function receiveRecording(tx: Tx, from: Sender, data: EventData<"re
   return done;
 }
 
-/** Every minute (worker, one run at a time): fetches what waits, oldest first. Continues where it stopped. */
-export async function downloadRecordings(): Promise<{ ready: number; failed: number }> {
+/** Every minute (worker): fetches what waits, the longest untried first. Continues where it stopped. */
+export const downloadRecordings = () =>
+  // Held for the whole round: another worker (a deploy) must not write to the same files.
+  db.transaction(async (tx) => {
+    const { rows } = await tx.execute<{ mine: boolean }>(sql`select pg_try_advisory_xact_lock(hashtextextended('ocean_files', 0)) as mine`);
+    return rows[0].mine ? round() : { ready: 0, failed: 0 };
+  });
+
+async function round(): Promise<{ ready: number; failed: number }> {
   const until = Date.now() + ROUND_MS;
   const count = { ready: 0, failed: 0 };
-  const waiting = await db.select({ id: note.id }).from(note).where(and(eq(note.kind, "recording"), sql`${note.received}->>'state' in ('waiting', 'loading')`)).orderBy(asc(sql`${note.received}->>'askedAt'`));
+  const waiting = await db.select({ id: note.id }).from(note).where(and(eq(note.kind, "recording"), sql`${note.received}->>'state' in ('waiting', 'loading')`)).orderBy(asc(sql`coalesce(${note.received}->>'triedAt', ${note.received}->>'askedAt')`));
   for (const { id } of waiting) {
     if (Date.now() >= until) break;
     try {
@@ -121,10 +137,12 @@ async function fetchOne(id: string, until: number): Promise<"ready" | "failed" |
   if (!first) return null;
   const { facts, connectionId, recordingId } = first;
   const part = `${id}.part`;
+  // As it was asked for: not one that ended, or was sent again, meanwhile.
+  const current = and(of(id), sql`${note.received}->>'state' in ('waiting', 'loading') and ${note.received}->>'askedAt' = ${facts.askedAt}`);
   /** Only while it is still wanted: deleted meanwhile, its file goes too. */
   const settle = async (change: Partial<typeof note.$inferInsert>, now: Partial<ReceivedRecording>, code: string | null) => {
     const kept = await db.transaction(async (tx) => {
-      const rows = await tx.update(note).set({ ...change, ...patch(now) }).where(of(id)).returning({ id: note.id });
+      const rows = await tx.update(note).set({ ...change, ...patch(now) }).where(current).returning({ id: note.id });
       if (rows.length) await report(tx, connectionId, id, recordingId, code);
       return rows.length > 0;
     });
@@ -138,13 +156,21 @@ async function fetchOne(id: string, until: number): Promise<"ready" | "failed" |
   /** Not now: the source is away, or there is no room. After a day it is given up. */
   const later = async (code: string) => {
     if (Date.now() - Date.parse(facts.askedAt) > GIVE_UP_MS) return fail(code === "no_space" ? code : "failed");
-    await db.update(note).set(patch({ state: "waiting", error: code === "no_space" ? code : "source_away" })).where(of(id));
+    await db.update(note).set(patch({ state: "waiting", error: code === "no_space" ? code : "source_away" })).where(current);
     return null;
   };
+  // Also one that trickles in without ever failing.
+  if (Date.now() - Date.parse(facts.askedAt) > GIVE_UP_MS) return later(facts.error ?? "failed");
   const peer = await peerOf(connectionId);
   if (!peer) return later("closed");
 
-  await db.update(note).set(patch({ state: "loading", error: null })).where(of(id));
+  await db.update(note).set(patch({ state: "loading", error: null, triedAt: new Date().toISOString() })).where(current);
+  // The words first: the file is read whole to check it, which is worth doing once.
+  if (facts.transcriptFile) {
+    const text = await fetchTranscript(peer, recordingId, facts.transcriptFile, until);
+    if (typeof text === "string") return text === "later" ? later("source_away") : fail(text);
+    await db.update(note).set({ ...spoken(text), ...patch({ transcriptFile: null }) }).where(current);
+  }
   let offset = await audioSize(part);
   if (offset > facts.sizeBytes) offset = 0;
   while (offset < facts.sizeBytes) {
@@ -185,24 +211,19 @@ async function fetchOne(id: string, until: number): Promise<"ready" | "failed" |
   if (sha256 !== facts.sha256) return fail("checksum_mismatch");
   const media = sniffMedia(head, facts.declared);
   if (!media) return fail("unsupported_type");
-  let words = {};
-  if (facts.transcriptFile) {
-    const text = await fetchTranscript(peer, recordingId, facts.transcriptFile);
-    if (typeof text === "string") return text === "later" ? later("source_away") : fail(text);
-    words = spoken(text);
-  }
   await adoptPart(id, media.ext);
-  const saved = await settle({ ...words, audioPath: `${id}.${media.ext}`, audioMime: media.mime }, { state: "ready", error: null, transcriptFile: null }, null);
+  const saved = await settle({ audioPath: `${id}.${media.ext}`, audioMime: media.mime }, { state: "ready", error: null }, null);
   return saved ? "ready" : null;
 }
 
 /** The transcript as a second file (at most 10 MB, so it fits in memory). */
-async function fetchTranscript(peer: Parameters<typeof fetchFilePart>[1], recordingId: string, { sizeBytes, sha256 }: { sizeBytes: number; sha256: string }) {
+async function fetchTranscript(peer: Parameters<typeof fetchFilePart>[1], recordingId: string, { sizeBytes, sha256 }: { sizeBytes: number; sha256: string }, until: number) {
   if (sizeBytes > MAX_TRANSCRIPT_BYTES) return "too_large";
   const chunks: Uint8Array[] = [];
   let size = 0;
   while (size < sizeBytes) {
-    const before = { size, chunks: chunks.length };
+    if (Date.now() >= until) return "later";
+    const before = size;
     const got = await fetchFilePart(client, peer, { recordingId, file: "transcript", offset: size }, async (chunk) => {
       size += chunk.length;
       if (size > sizeBytes) throw new Error("too large");
@@ -210,12 +231,13 @@ async function fetchTranscript(peer: Parameters<typeof fetchFilePart>[1], record
     });
     if (size > sizeBytes) return "too_large";
     if (!got.ok) return got.error === "refused" && got.code === "not_found" ? "source_missing" : "later";
-    if (size === before.size) return "checksum_mismatch";
+    if (size === before) return "checksum_mismatch";
   }
   const bytes = Buffer.concat(chunks);
   if (createHash("sha256").update(bytes).digest("hex") !== sha256) return "checksum_mismatch";
   try {
-    return transcript.parse(JSON.parse(bytes.toString("utf8")));
+    const words = transcript.parse(JSON.parse(bytes.toString("utf8")));
+    return words.text.length > MAX_WORDS || (words.segments?.length ?? 0) > MAX_TURNS ? "too_large" : words;
   } catch {
     return "unsupported_type";
   }
@@ -226,7 +248,7 @@ export async function allowAnalysis(member: { id: string; name: string }, noteId
   const rows = await db
     .update(note)
     .set(patch({ aiAllowedAt: new Date().toISOString(), aiAllowedById: member.id, aiAllowedBy: member.name }))
-    .where(and(of(noteId), ne(note.body, ""), sql`${note.received}->>'aiAllowedAt' is null`))
+    .where(and(of(noteId), ne(note.body, ""), sql`${note.received}->>'state' = 'ready' and ${note.received}->>'aiAllowedAt' is null`))
     .returning({ id: note.id });
   return rows.length > 0;
 }

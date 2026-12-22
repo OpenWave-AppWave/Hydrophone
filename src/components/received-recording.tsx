@@ -88,6 +88,7 @@ export async function ReceivedRecording({ id, app, facts, body, file }: { id: st
         </div>
       )}
       {body &&
+        facts.state === "ready" &&
         (facts.aiAllowedAt ? (
           <p className="text-xs text-text-secondary">{t("allowed", { name: facts.aiAllowedBy ?? "", date: format.dateTime(new Date(facts.aiAllowedAt), { dateStyle: "medium" }) })}</p>
         ) : (

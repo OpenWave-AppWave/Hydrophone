@@ -26,7 +26,7 @@ const ok = <T extends { ok: boolean }>(result: T) => {
 const received = {
   email: (dealId: string): Received => ({ type: "email", dealId, sentBy: "Anna", subject: SECRET, from: "obcy@example.com", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }),
   ad_lead: (dealId: string): Received => ({ type: "ad_lead", dealId, sentBy: null, createdAt: "2026-12-20T10:00:00Z", platform: "facebook", organic: false, form: null, campaign: SECRET, adset: null, ad: null, company: null, answers: [{ question: "Budżet?", answer: SECRET }] }),
-  recording: (dealId: string): Received => ({ type: "recording", dealId, sentBy: null, fileName: SECRET, declared: "audio/mpeg", sizeBytes: 10, sha256: "0".repeat(64), transcriptFile: null, summary: { summary: SECRET, agreements: [], nextSteps: [] }, askedAt: "2026-12-20T10:00:00Z", state: "ready", error: null }),
+  recording: (dealId: string): Received => ({ type: "recording", dealId, sentBy: null, fileName: SECRET, declared: "audio/mpeg", sizeBytes: 10, sha256: "0".repeat(64), transcriptFile: null, summary: { summary: SECRET, agreements: [], nextSteps: [] }, askedAt: "2026-12-20T10:00:00Z", dayBytes: 10, state: "ready", error: null }),
 };
 
 /** A person with two deals, and one entry of each kind that came with the first. */

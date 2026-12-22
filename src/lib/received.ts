@@ -34,6 +34,10 @@ export type ReceivedRecording = Pick<Common, "dealId" | "sentBy"> & {
   transcriptFile: { sizeBytes: number; sha256: string } | null;
   summary: { summary: string; agreements: string[]; nextSteps: string[] } | null;
   askedAt: string;
+  /** When its fetching last began: the others get their turn first. */
+  triedAt?: string;
+  /** What it counts towards the day's limit: each time it was asked for. */
+  dayBytes: number;
   state: "waiting" | "loading" | "ready" | "failed";
   error: string | null;
   /** FR-048: analyses may read it from then on. */

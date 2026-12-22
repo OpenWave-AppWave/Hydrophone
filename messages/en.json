@@ -186,7 +186,7 @@
       "recording": "{app}: the recording {name} was deleted there. Delete it from the CRM too?",
       "delete": "Delete here too",
       "keep": "Keep",
-      "kept": "The person stays in the CRM."
+      "kept": "Nothing changes: it stays in the CRM."
     },
     "failed": "This change was not saved"
   },

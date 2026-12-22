@@ -175,6 +175,13 @@ describe("a recording", () => {
     await send("recording.send", data);
     expect(await downloadRecordings()).toEqual({ ready: 1, failed: 0 });
     expect(await entry(personId)).toMatchObject({ body: "Długa rozmowa", received: { state: "ready", transcriptFile: null } });
+
+    const endless = Buffer.from(JSON.stringify({ text: "x", segments: Array.from({ length: 10_001 }, () => ({ speaker: null, start: 0, end: 0, text: "" })) }));
+    const huge = recording((await lead()).ref, mp3(500), { transcript: null, transcriptFile: { sizeBytes: endless.length, sha256: sha(endless) } });
+    files.set(`${huge.recording.id}:transcript`, endless);
+    await send("recording.send", huge);
+    expect(await downloadRecordings()).toEqual({ ready: 0, failed: 1 });
+    expect(await report()).toContainEqual(expect.objectContaining({ recordingId: huge.recording.id, code: "too_large" }));
   });
 
   it("what is wrong with a file is final, said with its code, and leaves nothing on disk; sending again starts anew", async () => {
@@ -210,19 +217,28 @@ describe("a recording", () => {
     expect(asked).toEqual([]);
     expect((await entry(personId)).received).toMatchObject({ state: "waiting", error: "no_space" });
     await db.execute(sql`update note set received = received || '{"askedAt":"2020-01-01T00:00:00.000Z"}' where kind = 'recording'`);
-    expect(await downloadRecordings()).toEqual({ ready: 0, failed: 1 });
+    // Two workers at a time, as in a deploy: one does it.
+    const both = await Promise.all([downloadRecordings(), downloadRecordings()]);
+    expect(both.map((r) => r.failed).sort()).toEqual([0, 1]);
     expect(await report()).toMatchObject([{ state: "failed", code: "no_space" }]);
 
     const others = [];
     for (let i = 0; i < 6; i++) others.push(await lead());
-    for (const o of others) await send("recording.send", recording(o.ref, mp3(400), {}, { sizeBytes: 1024 ** 3 }));
+    // All at once, and each still counts once it failed.
+    await Promise.all(others.map((o) => send("recording.send", recording(o.ref, mp3(400), {}, { sizeBytes: 1024 ** 3 }))));
     const states = await Promise.all(others.map(async (o) => (await entry(o.personId)).received.error));
-    expect(states).toEqual([null, null, null, null, null, "daily_limit"]);
+    expect(states.filter((s) => s === "daily_limit")).toHaveLength(1);
     expect(await report()).toMatchObject([{ state: "failed", code: "daily_limit" }]);
   });
 
-  it("only for a lead of this connection that is still here", async () => {
+  it("only for a lead of this connection that is still here, and for one lead only", async () => {
     const { ref, personId } = await lead();
+    const other = await lead();
+    const data = recording(ref, mp3(400), {}, { sha256: "0".repeat(64) });
+    await send("recording.send", data);
+    await downloadRecordings();
+    expect((await send("recording.send", { ...data, ref: other.ref })).body.error.code).toBe("invalid");
+    await db.execute(sql`delete from note where kind = 'recording'`);
     expect((await send("recording.send", recording({ type: "lead", id: "nobody" }, mp3(400)))).body.error.code).toBe("not_found");
     expect((await send("recording.send", recording({ type: "contact", id: ref.id }, mp3(400)))).status).toBe(400);
     await deletePerson(personId);

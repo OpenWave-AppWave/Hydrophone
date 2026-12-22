@@ -186,7 +186,7 @@
       "recording": "{app}: usunięto tam nagranie {name}. Usunąć je też z CRM?",
       "delete": "Usuń też tutaj",
       "keep": "Zostaw",
-      "kept": "Osoba zostaje w CRM."
+      "kept": "Bez zmian: zostaje w CRM."
     },
     "failed": "Nie zapisano tej zmiany"
   },

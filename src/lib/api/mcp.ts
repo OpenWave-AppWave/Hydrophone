@@ -151,7 +151,8 @@ async function entries(type: Parent["type"], id: string, query: { limit: number;
       toStageId: ref(e.toStageId),
       from: pii("OSOBA", email?.from, e.personId),
       subject: text(email?.subject, subjects, 500),
-      text: text(e.body?.slice(0, 2 * max + 1000), subjects, max),
+      // A received conversation only after a member allowed AI to read it (FR-048).
+      text: e.received?.type === "recording" && !e.received.aiAllowedAt ? null : text(e.body?.slice(0, 2 * max + 1000), subjects, max),
     };
   };
   return { ok: true as const, value: { items: page.value.items.map(view), nextCursor: page.value.nextCursor && safe(page.value.nextCursor) } };

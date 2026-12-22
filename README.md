@@ -231,7 +231,8 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   proposal waits in **To confirm**, where a member corrects, confirms or dismisses it. The history names both. After 14
   days without an answer, or when the key is revoked, it expires.
 - The assistant reads people, companies, deals, tasks, timelines, stored analyses and a brief before a meeting. It
-  gets no custom fields, form answers or recordings.
+  gets no custom fields, form answers or audio, and a transcript sent by another app only once a member allowed AI to read
+  it.
 - Names, emails, phone numbers, addresses and company numbers arrive as tokens such as `[OSOBA_7F3K2Q]`. The same value
   always has the same token. A member decodes them in **Decode tokens** on the same page; deleting a person deletes
   their tokens.
