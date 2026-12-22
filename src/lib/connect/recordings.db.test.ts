@@ -90,6 +90,8 @@ beforeAll(async () => {
   if (!made.ok) throw new Error(made.error);
   me = made.userId;
   server = createServer((req, res) => {
+    // Something else on a shared machine may look at a newly opened port.
+    if (req.method !== "POST") return void res.writeHead(404).end();
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", async () => {
