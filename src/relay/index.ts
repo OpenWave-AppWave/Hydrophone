@@ -24,12 +24,14 @@ export function createRelay({ origin, deps }: { origin: string; deps: Deps }) {
   });
   server.headersTimeout = 10_000;
   server.requestTimeout = 10_000;
+  // Destroyed once told: a client that never closes its side would keep the socket, and no cap counts it.
   const refuse = (socket: Duplex, status: number, text: string, reason: string) => {
-    socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nX-Relay-Reason: ${reason}\r\nContent-Length: 0\r\n\r\n`);
+    socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nX-Relay-Reason: ${reason}\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
   };
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on("error", () => socket.destroy());
-    if (new URL(request.url ?? "/", "http://relay").pathname !== "/live") return refuse(socket, 404, "Not Found", "path");
+    // Compared as text: `new URL` throws on an address such as "//", and an error here ends the whole process.
+    if (request.url?.split("?", 1)[0] !== "/live") return refuse(socket, 404, "Not Found", "path");
     if (request.headers.origin !== origin) return refuse(socket, 403, "Forbidden", "origin");
     // SR-012: over the caps the upgrade is refused before it happens (403 with the reason), so no socket is held.
     if (unauthenticated >= LIMITS.maxUnauthenticated || open >= LIMITS.maxSockets) return refuse(socket, 403, "Forbidden", "capacity");
