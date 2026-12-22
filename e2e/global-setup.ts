@@ -28,6 +28,10 @@ export default function globalSetup() {
       // can read in time. Their files go with the worker's daily sweep of recordings without a note.
       "-c",
       `delete from note where kind = 'voice' and created_at < now() - interval '15 minutes' and author_id in (select id from "user" where email like '%@example.com' or email like '%@db-test.example');`,
+      // Pipelines of the data-layer tests, also fresh ones: with more than four active, the board's switcher turns into a
+      // select and the pipeline specs fail.
+      "-c",
+      `update pipeline set archived_at = now() where archived_at is null and position > 0 and created_by_id in (select id from "user" where email like '%@db-test.example');`,
       // Deals, people, companies, pipelines and views of the test members just deactivated (created over 15 minutes ago: an earlier run), with their notes
       // (cascade) and tasks, in one transaction: the shared board otherwise grows by hundreds of deals a day.
       "-c",

@@ -7,7 +7,7 @@ import type { CustomEntity } from "@/lib/crm-constants";
 import { activeFields, checkCustom, type CustomValues } from "@/lib/custom-fields";
 import { createDeal, updateDeal } from "@/lib/deals";
 import { db } from "@/lib/db";
-import { currentValues } from "@/lib/extraction/context";
+import { changedFields, currentValues } from "@/lib/extraction/context";
 import { REF_FIELDS } from "@/lib/extraction/normalise";
 import { type Candidates, fieldsOf, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
 import type { NoteParent } from "@/lib/notes";
@@ -48,17 +48,15 @@ function check<S extends z.ZodType>(schema: S, value: unknown): { data: z.output
   return { errors };
 }
 
-const changed = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
-
 /**
  * 007: a proposal's custom values (`cf:` keys), checked again against the fields active now. A field archived or purged
  * since is skipped (its key is no longer in the schema); the others still apply. Updates merge the edits into the
  * record's current form values, so the write keeps every value the proposal does not change.
  */
-async function customOf(entity: CustomEntity, values: Record<string, string>, before?: { form: Record<string, string>; raw: Record<string, unknown> }) {
+async function customOf(tx: Tx, entity: CustomEntity, values: Record<string, string>, before?: { form: Record<string, string>; raw: Record<string, unknown> }) {
   const edits = Object.entries(values).filter(([key]) => key.startsWith("cf:"));
   if (!edits.length) return { values: undefined };
-  const checked = checkCustom(await activeFields(entity), { ...before?.form, ...Object.fromEntries(edits) }, (before?.raw.custom ?? {}) as CustomValues);
+  const checked = checkCustom(await activeFields(entity, tx), { ...before?.form, ...Object.fromEntries(edits) }, (before?.raw.custom ?? {}) as CustomValues);
   return checked.ok ? { values: checked.values } : { errors: checked.errors };
 }
 
@@ -210,7 +208,7 @@ async function applyOne(
     if (!before) return { error: "not_found" };
     // An existing record chosen for a new one: its fields are filled in where the note says more.
     const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
-    const custom = await customOf(type, updates, before);
+    const custom = await customOf(tx, type, updates, before);
     if (custom.errors) return { errors: custom.errors };
     const parsed = check(type === "person" ? personInput : companyInput, { ...before.form, ...updates });
     if (parsed.errors) return { errors: parsed.errors };
@@ -228,7 +226,7 @@ async function applyOne(
     case "create_person":
     case "create_company": {
       const t = kind === "create_person" ? "person" : "company";
-      const custom = await customOf(t, values);
+      const custom = await customOf(tx, t, values);
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(t === "person" ? personInput : companyInput, values);
       if (parsed.errors) return { errors: parsed.errors };
@@ -242,7 +240,7 @@ async function applyOne(
     case "update_company":
       return { error: "not_found" };
     case "create_deal": {
-      const custom = await customOf("deal", values);
+      const custom = await customOf(tx, "deal", values);
       if (custom.errors) return { errors: custom.errors };
       // The pipeline is the picked stage's (FR-014); createDeal checks again that the stage is active.
       const valid = z.uuid().safeParse(values.stageId).success;
@@ -259,7 +257,7 @@ async function applyOne(
     case "update_deal": {
       const before = target ? await currentValues(tx, "deal", target, true) : null;
       if (!before) return { error: "not_found" };
-      const custom = await customOf("deal", values, before);
+      const custom = await customOf(tx, "deal", values, before);
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(dealInput, { ...before.form, ...values });
       if (parsed.errors) return { errors: parsed.errors };
@@ -271,7 +269,7 @@ async function applyOne(
       return { id: target! };
     }
     case "create_task": {
-      const custom = await customOf("task", values);
+      const custom = await customOf(tx, "task", values);
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(taskInput, { title: values.title, dueDate: values.dueDate ?? "", dueTime: values.dueTime ?? "", assigneeId: actorId, personId: "", companyId: "", dealId: "", ...link });
       if (parsed.errors) return { errors: parsed.errors };
@@ -307,13 +305,7 @@ async function applyOne(
 
 /** One `voice_change` row per column the write changed, with the stored values before and after; custom values one per field (`cf:<id>`). */
 async function diff(tx: Tx, type: RecordType, id: string, before: Record<string, unknown>, sink: Sink) {
-  const after = (await currentValues(tx, type, id))!.raw;
-  for (const field of Object.keys(before)) {
-    if (field === "custom") {
-      const [was, now] = [before.custom, after.custom] as CustomValues[];
-      for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) if (changed(was[key], now[key])) sink.record(type, id, `cf:${key}`, was[key], now[key]);
-    } else if (field !== "id" && changed(before[field], after[field])) sink.record(type, id, field, before[field], after[field]);
-  }
+  for (const c of changedFields(before, (await currentValues(tx, type, id))!.raw)) sink.record(type, id, c.field, c.before, c.after);
   sink.touched.push({ type, id });
 }
 

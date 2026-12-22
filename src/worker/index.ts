@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { cleanupConversations } from "@/lib/assistant/conversations";
+import { cleanupInbox } from "@/lib/connect/inbox";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import { analyse } from "@/lib/insights/run";
@@ -119,6 +120,7 @@ await boss.work("recordings-cleanup", async () => {
   console.log(`recordings-cleanup: ${expired} expired, ${stray} without a note`);
   console.log(`live-sessions-cleanup: ${await withoutQueryValues(cleanupLiveSessions())} deleted`);
   console.log(`assistant-conversations-cleanup: ${await withoutQueryValues(cleanupConversations())} deleted`);
+  await withoutQueryValues(cleanupInbox());
   await queueUntranscribed();
 });
 console.log("worker ready");

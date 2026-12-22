@@ -63,6 +63,10 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   kosztu na rozmowę). Przy każdej awarii tryb szybki przechodzi na standardowy.
 - Transkrypcje rozmów z asystentem nie są zapisywane. Zostają tylko liczniki użycia i historia zmian.
 
+**API**
+- REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę
+  końca i tylko taki dostęp, jaki mu dasz. Historia pokazuje, który klucz zrobił zmianę. Niczego nie da się tak usunąć.
+
 **Zespół i aplikacja**
 - Logowanie e-mailem i hasłem, zaproszenia, reset hasła e-mailem, hasła tymczasowe, dezaktywacja i dziennik zdarzeń.
   Interfejs po polsku i angielsku, w jasnym i ciemnym motywie.
@@ -183,6 +187,27 @@ pnpm cli create-member --email ty@example.org --name "Imię Nazwisko"
    ok. 2 USD salda na każdą rozmowę prowadzoną w tym samym czasie.
 4. Opcjonalnie zapisz klucz GUS REGON i włącz wyszukiwanie w sieci dla opisów firm.
 5. Każdy członek zespołu włącza powiadomienia na swoich urządzeniach na stronie **Konto**.
+
+## API
+
+Klucz tworzysz w **Integracje → API**; widać go tylko raz. Każde zapytanie go zawiera:
+
+```sh
+curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/v1/deals?state=open"
+```
+
+- `GET /api/v1/openapi.json` opisuje wszystkie ścieżki (bez klucza).
+- Klucz bez dostępu do danych osobowych dostaje odpowiedzi bez nazwisk, danych kontaktowych, pól własnych i treści
+  notatek. Nazwy firm oraz tytuły szans i zadań są wysyłane zawsze.
+- Kwoty to liczby całkowite w najmniejszej jednostce waluty (`amountMinor`), daty są w ISO i w UTC, a listy kontynuuje
+  `nextCursor`.
+- `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz. `PATCH` wymaga
+  odczytanej wcześniej `version`; `409` oznacza, że rekord zmienił się w międzyczasie.
+- Żeby śledzić zmiany, pytaj listę z `updatedSince` ustawionym na minutę przed początkiem poprzedniej rundy i pomijaj
+  `id` z `version`, które już masz. Usuniętych rekordów na listach nie ma, a powiązanie z
+  takim rekordem znika bez nowej `version`.
+- Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego
+  odwołują jego klucze.
 
 ## Polecenia
 

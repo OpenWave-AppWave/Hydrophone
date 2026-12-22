@@ -66,8 +66,8 @@ export const stageLabels = cache(async (): Promise<Map<string, StageLabel>> => {
 });
 
 /** The first open stage of the given active pipeline, else of the first active one (FR-008). */
-export async function defaultStage(pipelineId?: string | null): Promise<StageOption> {
-  const [row] = await db
+export async function defaultStage(pipelineId?: string | null, conn: Conn = db): Promise<StageOption> {
+  const [row] = await conn
     .select({ id: pipelineStage.id, name: pipelineStage.name, kind: pipelineStage.kind, pipelineId: pipelineStage.pipelineId })
     .from(pipelineStage)
     .innerJoin(pipeline, eq(pipeline.id, pipelineStage.pipelineId))

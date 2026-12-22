@@ -73,9 +73,9 @@ export async function getPerson(id: string) {
 }
 
 // The unique index and the company foreign key decide, so two saves at once cannot slip past a check.
-async function saveError(error: unknown, email: string | null): Promise<SaveResult> {
+async function saveError(error: unknown, email: string | null, conn: Conn): Promise<SaveResult> {
   if (isUniqueViolation(error) && email) {
-    const [owner] = await db.select({ id: person.id, firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.email, email));
+    const [owner] = await conn.select({ id: person.id, firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.email, email));
     // The owner was deleted between the violation and this lookup.
     return owner ? { ok: false, error: "email_taken", personId: owner.id, name: fullName(owner) } : { ok: false, error: "not_found" };
   }
@@ -94,7 +94,7 @@ export async function createPerson(actor: Actor, input: PersonInput, conn: Conn 
     });
     return { ok: true, id: row.id };
   } catch (error) {
-    return saveError(error, input.email);
+    return saveError(error, input.email, conn);
   }
 }
 
@@ -107,7 +107,7 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
     });
     return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
   } catch (error) {
-    return saveError(error, input.email);
+    return saveError(error, input.email, conn);
   }
 }
 

@@ -61,6 +61,10 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   a per-conversation cost cap). Fast mode falls back to Standard on any failure.
 - Conversation transcripts are not stored. Only usage counters and the change history remain.
 
+**API**
+- REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end
+  date and only the access you give it. The history names the key that made a change. Nothing can be deleted this way.
+
 **Team and app**
 - Sign-in with email and password, invites, password reset by email, temporary passwords, deactivation and an audit
   log. The interface is in Polish and English, with light and dark themes.
@@ -177,6 +181,27 @@ pnpm cli create-member --email you@example.org --name "Your Name"
    about 2 USD of credit for each conversation running at the same time.
 4. Optionally save a GUS REGON key and turn on web research for company descriptions.
 5. Each member turns on notifications on their own devices on the **Account** page.
+
+## API
+
+Create a key in **Integrations → API**; it is shown once. Every request carries it:
+
+```sh
+curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/v1/deals?state=open"
+```
+
+- `GET /api/v1/openapi.json` describes every route (no key needed).
+- A key without access to personal data gets answers without names, contact details, custom fields and note text.
+  Company names and the titles of deals and tasks are always sent.
+- Amounts are whole numbers in the currency's smallest unit (`amountMinor`), dates are ISO in UTC, lists continue with
+  `nextCursor`.
+- `POST` needs an `Idempotency-Key` header: the same request sent again applies once. `PATCH` needs the `version` you
+  read; `409` means the record changed meanwhile.
+- To follow changes, ask a list with `updatedSince` set to a minute before your previous round began, and skip an `id`
+  and `version` you already have. Deleted records are not listed, and a link to one
+  disappears without a new `version`.
+- A key can make 120 requests a minute. Deactivating a member, resetting their password by email or giving them a
+  temporary one revokes their keys.
 
 ## Commands
 

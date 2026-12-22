@@ -1,4 +1,4 @@
-import { AudioLines, Building2, Mail, Mic, Radio, Sparkles } from "lucide-react";
+import { AudioLines, Building2, KeyRound, Mail, Mic, Radio, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
@@ -6,12 +6,15 @@ import { AI_PROVIDERS } from "@/lib/ai/models";
 import { aiConfig, providerStatus } from "@/lib/ai/settings";
 import { realtimeStatus } from "@/lib/assistant/realtime-gate";
 import { assistantSetting } from "@/lib/assistant/settings";
+import { listKeys } from "@/lib/connect/keys";
+import { withoutQueryValues } from "@/lib/db";
 import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
 import { researchStatus } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
 import { recordingRetention } from "@/lib/voice-notes";
 import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { ApiKeys } from "./api-keys";
 import { AssistantForm } from "./assistant-form";
 import { LiveVoiceForm } from "./live-voice-form";
 import { WebResearchForm } from "./research-settings";
@@ -24,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, t, tAll, format] = await Promise.all([
+  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, keys, t, tAll, format] = await Promise.all([
     smtpStatus(),
     providerStatus(),
     recordingRetention(),
@@ -33,6 +36,7 @@ export default async function IntegrationsPage() {
     researchStatus(),
     assistantSetting(),
     realtimeStatus(),
+    withoutQueryValues(listKeys()),
     getTranslations("integrations"),
     getTranslations(),
     getFormatter(),
@@ -220,6 +224,20 @@ export default async function IntegrationsPage() {
         </div>
         {assistant.updatedAt && <p className="text-xs text-muted-foreground">{changed(assistant.updatedBy, assistant.updatedAt)}</p>}
         <AssistantForm turns={assistant.turnsPerDay} engine={assistant.engine} unavailable={realtime.reason} />
+      </section>
+      <section aria-labelledby="api-title" className="surface-panel grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <KeyRound aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="api-title" className="text-base font-medium">
+              {t("api.title")}
+            </h2>
+          </div>
+          <p className="text-sm text-text-secondary">
+            {t.rich("api.intro", { link: (chunks) => <a href="/api/v1/openapi.json" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</a> })}
+          </p>
+        </div>
+        <ApiKeys keys={keys} />
       </section>
     </div>
   );
