@@ -24,6 +24,7 @@ describe("upstream events (SR-006)", () => {
   it("parses known events, ignores unknown types and flags malformed or oversized ones", () => {
     expect(upstreamEvent(JSON.stringify({ type: "response.created", response: { id: "resp_1" } }))).toMatchObject({ type: "response.created", response: { id: "resp_1" } });
     expect(upstreamEvent(JSON.stringify({ type: "openrouter.keepalive" }))).toBe("ignored");
+    for (const type of ["constructor", "toString", "__proto__"]) expect(upstreamEvent(JSON.stringify({ type }))).toBe("ignored");
     expect(upstreamEvent(JSON.stringify({ type: "response.created", response: {} }))).toBe("malformed");
     expect(upstreamEvent("{")).toBe("malformed");
     expect(upstreamEvent(JSON.stringify({ no: "type" }))).toBe("malformed");

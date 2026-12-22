@@ -70,7 +70,8 @@ export function upstreamEvent(raw: string): UpstreamEvent | "ignored" | "malform
   }
   if (typeof value !== "object" || value === null || !("type" in value) || typeof value.type !== "string") return "malformed";
   const type = value.type;
-  if (!(type in KNOWN)) return "ignored";
+  // Not `in`: that also finds "constructor".
+  if (!Object.hasOwn(KNOWN, type)) return "ignored";
   const parsed = KNOWN[type as keyof Known].safeParse(value);
   return parsed.success ? ({ ...parsed.data, type } as UpstreamEvent) : "malformed";
 }

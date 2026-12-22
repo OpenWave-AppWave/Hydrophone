@@ -58,6 +58,16 @@ describe("relay server", () => {
     expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
   });
 
+  it("closes a refused socket also when the client keeps its side open", async () => {
+    const { relay, port } = await start();
+    const socket = createConnection({ port, host: "127.0.0.1", allowHalfOpen: true }, () => socket.write("GET /other HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"));
+    socket.on("error", () => {}).resume();
+    await new Promise((resolve) => socket.on("end", resolve));
+    const count = () => new Promise<number>((resolve) => relay.server.getConnections((_, n) => resolve(n)));
+    await expect.poll(count).toBe(0);
+    socket.destroy();
+  });
+
   it("answers /health and nothing else over HTTP", async () => {
     const { port } = await start();
     expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);

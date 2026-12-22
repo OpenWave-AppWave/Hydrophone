@@ -24,8 +24,9 @@ export function createRelay({ origin, deps }: { origin: string; deps: Deps }) {
   });
   server.headersTimeout = 10_000;
   server.requestTimeout = 10_000;
+  // Destroyed once told: a client that never closes its side would keep the socket, and no cap counts it.
   const refuse = (socket: Duplex, status: number, text: string, reason: string) => {
-    socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nX-Relay-Reason: ${reason}\r\nContent-Length: 0\r\n\r\n`);
+    socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nX-Relay-Reason: ${reason}\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
   };
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on("error", () => socket.destroy());
