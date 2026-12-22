@@ -487,7 +487,7 @@ export const voiceChange = pgTable(
     check("voice_change_record_type_check", inList(table.recordType, VOICE_RECORD_TYPES)),
     check("voice_change_source_check", inList(table.source, CHANGE_SOURCES)),
     originCheck("voice_change_origin_check", table),
-    check("voice_change_source_origin_check", sql`(${table.source} in ('api', 'connection', 'mcp')) = (${table.originKind} is not null)`),
+    check("voice_change_source_origin_check", sql`${table.originKind} is not distinct from case ${table.source} when 'api' then 'api_key' when 'connection' then 'connection' when 'mcp' then 'mcp' end`),
     check("voice_change_confirmed_via_check", inList(table.confirmedVia, CONFIRMED_VIA)),
     check("voice_change_assistant_check", sql`${table.source} = 'assistant' or (${table.conversationId} is null and ${table.confirmedVia} is null)`),
     index("voice_change_record_idx").on(table.recordId, table.createdAt.desc()),
@@ -817,6 +817,7 @@ export const externalRef = pgTable(
   (table) => [
     primaryKey({ columns: [table.connectionId, table.remoteType, table.remoteId] }),
     check("external_ref_local_type_check", inList(table.localType, LINKED_TYPES)),
+    check("external_ref_marker_check", sql`${table.erasedAt} is null or num_nonnulls(${table.url}, ${table.status}, ${table.statusAt}) = 0`),
     index("external_ref_local_idx").on(table.localType, table.localId),
   ],
 );

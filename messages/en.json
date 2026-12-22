@@ -878,7 +878,7 @@
     "timelineMoved": "{from} → {to}",
     "delete": "Delete deal",
     "deleteTitle": "Delete {name}?",
-    "deleteBody": "This deletes the deal with its notes and stage history. It cannot be undone.",
+    "deleteBody": "This deletes the deal with its notes and stage history. Emails and leads sent from other apps stay with the person. It cannot be undone.",
     "deleted": "{name} deleted",
     "section": "Deals",
     "noDeals": "No deals yet",

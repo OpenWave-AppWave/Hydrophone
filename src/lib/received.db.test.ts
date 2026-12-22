@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { appConnection, externalRef, type LINKED_TYPES, note, RECEIVED_KINDS } from "@/db/schema";
 import { dealInput } from "@/lib/crm-input";
@@ -82,6 +82,8 @@ describe("received entries", () => {
     const [person, deal, entry, other] = [await link("person", s.personId), await link("deal", s.dealId), await link("note", s.entries[0]), await link("deal", s.otherId)];
     expect(await deleteDeal(s.dealId)).toBe(true);
     expect(await deal()).toMatchObject(marker);
+    // A late write cannot fill a marker again.
+    await expect(db.update(externalRef).set({ url: "https://mail.example/y" }).where(and(eq(externalRef.connectionId, connectionId), eq(externalRef.localId, s.dealId)))).rejects.toThrow();
     expect(await person()).toMatchObject({ erasedAt: null, url: "https://mail.example/x" });
     expect(await listNotes({ personId: s.personId })).toHaveLength(2);
     expect(await deletePerson(s.personId)).toBe(true);

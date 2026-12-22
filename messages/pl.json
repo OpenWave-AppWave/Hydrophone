@@ -878,7 +878,7 @@
     "timelineMoved": "{from} → {to}",
     "delete": "Usuń szansę",
     "deleteTitle": "Usunąć szansę {name}?",
-    "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. Tego nie da się cofnąć.",
+    "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. E-maile i leady przysłane z innych aplikacji zostaną przy osobie. Tego nie da się cofnąć.",
     "deleted": "Usunięto: {name}",
     "section": "Szanse",
     "noDeals": "Nie ma jeszcze szans",
