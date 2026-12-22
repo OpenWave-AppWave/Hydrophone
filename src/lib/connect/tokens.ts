@@ -8,14 +8,14 @@ import type { Tx } from "@/lib/team";
 /** 017 (FR-035 to FR-037): people's values as tokens for AI clients. The library masks and unmasks; this is its store. */
 const aad = (token: string) => `pii_token:${token}:value`;
 const TRIES = 5;
-/** Links of one value: a stranger's email in a note about 300 people needs no 300 links. A person's own data goes with `eraseTokens` anyway. */
+/** Links of one value: a stranger's email in a note about 300 people needs no 300 links. A person's present data goes with `eraseTokens` anyway. */
 const MAX_LINKS = 30;
 const MEMBER = "member:";
 
 /** The tokens of values, made where missing and linked to the people and companies they belong to. */
 async function issue(values: PiiValue[]): Promise<Map<string, string>> {
   // In one order, so that two answers about the same people cannot wait for each other.
-  const byHmac = new Map([...values].sort((a, b) => a.hmac.localeCompare(b.hmac)).map((v) => [v.hmac, v]));
+  const byHmac = new Map([...new Map(values.map((v) => [v.hmac, v]))].sort(([a], [b]) => a.localeCompare(b)));
   const records = [...new Set(values.flatMap(({ subject }) => (subject && !subject.startsWith(MEMBER) ? [subject] : [])))];
   return db.transaction(async (tx) => {
     if (records.length) {
