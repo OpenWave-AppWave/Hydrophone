@@ -9,6 +9,9 @@ export type Link = { personId?: string | null; companyId?: string | null; dealId
 // shortcut: names of the 300 last changed people of a company and of 300 members are looked for; raise when a company has more.
 const MAX_PEOPLE = 300;
 
+/** The records of these people and companies, without the team: whose tokens a proposal about them may use (K24). */
+export const recordIds = (subjects: Subject[]) => [...new Set(subjects.map((s) => s.id))].filter((id) => !id.startsWith("member:"));
+
 /**
  * 017 (K18, K21): whose data may stand in a text, by the record the text was written about, never by the screen that shows
  * it: a person and their colleagues, a deal's contact and the people of its company, a company's people, the company itself

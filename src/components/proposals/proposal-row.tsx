@@ -56,6 +56,16 @@ const INPUT_TYPE: Record<string, string> = { email: "email", phone: "tel" };
 const DATE_MODE: Record<string, "date" | "time"> = { expectedClose: "date", dueDate: "date", dueTime: "time" };
 const MAX_LENGTH: Record<string, number> = { firstName: MAX.name, lastName: MAX.name, name: MAX.name, email: MAX.email, phone: MAX.phone, title: MAX.title, city: MAX.city, website: MAX.website };
 
+/** 017: a value as it will be saved, all of it: a field shows only the beginning of a long one. */
+function Whole({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="grid gap-0.5 text-xs text-text-secondary">
+      <p>{label}</p>
+      <p className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{value}</p>
+    </div>
+  );
+}
+
 /** The name a proposal is about, for its heading and the checkbox's label. */
 export function subject(p: ProposalView, values: Record<string, string>) {
   if (p.kind === "create_person") return [values.firstName, values.lastName].filter(Boolean).join(" ");
@@ -80,6 +90,7 @@ export function ProposalRow({
   customFields,
   stages,
   passages,
+  alone,
 }: {
   p: ProposalView;
   state: RowState;
@@ -93,6 +104,8 @@ export function ProposalRow({
   stages: ProposalStage[];
   // 012: an analysis's next step shows its reason and citations.
   passages?: Record<string, Passage>;
+  /** 017: an AI client's, confirmed on its own: nothing to tick, every value to be read in full, a chosen record keeps its values. */
+  alone?: boolean;
 }) {
   const t = useTranslations();
   // Unique per copy: the same proposal can show in the timeline and in the live panel at once.
@@ -195,7 +208,7 @@ export function ProposalRow({
   return (
     <li className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background/70 p-3" data-proposal={p.kind}>
       <div className="flex items-start gap-3">
-        <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent max-md:-m-3.5 max-md:size-11">
+        {!alone && <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent max-md:-m-3.5 max-md:size-11">
           <input
             type="checkbox"
             checked={state.include}
@@ -203,7 +216,7 @@ export function ProposalRow({
             aria-label={t("voice.proposals.include", { kind: t(`voice.proposals.kinds.${p.kind}`), name })}
             className="size-4 cursor-pointer accent-[var(--brand-ink)]"
           />
-        </label>
+        </label>}
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{t(`voice.proposals.kinds.${p.kind}`)}</span>
           {name && <span className="[overflow-wrap:anywhere] text-text-secondary">{name}</span>}
@@ -238,7 +251,7 @@ export function ProposalRow({
                 className="w-full max-md:h-11"
               />
               <p id={`${id}-target-help`} className="text-xs text-muted-foreground">
-                {t(target.allowNew ? "voice.proposals.duplicateHelp" : "voice.proposals.ambiguousHelp")}
+                {t(alone ? "confirm.fillsGaps" : target.allowNew ? "voice.proposals.duplicateHelp" : "voice.proposals.ambiguousHelp")}
               </p>
               {errors?.target && (
                 <p id={`${id}-target-error`} className="text-xs text-destructive">
@@ -252,6 +265,8 @@ export function ProposalRow({
             const fieldId = `${id}-${field}`;
             const label = t(labelKey(p.kind, field));
             const help = update ? t("voice.proposals.before", { value: shown(p.payload.before?.[field], field) }) : undefined;
+            const written = state.values[field] ?? "";
+            const whole = alone && (written.length > 30 || written.includes("\n")) && <Whole value={written} label={t("confirm.whole")} />;
             if (field === "currency" || field === "stageId") {
               const value = state.values[field] ?? "";
               return (
@@ -286,8 +301,9 @@ export function ProposalRow({
             }
             if (field === "body") {
               return (
-                <div key={field} className="sm:col-span-2">
+                <div key={field} className="grid gap-2 sm:col-span-2">
                   <Textarea id={fieldId} label={label} rows={3} maxLength={MAX.note} value={state.values.body ?? ""} onChange={(e) => set(field, e.target.value)} error={errorText(field)} className="w-full" />
+                  {whole}
                 </div>
               );
             }
@@ -295,20 +311,22 @@ export function ProposalRow({
               return <DateField key={field} id={fieldId} name="" mode={DATE_MODE[field]} label={label} value={state.values[field] ?? ""} onValueChange={(next) => set(field, next)} help={help} error={errorText(field)} />;
             }
             return (
-              <Field
-                key={field}
-                id={fieldId}
-                label={label}
-                type={INPUT_TYPE[field] ?? "text"}
-                inputMode={field === "amount" ? "decimal" : undefined}
-                maxLength={MAX_LENGTH[field] ?? (field === "title" ? MAX.task : undefined)}
-                value={state.values[field] ?? ""}
-                onChange={(e) => set(field, e.target.value)}
-                help={help ?? (field === "amount" ? t("deals.fields.amountHelp") : undefined)}
-                error={errorText(field)}
-                autoComplete="off"
-                className="max-md:h-11"
-              />
+              <div key={field} className="grid content-start gap-1.5">
+                <Field
+                  id={fieldId}
+                  label={label}
+                  type={INPUT_TYPE[field] ?? "text"}
+                  inputMode={field === "amount" ? "decimal" : undefined}
+                  maxLength={MAX_LENGTH[field] ?? (field === "title" ? MAX.task : undefined)}
+                  value={state.values[field] ?? ""}
+                  onChange={(e) => set(field, e.target.value)}
+                  help={help ?? (field === "amount" ? t("deals.fields.amountHelp") : undefined)}
+                  error={errorText(field)}
+                  autoComplete="off"
+                  className="max-md:h-11"
+                />
+                {whole}
+              </div>
             );
           })}
           {custom.length > 0 && (

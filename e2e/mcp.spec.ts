@@ -1,16 +1,5 @@
-import type { APIRequestContext } from "@playwright/test";
 import { createMember, expect, hitHeight, signIn, tag, test, wcagViolations } from "./fixtures";
-
-const META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/clientInfo": { name: "e2e", version: "1" } };
-/** One request as clients of both generations of the protocol send it. */
-async function rpc(request: APIRequestContext, key: string, era: "2025-11-25" | "2026-07-28", method: string, params: { name?: string } & Record<string, unknown> = {}) {
-  const modern = era === "2026-07-28";
-  const response = await request.post("/api/mcp", {
-    data: { jsonrpc: "2.0", id: 1, method, params: modern ? { ...params, _meta: META } : params },
-    headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream", "mcp-protocol-version": era, ...(modern && { "mcp-method": method, ...(params.name && { "mcp-name": params.name }) }) },
-  });
-  return { status: response.status(), body: response.ok() ? JSON.parse((await response.text()).replace(/^[\s\S]*?^data: /m, "")) : null };
-}
+import { rpc } from "./mcp-client";
 
 // 017 (US6): an AI client reads the CRM with tokens for people; a member turns them back into names.
 test("an AI assistant reads with its own key and a member decodes its tokens", async ({ page, request }) => {

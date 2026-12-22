@@ -859,6 +859,44 @@ export const piiTokenRef = pgTable(
   (table) => [primaryKey({ columns: [table.token, table.subject] }), index("pii_token_ref_subject_idx").on(table.subject)],
 );
 
+export const PROPOSAL_SOURCES = ["mcp"] as const;
+export const PROPOSAL_STATES = ["pending", "approved", "rejected", "expired"] as const;
+export const PROPOSAL_SUBJECTS = ["person", "company", "deal"] as const;
+/**
+ * 017 (FR-038, FR-039, K24): a change an AI client asks for, waiting for a member. `params` holds the form values with the
+ * client's tokens, never what they stand for, and is emptied by the decision. Deleting the subject deletes the row and
+ * revoking the key expires it (triggers `ocean_proposal_subject_erase`, `ocean_proposal_key_revoked`).
+ */
+export const oceanProposal = pgTable(
+  "ocean_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source", { enum: PROPOSAL_SOURCES }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    sourceName: text("source_name").notNull(),
+    kind: text("kind", { enum: PROPOSAL_KINDS }).notNull(),
+    subjectType: text("subject_type", { enum: PROPOSAL_SUBJECTS }),
+    subjectId: uuid("subject_id"),
+    subjectVersion: text("subject_version"),
+    params: jsonb("params").$type<{ values?: Record<string, string> }>().notNull(),
+    state: text("state", { enum: PROPOSAL_STATES }).notNull().default("pending"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    decidedById: text("decided_by_id").references(() => user.id),
+    decidedAt: timestamp("decided_at"),
+    errorCode: text("error_code"),
+  },
+  (table) => [
+    check("ocean_proposal_source_check", inList(table.source, PROPOSAL_SOURCES)),
+    check("ocean_proposal_kind_check", inList(table.kind, PROPOSAL_KINDS)),
+    check("ocean_proposal_state_check", inList(table.state, PROPOSAL_STATES)),
+    check("ocean_proposal_subject_check", sql`(${table.subjectType} is null) = (${table.subjectId} is null) and ${inList(table.subjectType, PROPOSAL_SUBJECTS)}`),
+    index("ocean_proposal_pending_idx").on(table.createdAt).where(sql`${table.state} = 'pending'`),
+    index("ocean_proposal_source_idx").on(table.sourceId),
+    index("ocean_proposal_subject_idx").on(table.subjectId),
+  ],
+);
+
 export const LINKED_TYPES = ["person", "deal", "note"] as const;
 
 /**

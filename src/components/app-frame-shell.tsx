@@ -16,7 +16,7 @@ import { authClient } from "@/lib/auth-client";
 let renewed = false;
 
 /** Hydrophone's nav, account menu and theme inside the design system's AppShell. */
-export function AppFrameShell({ collapsed, user, tasks, children }: { collapsed: boolean; user: { name: string; email: string }; tasks: TaskCounts; children: ReactNode }) {
+export function AppFrameShell({ collapsed, user, tasks, waiting, children }: { collapsed: boolean; user: { name: string; email: string }; tasks: TaskCounts; /** Proposals of AI clients nobody answered yet. */ waiting: number; children: ReactNode }) {
   const t = useTranslations("nav");
   const router = useRouter();
   const [signOut, signOutDialog] = useSignOut(() => {
@@ -43,6 +43,7 @@ export function AppFrameShell({ collapsed, user, tasks, children }: { collapsed:
             countTone: tasks.overdue ? ("attention" as const) : undefined,
           }
         : {}),
+      ...(key === "confirm" && waiting > 0 && { count: waiting, countLabel: t("waiting", { count: waiting }) }),
     })),
   });
   const account = (variant: "bar" | "block", rail = false) => (

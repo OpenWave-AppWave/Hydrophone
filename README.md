@@ -65,7 +65,8 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end
   date and only the access you give it. The history names the key that made a change. Nothing can be deleted this way.
 - MCP server for Claude and other AI assistants: they read the CRM with people's names and contact details replaced by
-  tokens, which any member can decode in the app.
+  tokens, which any member can decode in the app. They can propose changes; nothing is saved until a member confirms
+  it in **To confirm**.
 
 **Team and app**
 - Sign-in with email and password, invites, password reset by email, temporary passwords, deactivation and an audit
@@ -214,6 +215,9 @@ Code:
 claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
 ```
 
+- A key with **Propose changes** can also propose a person, company, deal, task or note, or a change of a record. The
+  proposal waits in **To confirm**, where a member corrects, confirms or dismisses it. The history names both. After 14
+  days without an answer, or when the key is revoked, it expires.
 - The assistant reads people, companies, deals, tasks, timelines, stored analyses and a brief before a meeting. It
   gets no custom fields, form answers or recordings.
 - Names, emails, phone numbers, addresses and company numbers arrive as tokens such as `[OSOBA_7F3K2Q]`. The same value

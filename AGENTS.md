@@ -23,7 +23,7 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 | Build | `pnpm build && pnpm build:server` (worker, cli, migrate and relay bundles in `dist/`; the relay runs as `node relay.mjs`) |
 | Lint / types | `pnpm lint`, `pnpm typecheck` |
 | Unit tests | `pnpm test` |
-| Data-layer tests | `pnpm test:db` (needs the compose db) |
+| Data-layer tests | `pnpm test:db` (needs the compose db; makes its own database `hydrophone_test`) |
 | Smoke / e2e | `pnpm test:smoke`, `pnpm test:e2e` (need the local stack; `BASE_URL` for another target) |
 | New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>` |
 | Create a member | `docker compose exec web node cli.mjs create-member --email <email> --name <name>` |
@@ -79,6 +79,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   be wrapped in `pii()`, `text()` or `company()`; a text is masked for the people around the record it was written about
   (`people.ts`), never the screen that shows it. Tokens and their deletion: `src/lib/connect/tokens.ts` and the trigger
   `pii_token_erase`. `mcp.db.test.ts` calls every tool and looks for personal values; a new tool must be added there.
+- `src/lib/api/mcp-propose.ts` and `src/lib/connect/proposals.ts`: what AI clients propose (`ocean_proposal`), confirmed on
+  `/confirm` through `applyOne` (`extraction/apply.ts`). A propose tool never sees what a token stands for and no refusal
+  may depend on it (K24); problems with values are shown to the member only.
 - `src/lib/assistant`: the voice assistant (014), shared with 015: the tool allow-list (`tools.ts`, `define.ts`,
   `reads.ts`, `briefs.ts`, `nav.ts`, `changes.ts`, refs in `refs.ts`), the pending change and its confirmation
   (`confirm.ts`, the only writer), the in-memory conversation store (`conversations.ts`; shortcut: single web container,

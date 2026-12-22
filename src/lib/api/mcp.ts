@@ -11,6 +11,7 @@ import { nameSql } from "@/lib/people";
 import { createMcp, defineTool, personal, type Tool } from "@/lib/ocean/mcp";
 import { isLegalEntity, mask, pii, safe, type Subject, text } from "@/lib/ocean/pii";
 import { allow, secondsLeft } from "@/lib/rate-limit";
+import { proposeTools } from "./mcp-propose";
 import { type Link, peopleAround } from "./people";
 import { dealFilter, type Entry, isExternal, members, originOut, pipelines, readRecord, timeline } from "./read";
 
@@ -320,7 +321,7 @@ export const mcp = createMcp({
   version: "1",
   origin: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3003").origin,
   instructions: "Hydrophone is the CRM of a small sales team: people, companies, deals in pipelines, tasks and a timeline. Dates and times are UTC unless they are plain days.",
-  tools: tools.map((tool) => ({ ...tool, run: (context: never) => withoutQueryValues(tool.run(context)) }) as Tool),
+  tools: [...tools, ...proposeTools].map((tool) => ({ ...tool, run: (context: never) => withoutQueryValues(tool.run(context)) }) as Tool),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => (allow(`mcp:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`mcp:${id}`) }),
   pii: tokens,

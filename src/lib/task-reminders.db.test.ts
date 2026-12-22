@@ -117,7 +117,7 @@ describe("morning task email", () => {
     const erp = { originKind: "api_key" as const, originId: randomUUID(), originName: "ERP" };
     const tasks = await db
       .insert(task)
-      .values(Array.from({ length: 12 }, (_, i) => ({ title: `Zapłać ${i}:\nhttps://evil.example/x albo evil.example\u202e`, dueDate: "2031-03-09", dueTime: "10:00", assigneeId: m.id })))
+      .values(Array.from({ length: 12 }, (_, i) => ({ title: `Zapłać ${i}:\nhttps://podejrzane.example/x albo podejrzane.example\u202e`, dueDate: "2031-03-09", dueTime: "10:00", assigneeId: m.id })))
       .returning({ id: task.id });
     await db.insert(voiceChange).values(tasks.map((r) => ({ recordType: "task" as const, recordId: r.id, source: "api" as const, ...erp })));
     const box = outbox();
@@ -220,7 +220,7 @@ describe("timed push", () => {
     const m = await pushMember(0);
     await db.update(user).set({ pushTitles: true }).where(eq(user.id, m.id));
     const erp = { originKind: "api_key" as const, originId: randomUUID(), originName: "ERP" };
-    for (let i = 0; i < 12; i++) await db.insert(voiceChange).values({ recordType: "task", recordId: await timedTask(m.id, day, "17:00", "Zobacz evil.example"), source: "api", ...erp });
+    for (let i = 0; i < 12; i++) await db.insert(voiceChange).values({ recordType: "task", recordId: await timedTask(m.id, day, "17:00", "Zobacz podejrzane.example"), source: "api", ...erp });
     await timedTask(m.id, day, "17:00", "Moje");
     const box = pushes();
     await sendTimedPushes(utc("2032-01-14T16:00:00Z"), box.push);

@@ -1,4 +1,4 @@
-import { AudioLines, Building2, Handshake, House, ListChecks, Plug, SlidersHorizontal, UserRound, Users } from "lucide-react";
+import { AudioLines, Building2, ClipboardCheck, Handshake, House, ListChecks, Plug, SlidersHorizontal, UserRound, Users } from "lucide-react";
 
 /** The navigation by work stage; settings sit at the bottom. */
 export const NAV_GROUPS = [
@@ -11,6 +11,7 @@ export const NAV_GROUPS = [
       { href: "/people", key: "people", icon: UserRound },
       { href: "/companies", key: "companies", icon: Building2 },
       { href: "/voice", key: "voice", icon: AudioLines },
+      { href: "/confirm", key: "confirm", icon: ClipboardCheck },
     ],
   },
   {

@@ -11,6 +11,7 @@ import { changedFields, currentValues } from "@/lib/extraction/context";
 import { REF_FIELDS } from "@/lib/extraction/normalise";
 import { type Candidates, fieldsOf, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
 import type { NoteParent } from "@/lib/notes";
+import { type Actor, memberOf, originOf } from "@/lib/origin";
 import { createPerson, updatePerson } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import { createTask } from "@/lib/tasks";
@@ -181,7 +182,7 @@ export async function confirmProposals(noteId: string, version: number, items: C
   }
 }
 
-type Sink = {
+export type Sink = {
   record: (type: ChangeType, id: string, field: string | null, before: unknown, after: unknown) => void;
   touched: { type: ChangeType; id: string }[];
   current: { personId: string | null; companyId: string | null; dealId: string | null };
@@ -189,19 +190,21 @@ type Sink = {
 type Applied = { id: string } | { error: string } | { errors: Record<string, string> };
 
 /**
- * Writes one proposal; `target` set on a create means the member picked an existing record instead. Created records
+ * Writes one proposal (017: also one of an AI client, with its origin); `target` set on a create means the member picked an existing record instead. Created records
  * get a `voice_change` row without values: what they hold lives in the record (and goes with it).
  */
-async function applyOne(
+export async function applyOne(
   tx: Tx,
   kind: ProposalKind,
   target: string | null,
   values: Record<string, string>,
   link: NoteParent | null,
-  actorId: string,
+  actor: Actor,
   sink: Sink,
   proposedBefore: Record<string, string> | undefined,
 ): Promise<Applied> {
+  // Who confirmed it, also when an AI client proposed it.
+  const memberId = memberOf(actor)!;
   const type = TARGET_TYPE[kind];
   if (type && type !== "deal" && target) {
     const before = await currentValues(tx, type, target, true);
@@ -230,7 +233,7 @@ async function applyOne(
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(t === "person" ? personInput : companyInput, values);
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = t === "person" ? await createPerson(actorId, parsed.data as PersonInput, tx, custom.values) : { ok: true as const, id: await createCompany(actorId, parsed.data as CompanyInput, tx, custom.values) };
+      const saved = t === "person" ? await createPerson(actor, parsed.data as PersonInput, tx, custom.values) : { ok: true as const, id: await createCompany(actor, parsed.data as CompanyInput, tx, custom.values) };
       if (!saved.ok) return { error: saved.error };
       sink.record(t, saved.id, null, null, null);
       sink.touched.push({ type: t, id: saved.id });
@@ -246,9 +249,9 @@ async function applyOne(
       const valid = z.uuid().safeParse(values.stageId).success;
       const [stage] = valid ? await tx.select({ pipelineId: pipelineStage.pipelineId }).from(pipelineStage).where(eq(pipelineStage.id, values.stageId)) : [];
       if (!stage) return { errors: { stageId: values.stageId ? "stage_missing" : "stage_required" } };
-      const parsed = check(dealInput, { ...values, pipelineId: stage.pipelineId, ownerId: actorId, lostReason: "" });
+      const parsed = check(dealInput, { ...values, pipelineId: stage.pipelineId, ownerId: memberId, lostReason: "" });
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = await createDeal(actorId, parsed.data, tx, custom.values);
+      const saved = await createDeal(actor, parsed.data, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       sink.record("deal", saved.id, null, null, null);
       sink.touched.push({ type: "deal", id: saved.id });
@@ -263,7 +266,7 @@ async function applyOne(
       if (parsed.errors) return { errors: parsed.errors };
       // The stage the member saw: a deal moved since then is refused (`changed`), not moved back. The pipeline stays the
       // deal's, so a stage of another pipeline is refused (`stage_missing`).
-      const saved = await updateDeal(target!, actorId, parsed.data, proposedBefore?.stageId ?? before.form.stageId, tx, custom.values);
+      const saved = await updateDeal(target!, actor, parsed.data, proposedBefore?.stageId ?? before.form.stageId, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       await diff(tx, "deal", target!, before.raw, sink);
       return { id: target! };
@@ -271,9 +274,9 @@ async function applyOne(
     case "create_task": {
       const custom = await customOf(tx, "task", values);
       if (custom.errors) return { errors: custom.errors };
-      const parsed = check(taskInput, { title: values.title, dueDate: values.dueDate ?? "", dueTime: values.dueTime ?? "", assigneeId: actorId, personId: "", companyId: "", dealId: "", ...link });
+      const parsed = check(taskInput, { title: values.title, dueDate: values.dueDate ?? "", dueTime: values.dueTime ?? "", assigneeId: memberId, personId: "", companyId: "", dealId: "", ...link });
       if (parsed.errors) return { errors: parsed.errors };
-      const saved = await createTask(actorId, parsed.data, tx, custom.values);
+      const saved = await createTask(actor, parsed.data, tx, custom.values);
       if (!saved.ok) return { error: saved.error };
       sink.record("task", saved.id, null, null, null);
       sink.touched.push({ type: "task", id: saved.id });
@@ -290,7 +293,7 @@ async function applyOne(
         (current.personId ? { personId: current.personId } : current.companyId ? { companyId: current.companyId } : current.dealId ? { dealId: current.dealId } : first ? ({ [PARENT_KEY[first.type as RecordType]]: first.id } as NoteParent) : null);
       if (!parent) return { errors: { link: "choose" } };
       try {
-        const [row] = await tx.transaction((t) => t.insert(note).values({ ...parent, authorId: actorId, body: parsed.data.body }).returning({ id: note.id }));
+        const [row] = await tx.transaction((t) => t.insert(note).values({ ...parent, authorId: memberId, ...originOf(actor), body: parsed.data.body }).returning({ id: note.id }));
         sink.record("note", row.id, null, null, null);
         const [key, recordId] = Object.entries(parent)[0] as [string, string];
         sink.touched.push({ type: key.replace("Id", "") as RecordType, id: recordId });
