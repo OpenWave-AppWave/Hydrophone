@@ -212,9 +212,9 @@ test("recordings sent by ADTsunami play next to their transcript", async ({ page
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the Ocean apps card fits every width and passes axe (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
+    sql("delete from external_ref; delete from app_connection");
     await signIn(page, createMember("oceancard"));
     await page.goto("/integrations#ocean");
-    // The app nobody connects in the other test.
     const app = page.getByRole("region", { name: "ADTsunami", exact: true });
     await app.getByLabel(named(t.theirAddress, "ADTsunami")).fill("https://ads.example.com");
     await app.getByRole("button", { name: `${t.make}: ADTsunami` }).click();

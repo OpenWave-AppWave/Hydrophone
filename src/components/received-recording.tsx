@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { AudioPlayer, clock, SeekButton } from "@/components/audio-player";
+import { AudioPlayer, SeekButton } from "@/components/audio-player";
 import { Facts } from "@/components/facts";
 import { FoldedText } from "@/components/folded-text";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,12 +12,14 @@ import type { ReceivedRecording as Recording } from "@/lib/received";
 
 export type RecordingFile = { mime: string | null; durationMs: number | null; recordedAt: Date | null; deletedAt: Date | null; diarization: unknown };
 const FIRST_TURNS = 20;
+/** 0:42, 9:47, 1:02:03; the player's own `clock` runs in the browser only. */
+const clock = (seconds: number) => new Date(Math.min(86_399, Math.max(0, Math.floor(seconds))) * 1000).toISOString().slice(11, 19).replace(/^(?:00:0?|0)/, "");
 const REASONS = ["no_space", "checksum_mismatch", "unsupported_type", "too_large", "daily_limit", "source_missing", "source_away"] as const;
 
 /** 017 (FR-046 to FR-048): a recording another app sent: its state or its player, and what was said, as it came. */
 export async function ReceivedRecording({ id, app, facts, body, file }: { id: string; app: string; facts: Recording; body: string | null; file: RecordingFile }) {
   const [t, format] = await Promise.all([getTranslations("received.recording"), getFormatter()]);
-  const megabytes = facts.sizeBytes / 1024 ** 2;
+  const megabytes = Math.max(0.1, facts.sizeBytes / 1024 ** 2);
   const src = `/api/voice-notes/${id}/audio`;
   const player = `recording-${id}`;
   const play = file.mime && !file.deletedAt ? playable(file.mime) : null;
@@ -66,7 +68,7 @@ export async function ReceivedRecording({ id, app, facts, body, file }: { id: st
       )}
       {summary && <Facts items={[...(summary.summary ? [{ key: "summary", label: t("summary"), wide: true, value: <span className="whitespace-pre-wrap">{summary.summary}</span> }] : []), ...list("agreements", summary.agreements), ...list("nextSteps", summary.nextSteps)]} />}
       {(turns.length > 0 || body) && (
-        <div className="grid gap-2">
+        <div className="grid gap-2 pt-3">
           <p className="text-xs text-muted-foreground">{t("transcript")}</p>
           {turns.length === 0 ? (
             <div className="max-w-[68ch] text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
