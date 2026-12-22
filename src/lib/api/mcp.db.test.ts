@@ -198,5 +198,11 @@ describe("tokens", () => {
     const started = performance.now();
     await good("get_timeline", { type: "company", id: big.id, limit: 20 });
     expect(performance.now() - started).toBeLessThan(5_000);
+    // Thousands of addresses among 600 names: refused at once, not worked on for seconds.
+    let n = 0;
+    await db.insert(note).values(Array.from({ length: 10 }, () => ({ companyId: big.id, body: Array.from({ length: 900 }, () => `${(n++).toString(36)}@`).join(" ") })));
+    const flooded = performance.now();
+    expect(await call("get_timeline", { type: "company", id: big.id, limit: 10 })).toMatchObject({ failed: true, value: { error: { code: "result_too_large" } } });
+    expect(performance.now() - flooded).toBeLessThan(5_000);
   });
 });

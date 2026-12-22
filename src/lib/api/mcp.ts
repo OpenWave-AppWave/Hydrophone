@@ -185,7 +185,7 @@ async function companiesNamed(query: string) {
   // shortcut: the 500 last changed candidates, page them when that many companies share a word.
   const rows = (await db.select({ id: company.id, name: company.name, krs: company.krs }).from(company).where(matching(company.name, asked)).orderBy(desc(company.updatedAt)).limit(500)).filter((c) => isLegalEntity(c.name, c.krs));
   const around = await peopleAround(rows.map((c) => ({ companyId: c.id })));
-  const blank = { issue: async (values: { hmac: string }[]) => new Map(values.map((v) => [v.hmac, " "])), reveal: async () => new Map<string, string>() };
+  const blank = { issue: async (values: { hmac: string }[]) => new Map(values.map((v) => [v.hmac, " "])), reveal: async () => new Map<string, string>(), linked: async () => new Set<string>() };
   const seen = z.array(z.string()).parse(await mask(rows.map((c) => around.company(c.id)?.name ?? ""), { store: blank, hmacKey: tokens.hmacKey }));
   return rows.filter((_, i) => asked.every((word) => words(seen[i]).some((shown) => shown.startsWith(word)))).slice(0, 10).map((c) => around.company(c.id));
 }
