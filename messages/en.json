@@ -216,7 +216,7 @@
       "disconnectBody": "The two apps stop talking to each other at once. Nothing already sent is deleted. To connect again you need a new code.",
       "disconnected": "{name} disconnected.",
       "disconnectedAlone": "{name} disconnected here, but it could not be told. Disconnect Hydrophone there too.",
-      "give": "Start here: make a code and paste it in {name}, under Integrations → Ocean apps.",
+      "give": "Create a code and paste it in {name}, under Integrations → Ocean apps.",
       "make": "Create connection code",
       "makeAgain": "Create a new code",
       "address": "Hydrophone's address",
@@ -226,6 +226,7 @@
       "codeUntil": "Works once, until {time}. After connecting, refresh this page and check that the address shown for {name} is right. If not, disconnect.",
       "haveCode": "I have a code from {name}",
       "theirAddress": "Address of {name}",
+      "theirAddressHelp": "As you see it in the browser, for example https://app.example.com. A code created here works only for this address.",
       "theirCode": "Connection code",
       "connect": "Connect",
       "connectNamed": "Connect {name}",
@@ -251,7 +252,7 @@
         "interrupted": "Someone else connected this app at the same moment. Refresh the page.",
         "closed_there": "The other app has disconnected, so the connection is closed here too.",
         "busy": "These apps are being connected at this moment, perhaps from the other side. Wait a minute, then use a code on one side only.",
-        "wrong_address": "The code was pasted with an address that is not the other app's own. Check it: someone may be pretending to be that app. This code no longer works."
+        "wrong_address": "The code was used with another address than the one given when it was created. Check the addresses on both sides: someone may be pretending to be the app. This code no longer works."
       }
     },
     "api": {

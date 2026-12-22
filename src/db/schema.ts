@@ -774,6 +774,8 @@ export const connectionCode = pgTable(
   {
     hash: text("hash").primaryKey(),
     app: text("app", { enum: CONNECTED_APPS }).notNull(),
+    /** The only address that may use it: a code pasted on a hostile site is worth nothing there. */
+    baseUrl: text("base_url").notNull(),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

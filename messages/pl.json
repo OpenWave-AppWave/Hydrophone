@@ -216,7 +216,7 @@
       "disconnectBody": "Aplikacje od razu przestaną się ze sobą komunikować. To, co już wysłano, zostaje. Do ponownego połączenia potrzebny jest nowy kod.",
       "disconnected": "{name}: rozłączono.",
       "disconnectedAlone": "{name}: rozłączono tutaj, ale nie udało się powiadomić drugiej aplikacji. Rozłącz Hydrophone także tam.",
-      "give": "Zacznij tutaj: utwórz kod i wklej go w {name}, w Integracje → Aplikacje Ocean.",
+      "give": "Utwórz kod i wklej go w {name}, w Integracje → Aplikacje Ocean.",
       "make": "Utwórz kod połączenia",
       "makeAgain": "Utwórz nowy kod",
       "address": "Adres Hydrophone",
@@ -226,6 +226,7 @@
       "codeUntil": "Działa raz, do {time}. Po połączeniu odśwież stronę i sprawdź, czy adres przy {name} jest właściwy. Jeśli nie, rozłącz.",
       "haveCode": "Mam kod z {name}",
       "theirAddress": "Adres {name}",
+      "theirAddressHelp": "Tak jak widzisz go w przeglądarce, np. https://aplikacja.przyklad.pl. Kod utworzony tutaj zadziała tylko dla tego adresu.",
       "theirCode": "Kod połączenia",
       "connect": "Połącz",
       "connectNamed": "Połącz {name}",
@@ -251,7 +252,7 @@
         "interrupted": "Ktoś inny łączył tę aplikację w tej samej chwili. Odśwież stronę.",
         "closed_there": "Druga aplikacja rozłączyła się, więc połączenie jest zamknięte także tutaj.",
         "busy": "Te aplikacje właśnie się łączą, może z drugiej strony. Poczekaj minutę, a potem użyj kodu tylko po jednej stronie.",
-        "wrong_address": "Kod wklejono pod innym adresem niż ten, który należy do drugiej aplikacji. Sprawdź adres: ktoś może się pod nią podszywać. Ten kod już nie działa."
+        "wrong_address": "Kod wklejono pod innym adresem niż podany przy jego tworzeniu. Sprawdź adresy po obu stronach: ktoś może się podszywać pod aplikację. Ten kod już nie działa."
       }
     },
     "api": {

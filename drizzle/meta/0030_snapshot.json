@@ -1,5 +1,5 @@
 {
-  "id": "6c6ecfbb-29e8-484f-9cb5-53ee867859dc",
+  "id": "e476434a-6740-473d-bcbe-6b9c16e4fca5",
   "prevId": "28458ee1-aa2f-4fdd-ab85-0cace2d605fb",
   "version": "7",
   "dialect": "postgresql",
@@ -1070,6 +1070,12 @@
         },
         "app": {
           "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_url": {
+          "name": "base_url",
           "type": "text",
           "primaryKey": false,
           "notNull": true

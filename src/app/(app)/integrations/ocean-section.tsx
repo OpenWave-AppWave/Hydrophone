@@ -145,6 +145,8 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
   const [error, setError] = useState<string>();
   return (
     <div className="grid gap-5">
+      {/* One address for both ways: a code made here works only for the app at this address. */}
+      <Field id={`ocean-${app}-address`} label={t("theirAddress", { name })} type="url" inputMode="url" placeholder="https://" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} help={t("theirAddressHelp", { name })} className={TAP} />
       <div className="grid gap-3">
         <p className="max-w-prose text-sm text-text-secondary">{t("give", { name })}</p>
         <div>
@@ -157,7 +159,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
             onClick={() =>
               startMaking(async () => {
                 setCodeError(undefined);
-                const result = await createConnectionCodeAction(app);
+                const result = await createConnectionCodeAction(app, address);
                 if (result.ok) setMade(result);
                 else setCodeError(errorText(result.error));
               })
@@ -197,8 +199,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
         }}
       >
         <p className="text-sm font-medium">{t("haveCode", { name })}</p>
-        <Field id={`ocean-${app}-address`} label={t("theirAddress", { name })} type="url" inputMode="url" placeholder="https://" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} />
-        <Field id={`ocean-${app}-code`} label={t("theirCode")} autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+        <Field id={`ocean-${app}-code`} label={t("theirCode")} autoComplete="off" spellCheck={false} className={TAP} value={code} onChange={(e) => setCode(e.target.value)} />
         <div>
           <Button type="submit" pending={connecting} className={TAP} aria-label={t("connectNamed", { name })}>
             {t("connect")}

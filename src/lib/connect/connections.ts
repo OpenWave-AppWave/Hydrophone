@@ -54,6 +54,8 @@ export async function createCode(memberId: string, sessionId: string, app: strin
   if (!parsed.success) return { ok: false, error: "invalid" };
   const ownUrl = OWN_URL;
   if (!ownUrl) return { ok: false, error: "own_address" };
+  const baseUrl = parseBaseUrl(theirAddress, client.testHosts);
+  if (!baseUrl || baseUrl === ownUrl) return { ok: false, error: "invalid_address" };
   const { code, hash } = createPairingCode();
   const expiresAt = new Date(Date.now() + CODE_MS);
   return db.transaction(async (tx) => {
@@ -61,7 +63,7 @@ export async function createCode(memberId: string, sessionId: string, app: strin
     if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
     if (await activeId(tx, parsed.data)) return { ok: false, error: "already_connected" };
     await tx.delete(connectionCode).where(eq(connectionCode.app, parsed.data));
-    await tx.insert(connectionCode).values({ hash, app: parsed.data, createdById: memberId, expiresAt });
+    await tx.insert(connectionCode).values({ hash, app: parsed.data, baseUrl, createdById: memberId, expiresAt });
     return { ok: true, code, address: ownUrl, expiresAt };
   });
 }
@@ -85,12 +87,14 @@ export async function acceptPairing(input: unknown): Promise<{ status: number; b
     .update(connectionCode)
     .set({ usedAt: new Date() })
     .where(and(eq(connectionCode.hash, hash), isNull(connectionCode.usedAt), gt(connectionCode.expiresAt, new Date())))
-    .returning({ app: connectionCode.app, memberId: connectionCode.createdById });
+    .returning({ app: connectionCode.app, baseUrl: connectionCode.baseUrl, memberId: connectionCode.createdById });
   if (!used) return refusal(403, "code_invalid");
   if (used.app !== app) return refusal(403, "wrong_app");
   if (contractVersion !== CONTRACT_VERSION) return refusal(409, "version_mismatch");
   const baseUrl = parseBaseUrl(address, client.testHosts);
   if (!baseUrl) return refusal(400, "invalid_address");
+  // K32: not the address the code was made for, so whoever has it got it some other way. Not even called back.
+  if (baseUrl !== used.baseUrl) return refusal(403, "wrong_address");
   const answer = await ask({ id, baseUrl, secret }, "connection.verify", {});
   if (answer.kind !== "delivered" || answer.result.app !== app) return refusal(502, "verify_failed");
   // Pasted with another address: a site in between passed the request on and would get our secret.

@@ -16,6 +16,9 @@ test("two Ocean apps connect with a code from either side, talk and disconnect",
 
   // The code made here, pasted in the other app.
   await app.getByRole("button", { name: `${t.make}: MailOcean` }).click();
+  await expect(app.getByRole("alert")).toHaveText(t.errors.invalid_address);
+  await app.getByLabel(named(t.theirAddress)).fill("http://fake-ai:3006");
+  await app.getByRole("button", { name: `${t.make}: MailOcean` }).click();
   await expect(app.getByRole("textbox", { name: named(t.addressNamed) })).toHaveValue("http://web:3000");
   const code = await app.getByRole("textbox", { name: named(t.codeNamed) }).inputValue();
   expect(await fake("join", { app: "adtsunami", code })).toEqual({ status: 403, error: "wrong_app" });
@@ -65,6 +68,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.goto("/integrations#ocean");
     // The app nobody connects in the other test.
     const app = page.getByRole("region", { name: "ADTsunami", exact: true });
+    await app.getByLabel(named(t.theirAddress, "ADTsunami")).fill("https://ads.example.com");
     await app.getByRole("button", { name: `${t.make}: ADTsunami` }).click();
     await expect(app.getByRole("textbox", { name: named(t.codeNamed, "ADTsunami") })).toHaveValue(/^ocp_/);
     for (const width of [320, 390, 768, 1024, 1440, 1920]) {

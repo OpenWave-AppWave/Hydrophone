@@ -1,6 +1,7 @@
 CREATE TABLE "connection_code" (
 	"hash" text PRIMARY KEY NOT NULL,
 	"app" text NOT NULL,
+	"base_url" text NOT NULL,
 	"created_by_id" text NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"expires_at" timestamp NOT NULL,

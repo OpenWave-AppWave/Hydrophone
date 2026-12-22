@@ -49,7 +49,7 @@ const pair = async (body: object, ip = randomUUID()) => {
 const verified = { status: 200, body: { status: "applied", result: { app: "adtsunami", contractVersion: 1, baseUrl: "http://localhost:1" } } };
 const request = (code: string, extra: object = {}) => ({ code, connectionId: randomUUID(), app: "adtsunami", baseUrl: peerUrl, secret: secretOf(), contractVersion: 1, ...extra });
 const code = async () => {
-  const made = await createCode(memberId, sessionId, "adtsunami");
+  const made = await createCode(memberId, sessionId, "adtsunami", peerUrl);
   if (!made.ok) throw new Error(made.error);
   return made.code;
 };
@@ -104,7 +104,7 @@ describe("another app connecting with our code", () => {
     expect(JSON.stringify(row)).not.toContain(answer.body.secret.slice(6));
     expect((await send(signed(answer.body.secret, input.connectionId, event("connection.verify")))).body).toEqual({ status: "applied", result: { app: "hydrophone", contractVersion: 1, baseUrl: peerUrl } });
     expect(await pair(request(input.code))).toEqual({ status: 403, body: { error: { code: "code_invalid", message: "code_invalid" } } });
-    expect(await createCode(memberId, sessionId, "adtsunami")).toEqual({ ok: false, error: "already_connected" });
+    expect(await createCode(memberId, sessionId, "adtsunami", peerUrl)).toEqual({ ok: false, error: "already_connected" });
   });
 
   it("is refused with a wrong, old or other app's code, a bad address or no answer, and leaves nothing", async () => {
@@ -124,6 +124,15 @@ describe("another app connecting with our code", () => {
       onRequest = () => answer;
       expect(await codeOf(request(await code()))).toBe("verify_failed");
     }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("cannot be used by another address than the one it was made for: not even called back, and spent (K32)", async () => {
+    const made = await code();
+    expect(await pair(request(made, { baseUrl: "https://adtsunami.evil.example" }))).toEqual({ status: 403, body: { error: { code: "wrong_address", message: "wrong_address" } } });
+    expect(asked).toEqual([]);
+    expect((await pair(request(made))).body.error.code).toBe("code_invalid");
+    for (const address of ["", "http://hydro.example", "http://localhost:1", "https://x.example/path"]) expect(await createCode(memberId, sessionId, "adtsunami", address)).toEqual({ ok: false, error: "invalid_address" });
     expect(await rows()).toEqual([]);
   });
 
@@ -165,7 +174,7 @@ describe("another app connecting with our code", () => {
     expect(await connect(memberId, sessionId, "adtsunami", peerUrl, "ocp_x")).toEqual({ ok: false, error: "unauthorized" });
     // The other app thought we were connected.
     expect(told).toEqual(["connection.closed"]);
-    expect(await createCode(memberId, sessionId, "adtsunami")).toEqual({ ok: false, error: "unauthorized" });
+    expect(await createCode(memberId, sessionId, "adtsunami", peerUrl)).toEqual({ ok: false, error: "unauthorized" });
     expect(await rows()).toEqual([]);
     await signIn();
   });
@@ -277,7 +286,7 @@ describe("an event", () => {
     expect((await rows())[0]).toMatchObject({ state: "closed", secretIn: null, secretOut: null });
     expect((await send(signed(secret, id, event("connection.verify")))).status).toBe(410);
     expect(await testConnection(id)).toEqual({ ok: false, error: "not_found" });
-    expect((await createCode(memberId, sessionId, "adtsunami")).ok).toBe(true);
+    expect((await createCode(memberId, sessionId, "adtsunami", peerUrl)).ok).toBe(true);
   });
 
   it("connecting the same address again keeps what was linked and what was deleted; another address does not", async () => {
