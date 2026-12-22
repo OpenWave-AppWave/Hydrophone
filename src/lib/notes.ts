@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
+import { filesOf } from "@/lib/received";
 import { deleteAudio } from "@/lib/recordings";
 import { type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 
@@ -16,6 +17,8 @@ const parentWhere = (parent: NoteParent) =>
 /** The columns a timeline shows for a voice note. */
 export const voiceColumns = {
   durationMs: note.durationMs,
+  audioMime: note.audioMime,
+  recordedAt: note.recordedAt,
   transcriptStatus: note.transcriptStatus,
   transcriptError: note.transcriptError,
   audioDeletedAt: note.audioDeletedAt,
@@ -66,9 +69,9 @@ export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) =>
     const notes = await tx.select({ id: note.id, kind: note.kind, path: note.audioPath }).from(note).where(and(parentWhere(parent), ne(note.kind, "analysis"))).for("update");
     const deleted = await work(tx);
     if (deleted) purged.push(...(await forgetSources(tx, notes.map((n) => n.id))));
-    return { deleted, files: notes.filter((n) => n.kind === "voice") };
+    return { deleted, files: notes.flatMap(filesOf) };
   });
-  for (const { path } of files) if (path) await deleteAudio(path);
+  if (deleted) for (const file of files) await deleteAudio(file);
   return deleted;
 }
 

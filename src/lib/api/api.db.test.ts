@@ -126,7 +126,7 @@ describe("reading", () => {
     const { id, version } = await created("/deals", { title: `Oś ${t}`, stageId: st.lead, personId });
     await call(full, "PATCH", `/deals/${id}`, { version, stageId: st.proposal });
     await created("/notes", { dealId: id, text: "Notatka" });
-    await saveReceived(db, { memberId: null, origin: { kind: "connection", id: randomUUID(), name: "MailOcean" } }, personId, { type: "email", dealId: id, sentBy: "Anna", subject: "Temat", from: "obcy@example.com", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, "Treść");
+    await saveReceived(db, { memberId: null, origin: { kind: "connection", id: randomUUID(), name: "MailOcean" } }, personId, { type: "email", dealId: id, sentBy: "Anna", subject: "Temat", from: "obcy@example.com", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, { body: "Treść" });
     await db.insert(note).values({ dealId: id, kind: "analysis" });
     const first = (await call(full, "GET", `/deals/${id}/timeline?limit=3`)).body;
     const second = (await call(full, "GET", `/deals/${id}/timeline?limit=3&cursor=${first.nextCursor}`)).body;

@@ -68,9 +68,12 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   może połączenie sprawdzić i zakończyć.
 - Wysłany stamtąd lead od razu staje się osobą, szansą i wpisem na osi czasu, z e-mailem albo odpowiedziami z formularza.
   Osoby dopasowujemy po e-mailu; tego, co już o nich wiecie, nic nie nadpisze.
+- Nagrania rozmów z leadem, wysłane z ADTsunami z transkrypcją i podsumowaniem, odtworzysz na osi czasu osoby i szansy.
+  Pliki do 1 GB pobierają się w tle, a na dysku zawsze zostaje co najmniej 1 GB wolnego. Analiza AI czyta taką rozmowę
+  dopiero wtedy, gdy ktoś z zespołu na to pozwoli.
 - Aplikacja, z której przyszedł lead, sama dowiaduje się, co z jego szansą: etap, wygrana lub przegrana, kwota.
-- Gdy ktoś usunie osobę w jednej aplikacji, druga się o tym dowie. Osoba usunięta tam czeka w **Do potwierdzenia**, gdzie
-  członek zespołu decyduje, czy usunąć ją też tutaj.
+- Gdy ktoś usunie osobę albo nagranie w jednej aplikacji, druga się o tym dowie. Usunięte tam czeka w **Do potwierdzenia**, gdzie
+  członek zespołu decyduje, czy usunąć to też tutaj.
 
 **API i asystenci AI**
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę
@@ -233,7 +236,8 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   Propozycja czeka w **Do potwierdzenia**, gdzie ktoś z zespołu ją poprawia, zatwierdza albo odrzuca. Historia pokazuje
   oboje. Po 14 dniach bez odpowiedzi albo po odwołaniu klucza propozycja wygasa.
 - Asystent czyta osoby, firmy, szanse, zadania, osie czasu, zapisane analizy i skrót przed spotkaniem. Nie dostaje pól
-  własnych, odpowiedzi z formularzy ani nagrań.
+  własnych, odpowiedzi z formularzy ani nagrań audio, a transkrypcję przysłaną z innej aplikacji dopiero wtedy, gdy ktoś z
+  zespołu pozwoli AI ją czytać.
 - Imiona i nazwiska, e-maile, telefony, adresy i numery firm przychodzą jako tokeny, np. `[OSOBA_7F3K2Q]`. Ta sama
   wartość ma zawsze ten sam token. Odkodujesz je w **Odkoduj tokeny** na tej samej stronie; usunięcie osoby usuwa jej
   tokeny.

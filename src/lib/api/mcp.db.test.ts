@@ -69,8 +69,12 @@ beforeAll(async () => {
   const written = `Rozmowa z ${SURNAME}em i ${COLLEAGUE}ą. Mail ${EMAIL}, tel. 601-202-303, PESEL ${PESEL}, konto ${IBAN}, spotkanie na Lipowej 7. ${MEMBER}`;
   await db.insert(note).values([{ dealId: ids.deal, authorId: me, body: written }, { personId: ids.person, authorId: me, body: written }, { companyId: ids.company, authorId: me, body: written }]);
   const app = { memberId: null, origin: { kind: "connection" as const, id: randomUUID(), name: "MailOcean" } };
-  await saveReceived(db, app, ids.person, { type: "email", dealId: ids.deal, sentBy: MEMBER, subject: `Od ${SURNAME}`, from: "Jan Nieznajomy <obcy@example.com>", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, `${written} [OSOBA_ABC123] Pozdrawiam, J. Nieznajomy`);
+  await saveReceived(db, app, ids.person, { type: "email", dealId: ids.deal, sentBy: MEMBER, subject: `Od ${SURNAME}`, from: "Jan Nieznajomy <obcy@example.com>", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, { body: `${written} [OSOBA_ABC123] Pozdrawiam, J. Nieznajomy` });
   await saveReceived(db, app, ids.person, { type: "ad_lead", dealId: ids.deal, sentBy: null, createdAt: "2026-12-20T10:00:00Z", platform: null, organic: false, form: null, campaign: null, adset: null, ad: null, company: null, answers: [{ question: "Jak się nazywasz?", answer: "sekret Nieznajomy" }] });
+  // Two received conversations: AI may read the second only.
+  const talk = { type: "recording" as const, dealId: ids.deal, sentBy: null, fileName: SURNAME, declared: "audio/mpeg", sizeBytes: 1, sha256: "0".repeat(64), transcriptFile: null, summary: null, askedAt: "2026-12-20T10:00:00Z", dayBytes: 1, state: "ready" as const, error: null };
+  await saveReceived(db, app, ids.person, talk, { body: "rozmowa bez zgody" });
+  await saveReceived(db, app, ids.person, { ...talk, aiAllowedAt: "2026-12-20T10:00:00Z" }, { body: `rozmowa za zgodą: ${written}` });
   const claim = (text: string) => ({ text, cites: [] });
   // The phone lies across the place where a cut to 300 or 500 characters would fall.
   const long = (at: number) => claim(`${"x ".repeat(at / 2 - 3)} 601 202 303`);
@@ -102,6 +106,8 @@ describe("what an AI client sees", () => {
     expect(d.title).toBe(`Wdrożenie ${p.name}`);
     expect(timeline.raw).toContain(p.name);
     expect(timeline.raw).toContain("(OSOBA_ABC123]");
+    expect(timeline.raw).toContain("rozmowa za zgodą");
+    expect(timeline.raw).not.toContain("rozmowa bez zgody");
     expect(timeline.value.items.map((e: { kind: string; external: boolean }) => [e.kind, e.external])).toEqual(expect.arrayContaining([["email", true], ["ad_lead", true], ["note", false]]));
     expect(await decodeTokens(`Zadzwoń do ${p.name}: ${p.email}, [OSOBA_000000]`)).toEqual({ text: `Zadzwoń do Ewa ${SURNAME}: ${EMAIL}, [OSOBA_000000]`, unknown: 1 });
     // A token works as a tool argument.

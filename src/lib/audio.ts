@@ -22,6 +22,34 @@ export function sniffAudio(bytes: Uint8Array, declared: string) {
   return type.magic(bytes) ? { mime: mime as AudioMime, ext: type.ext } : null;
 }
 
+/**
+ * 017 (FR-045): a recording a connected app sends may be any audio or video container ADTsunami takes. The served type
+ * always comes from here, by the first bytes; `declared` only says whether there is a picture. `play`: browsers can.
+ */
+const text = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+type Media = { mime: string; ext: string; play?: "audio" | "video" };
+const MEDIA: { magic: (b: Uint8Array) => boolean; audio: Media; video?: Media }[] = [
+  { magic: AUDIO_TYPES["audio/mp4"].magic, audio: { mime: "audio/mp4", ext: "m4a", play: "audio" }, video: { mime: "video/mp4", ext: "mp4", play: "video" } },
+  { magic: AUDIO_TYPES["audio/webm"].magic, audio: { mime: "audio/webm", ext: "webm", play: "audio" }, video: { mime: "video/webm", ext: "webm", play: "video" } },
+  { magic: AUDIO_TYPES["audio/ogg"].magic, audio: { mime: "audio/ogg", ext: "ogg", play: "audio" }, video: { mime: "video/ogg", ext: "ogg" } },
+  { magic: AUDIO_TYPES["audio/wav"].magic, audio: { mime: "audio/wav", ext: "wav", play: "audio" } },
+  { magic: (b) => text(b, 0, 4) === "RIFF" && text(b, 8, 12) === "AVI ", audio: { mime: "video/x-msvideo", ext: "avi" } },
+  { magic: (b) => text(b, 0, 4) === "fLaC", audio: { mime: "audio/flac", ext: "flac", play: "audio" } },
+  { magic: (b) => text(b, 0, 5) === "#!AMR", audio: { mime: "audio/amr", ext: "amr" } },
+  { magic: (b) => text(b, 0, 4) === "FORM" && ["AIFF", "AIFC"].includes(text(b, 8, 12)), audio: { mime: "audio/aiff", ext: "aiff" } },
+  { magic: (b) => at(b, 0, [0x30, 0x26, 0xb2, 0x75]), audio: { mime: "audio/x-ms-wma", ext: "wma" }, video: { mime: "video/x-ms-wmv", ext: "wmv" } },
+  { magic: (b) => at(b, 0, [0x00, 0x00, 0x01, 0xba]), audio: { mime: "video/mpeg", ext: "mpg" } },
+  // AAC in ADTS frames, then MP3.
+  { magic: (b) => b[0] === 0xff && (b[1] & 0xf6) === 0xf0, audio: { mime: "audio/aac", ext: "aac", play: "audio" } },
+  { magic: AUDIO_TYPES["audio/mpeg"].magic, audio: { mime: "audio/mpeg", ext: "mp3", play: "audio" } },
+];
+export function sniffMedia(bytes: Uint8Array, declared: string): Media | null {
+  const found = MEDIA.find((m) => m.magic(bytes));
+  return found ? ((/^video\//i.test(declared) && found.video) || found.audio) : null;
+}
+/** How a page shows a stored type; null: only as a download. */
+export const playable = (mime: string) => MEDIA.flatMap((m) => [m.audio, ...(m.video ? [m.video] : [])]).find((m) => m.mime === mime)?.play ?? null;
+
 // 10 minutes at 160 kbit/s (above what the recorder asks for, room for Safari's AAC): bounds upload and transcription cost.
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 export const MAX_AUDIO_MS = 10 * 60 * 1000;

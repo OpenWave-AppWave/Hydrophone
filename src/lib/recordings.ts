@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { createWriteStream, openAsBlob } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -8,11 +8,12 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 /**
  * Voice note audio on the recordings volume. File names are only ever `<note id>.<ext>` built on the server (SR-002);
- * a stored name is checked against that shape again before any path is built from it.
+ * a stored name is checked against that shape again before any path is built from it. `<note id>.part`: a recording a
+ * connected app sent, still being fetched (017); it stays until its note says it is there or gone.
  */
 export const recordingsDir = () => process.env.RECORDINGS_DIR ?? "/app/data/recordings";
 
-const FILE_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webm|m4a|ogg|mp3|wav)$/;
+const FILE_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webm|m4a|ogg|mp3|wav|mp4|avi|flac|amr|aiff|wma|wmv|mpg|aac|part)$/;
 const TEMP_NAME = /^\.[0-9a-f-]{36}\.tmp$/;
 
 function pathOf(name: string) {
@@ -109,6 +110,25 @@ export async function openAudio(name: string) {
 }
 
 export const readAudio = (name: string) => readFile(pathOf(name));
+
+/** 017: what is there of a recording being fetched, cut to `size` bytes, to add to. */
+export async function openPart(id: string, size: number) {
+  await mkdir(recordingsDir(), { recursive: true });
+  const handle = await open(pathOf(`${id}.part`), "a");
+  await handle.truncate(size);
+  return handle;
+}
+/** SHA-256 and the first 16 bytes of the fetched file. */
+export async function partDigest(id: string) {
+  const hash = createHash("sha256");
+  let head = Buffer.alloc(0);
+  for await (const chunk of createReadStream(pathOf(`${id}.part`))) {
+    if (head.length < 16) head = Buffer.concat([head, (chunk as Buffer).subarray(0, 16)]).subarray(0, 16);
+    hash.update(chunk as Buffer);
+  }
+  return { sha256: hash.digest("hex"), head: new Uint8Array(head) };
+}
+export const adoptPart = (id: string, ext: string) => rename(pathOf(`${id}.part`), pathOf(`${id}.${ext}`));
 
 export async function deleteAudio(name: string) {
   await rm(pathOf(name), { force: true });

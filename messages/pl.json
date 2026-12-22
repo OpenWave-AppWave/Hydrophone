@@ -182,10 +182,11 @@
     "dismissed": "Propozycja odrzucona",
     "erasure": {
       "from": "{name}, {date}",
-      "body": "{app}: usunięto tam dane osoby {name}. Usunąć ją też z CRM?",
+      "person": "{app}: usunięto tam dane osoby {name}. Usunąć ją też z CRM?",
+      "recording": "{app}: usunięto tam nagranie {name}. Usunąć je też z CRM?",
       "delete": "Usuń też tutaj",
       "keep": "Zostaw",
-      "kept": "Osoba zostaje w CRM."
+      "kept": "Bez zmian: zostaje w CRM."
     },
     "failed": "Nie zapisano tej zmiany"
   },
@@ -962,6 +963,38 @@
   "received": {
     "email": "E-mail",
     "ad_lead": "Lead z reklamy",
+    "recording": {
+      "label": "Nagranie rozmowy",
+      "fileName": "Plik",
+      "recordedAt": "Data rozmowy",
+      "size": "Rozmiar",
+      "speaker": "Rozmówca {n}",
+      "loading": "Pobieramy nagranie. Pojawi się tutaj za chwilę.",
+      "waiting": "Nagranie czeka na pobranie. {reason}",
+      "failed": "Nie udało się pobrać nagrania. {reason}",
+      "expired": "Plik usunięto zgodnie z ustawionym czasem przechowywania nagrań.",
+      "play": "Odtwórz nagranie: {name}",
+      "download": "Pobierz nagranie",
+      "summary": "Podsumowanie",
+      "agreements": "Ustalenia",
+      "nextSteps": "Następne kroki",
+      "transcript": "Transkrypcja",
+      "showAll": "{count, plural, one {Pokaż całość (# wypowiedź)} few {Pokaż całość (# wypowiedzi)} many {Pokaż całość (# wypowiedzi)} other {Pokaż całość (# wypowiedzi)}}",
+      "notAllowed": "Analiza AI nie czyta tej rozmowy, dopóki ktoś z zespołu na to nie pozwoli.",
+      "allow": "Pozwól na analizę AI",
+      "allowed": "Analiza AI może czytać tę rozmowę. Zgoda: {name}, {date}.",
+      "allowedNow": "Następna analiza uwzględni tę rozmowę",
+      "reasons": {
+        "no_space": "Na serwerze brakuje miejsca.",
+        "checksum_mismatch": "Plik dotarł uszkodzony. Wyślij go ponownie z {app}.",
+        "unsupported_type": "To nie jest obsługiwany plik audio ani wideo.",
+        "too_large": "Plik jest większy, niż zapowiadała aplikacja {app}.",
+        "daily_limit": "Dzienny limit nagrań z {app} jest wyczerpany. Wyślij je ponownie jutro.",
+        "source_missing": "Tego pliku nie ma już w {app}.",
+        "source_away": "{app} nie odpowiada. Próbujemy dalej.",
+        "failed": "Wyślij je ponownie z {app}."
+      }
+    },
     "sentBy": "{app}, przekazane przez: {name}",
     "unverified": "Nadawca niepotwierdzony",
     "organic": "Bez płatnej reklamy",

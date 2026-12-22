@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAILY_RECORDING_BYTES, MAX_RECORDING_BYTES, MAX_RECORDING_MS, MIN_FREE_BYTES, sniffAudio } from "@/lib/audio";
+import { DAILY_RECORDING_BYTES, MAX_RECORDING_BYTES, MAX_RECORDING_MS, MIN_FREE_BYTES, playable, sniffAudio, sniffMedia } from "@/lib/audio";
 
 const bytes = (...parts: (string | number[])[]) => new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...Buffer.from(p, "latin1")] : p)));
 
@@ -44,5 +44,24 @@ describe("recording limits (012)", () => {
     expect(((MAX_RECORDING_MS / 1000) * 64_000 * 1.2) / 8).toBeLessThan(MAX_RECORDING_BYTES);
     expect(MIN_FREE_BYTES).toBe(2 * MAX_RECORDING_BYTES);
     expect(DAILY_RECORDING_BYTES).toBeGreaterThanOrEqual(5 * MAX_RECORDING_BYTES);
+  });
+});
+
+describe("sniffMedia (017, FR-045)", () => {
+  it.each([
+    [MP4, "video/mp4", "video/mp4", "video"],
+    [MP4, "audio/x-m4a", "audio/mp4", "audio"],
+    [WEBM, "video/webm", "video/webm", "video"],
+    [bytes([0xff, 0xf1, 0x50, 0x80]), "audio/aac", "audio/aac", "audio"],
+    [MP3_FRAME, "text/html", "audio/mpeg", "audio"],
+    [bytes("#!AMR\n"), "audio/amr", "audio/amr", null],
+    [bytes([0, 0, 1, 0xba]), "video/mpeg", "video/mpeg", null],
+  ])("%#: the type comes from the bytes, declared %s", (file, declared, mime, play) => {
+    expect(sniffMedia(file, declared)?.mime).toBe(mime);
+    expect(playable(mime)).toBe(play);
+  });
+
+  it("refuses everything else", () => {
+    for (const file of ["<svg onload=alert(1)>", "%PDF-1.7", "RIFF....WEBP", ""]) expect(sniffMedia(bytes(file), "video/mp4")).toBeNull();
   });
 });

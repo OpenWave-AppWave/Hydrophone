@@ -52,7 +52,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
         {t("notes.title")}
       </h2>
       <NoteForm parent={parent} />
-      {notes.some((e) => e.kind === "voice" && (e.transcriptStatus === "pending" || e.extractionStatus === "pending")) && <RefreshWhileTranscribing />}
+      {notes.some((e) => e.kind === "voice" && (e.transcriptStatus === "pending" || e.extractionStatus === "pending") || (e.kind !== "stage" && e.received?.type === "recording" && e.received.state === "loading")) && <RefreshWhileTranscribing />}
       {entries.length === 0 ? (
         <EmptyState compact headingLevel={3} title={t("notes.empty")} description={t("notes.emptyBody")} />
       ) : (
@@ -86,7 +86,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                 />
               );
             }
-            if (entry.received) return <ReceivedEntry key={entry.id} id={entry.id} createdAt={entry.createdAt} time={when(entry.createdAt)} app={entry.originName!} received={entry.received} body={entry.body} />;
+            if (entry.received) return <ReceivedEntry key={entry.id} id={entry.id} createdAt={entry.createdAt} time={when(entry.createdAt)} app={entry.originName!} received={entry.received} body={entry.body} file={{ mime: entry.audioMime, durationMs: entry.durationMs, recordedAt: entry.recordedAt, deletedAt: entry.audioDeletedAt, diarization: entry.diarization }} />;
             const author = whoDid(t, entry, entry.authorName);
             const full = when(entry.createdAt);
             if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;

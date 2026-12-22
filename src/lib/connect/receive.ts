@@ -21,13 +21,14 @@ export const APP_NAMES: Record<ConnectedApp, string> = { mailocean: "MailOcean",
 export const SENDS: Record<ConnectedApp, string> = { mailocean: "contact", adtsunami: "lead" };
 export type Sender = { id: string; app: ConnectedApp; baseUrl: string };
 
+export const actorOf = (from: Sender) => ({ memberId: null, origin: { kind: "connection", id: from.id, name: APP_NAMES[from.app] } }) satisfies Actor;
 export const recordUrl = (path: "people" | "deals", id: string) => new URL(`/${path}/${id}`, process.env.BETTER_AUTH_URL).href;
 
 /** One line of outside text (K15): nothing that hides, turns the direction or breaks the line. */
 export const oneLine = (value: string | null | undefined, max: number = MAX.name) =>
   cut((value ?? "").replace(/\p{Default_Ignorable_Code_Point}/gu, "").replace(/[\p{C}\s]+/gu, " ").trim(), max).trim();
 /** A date Postgres and every page can show, or the time the event was made. */
-const dateOr = (value: string, fallback: string) => (value >= "1970" && value < "2200" ? value : fallback);
+export const dateOr = (value: string, fallback: string) => (value >= "1970" && value < "2200" ? value : fallback);
 /** Members open these: only the app itself. In a test of two local apps the browser knows it as localhost. */
 const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) || (Boolean(client.testHosts?.length) && URL.canParse(url) && new URL(url).hostname === "localhost");
 
@@ -118,7 +119,7 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
   const given = personOf(data);
   if (!given) return refused(400, "invalid");
 
-  const actor = { memberId: null, origin: { kind: "connection", id: from.id, name: APP_NAMES[from.app] } } satisfies Actor;
+  const actor = actorOf(from);
   const { target } = data;
   const uuid = (value: string) => z.uuid().safeParse(value).success;
   // Only where `dealOptions` offers: a lead does not arrive already won.
@@ -175,7 +176,7 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
             answers: data.answers,
           }
         : null;
-  const noteId = entry && (await saveReceived(tx, actor, who.id, entry, entry.type === "email" ? data.email!.body : ""));
+  const noteId = entry && (await saveReceived(tx, actor, who.id, entry, { body: data.email?.body }));
 
   await tx
     .insert(externalRef)

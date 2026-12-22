@@ -62,6 +62,10 @@ describe("/api/v1", () => {
       "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
       "@/lib/notes": ["addNote"],
       "@/lib/received": ["saveReceived"],
+      // Files of recordings another app sent: fetched, checked and, when that fails, removed.
+      "@/lib/recordings": ["adoptPart", "audioSize", "deleteAudio", "freeBytes", "openPart", "partDigest"],
+      "@/lib/audio": ["sniffMedia"],
+      "@/lib/warsaw": ["warsawMidnight", "warsawToday"],
       "@/lib/pipelines": ["activePipelines", "defaultStage", "lockStage"],
     };
     const OWN = /^(\.\.?\/|@\/lib\/(ocean|connect|api)\/|zod$|drizzle-orm|node:crypto$)/;

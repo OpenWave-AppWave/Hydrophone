@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, appConnection, CONNECTED_APPS, type ConnectedApp, connectionCode, externalRef, oceanOutbox, user } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -37,11 +37,11 @@ const record = (tx: Tx, type: "app_connected" | "app_disconnected", app: Connect
 async function takeOver(tx: Tx, id: string, app: ConnectedApp, baseUrl: string) {
   const earlier = tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")));
   await tx.update(externalRef).set({ connectionId: id }).where(inArray(externalRef.connectionId, earlier));
-  // What was deleted here meanwhile, or could not be said before; and how the deals sent before are doing now (K14).
+  // What was deleted here meanwhile, or could not be said before (a recording that arrived); and how the deals sent before are doing now (K14).
   await tx
     .update(oceanOutbox)
     .set({ connectionId: id, state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
-    .where(and(inArray(oceanOutbox.connectionId, earlier), eq(oceanOutbox.type, "record.erased"), or(inArray(oceanOutbox.state, ["pending", "dead"]), eq(oceanOutbox.errorCode, "unsupported"))));
+    .where(and(inArray(oceanOutbox.connectionId, earlier), ne(oceanOutbox.type, "record.status"), or(inArray(oceanOutbox.state, ["pending", "dead"]), eq(oceanOutbox.errorCode, "unsupported"))));
   await tx.delete(oceanOutbox).where(and(inArray(oceanOutbox.connectionId, earlier), eq(oceanOutbox.type, "record.status")));
   await tx.execute(sql`select ocean_queue_status(null, ${id}::uuid, interval '0')`);
 }

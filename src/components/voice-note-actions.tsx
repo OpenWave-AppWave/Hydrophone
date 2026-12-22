@@ -17,7 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteReceivedAction } from "@/app/(app)/notes/actions";
+import { allowAnalysisAction, deleteReceivedAction } from "@/app/(app)/notes/actions";
 import { deleteVoiceNoteAction, retryTranscriptionAction } from "@/app/(app)/voice/actions";
 import { rerunExtractionAction } from "@/app/(app)/voice/proposals-actions";
 
@@ -66,6 +66,30 @@ export function RerunExtraction({ id, first = false }: { id: string; first?: boo
     >
       {!pending && <RotateCw aria-hidden="true" />}
       {t(first ? "voice.proposals.suggest" : "voice.proposals.rerun")}
+    </Button>
+  );
+}
+
+/** 017 (FR-048): lets AI analyses read a recording another app sent. */
+export function AllowAnalysis({ id }: { id: string }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      pending={pending}
+      className="max-md:h-11"
+      onClick={() =>
+        startTransition(async () => {
+          const result = await allowAnalysisAction(id);
+          toast(result.ok ? { title: t("received.recording.allowedNow") } : { variant: "error", title: t(`errors.${result.error}`) });
+        })
+      }
+    >
+      {t("received.recording.allow")}
     </Button>
   );
 }

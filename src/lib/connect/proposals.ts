@@ -1,7 +1,7 @@
-import { and, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ProposalView } from "@/components/proposals/proposal-row";
-import { apiKey, company, deal, oceanProposal, person, voiceChange } from "@/db/schema";
+import { apiKey, company, deal, note, oceanProposal, person, voiceChange } from "@/db/schema";
 import { type Link, peopleAround, recordIds } from "@/lib/api/people";
 import { stamp } from "@/lib/api/read";
 import { linkedRecord } from "@/lib/crm-read";
@@ -54,9 +54,9 @@ export async function propose(key: Principal, kind: ProposalKind, about: About |
   });
 }
 
-/** What an AI client proposed; a person deleted in another app is a decision of its own (`Erasure`). */
-type Row = typeof oceanProposal.$inferSelect & { kind: ProposalKind };
-const fromAi = (row: typeof oceanProposal.$inferSelect): row is Row => row.kind !== "erase_person";
+/** What an AI client proposed; what was deleted in another app is a decision of its own (`Erasure`). */
+type Row = typeof oceanProposal.$inferSelect & { kind: ProposalKind; subjectType: RecordType | null };
+const fromAi = (row: typeof oceanProposal.$inferSelect): row is Row => !row.kind.startsWith("erase_");
 const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()));
 export const waitingProposals = () => db.$count(oceanProposal, waiting());
 
@@ -95,8 +95,14 @@ const nameOf = async (type: string, id: string) => (await linkedRecord({ personI
 /** People or companies a new one may already be. */
 const alike = async (kind: ProposalKind, values: Values) => (kind === "create_person" || kind === "create_company" ? await duplicates(kind === "create_person" ? "person" : "company", { ...values, name: values.name ?? "" }) : null);
 
-/** 017 (FR-025): someone `app` sent was deleted there. */
-export type Erasure = { id: string; app: string; createdAt: Date; person: { id: string; name: string } };
+/** 017 (FR-025, FR-049): someone or a recording `app` sent was deleted there. */
+export type Erasure = { id: string; app: string; createdAt: Date; what: "person" | "recording"; name: string; href: string };
+async function erasure(row: typeof oceanProposal.$inferSelect): Promise<Erasure> {
+  const common = { id: row.id, app: row.sourceName, createdAt: row.createdAt };
+  if (row.subjectType === "person") return { ...common, what: "person", name: (await nameOf("person", row.subjectId!)) ?? "", href: `/people/${row.subjectId}` };
+  const [entry] = await db.select({ personId: note.personId, name: sql<string | null>`${note.received}->>'fileName'` }).from(note).where(eq(note.id, row.subjectId!));
+  return { ...common, what: "recording", name: entry?.name ?? "", href: `/people/${entry?.personId}#note-${row.subjectId}` };
+}
 export type OpenProposal = { id: string; client: string; createdAt: Date; /** The people it names are gone: it can only be dismissed. */ gone: boolean; /** The record changed after the AI client read it. */ moved: boolean; version: string | null; href: string | null; proposal: ProposalView };
 
 async function open(row: Row): Promise<OpenProposal> {
@@ -147,15 +153,15 @@ export async function openProposals(first?: string): Promise<{ total: number; it
   // One after another: each takes several queries, and other pages need the connections too.
   for (const row of rows) {
     if (fromAi(row)) items.push(await open(row));
-    else items.push({ id: row.id, app: row.sourceName, createdAt: row.createdAt, person: { id: row.subjectId!, name: (await nameOf("person", row.subjectId!)) ?? "" } });
+    else items.push(await erasure(row));
   }
   return { total, items };
 }
 
-/** Whom a waiting decision would delete. */
-export async function personToErase(id: string): Promise<string | null> {
-  const [row] = await db.select({ personId: oceanProposal.subjectId }).from(oceanProposal).where(and(eq(oceanProposal.id, id), eq(oceanProposal.kind, "erase_person"), waiting()));
-  return row?.personId ?? null;
+/** What a waiting decision would delete. */
+export async function toErase(id: string): Promise<{ what: Erasure["what"]; id: string } | null> {
+  const [row] = await db.select({ type: oceanProposal.subjectType, id: oceanProposal.subjectId }).from(oceanProposal).where(and(eq(oceanProposal.id, id), inArray(oceanProposal.kind, ["erase_person", "erase_recording"]), waiting()));
+  return row?.id ? { what: row.type === "person" ? "person" : "recording", id: row.id } : null;
 }
 
 export type ConfirmInput = { id: string; /** The record as the member saw it. */ version: string | null; values: Values; /** An existing record instead of a new one, or "new". */ target: string };

@@ -8,6 +8,7 @@ import { acceptPairing, closeConnection, incoming } from "./connections";
 import { receiveErased } from "./erased";
 import { receive, type Reply } from "./inbox";
 import { dealOptions, receiveLead } from "./receive";
+import { receiveRecording } from "./recordings";
 
 // 017: what the other Ocean apps send. Outside the proxy: each request proves itself here, with a pairing code or a signature.
 
@@ -75,11 +76,13 @@ export const eventRoute = guarded("ocean-events", 600, async (request) => {
     const { event } = parsed;
     return once((tx) => receiveLead(tx, from, event.data, event.actor?.name ?? null, event.occurredAt));
   }
-  if (parsed.type === "record.erased" && parsed.event.data.scope !== "recording") {
+  if (parsed.type === "recording.send") {
+    const { event } = parsed;
+    return once((tx) => receiveRecording(tx, from, event.data, event.actor?.name ?? null, event.occurredAt));
+  }
+  if (parsed.type === "record.erased") {
     const { data } = parsed.event;
     return once((tx) => receiveErased(tx, from, data));
   }
-  // Not yet here: the sender keeps these and tries again, so nothing is lost meanwhile.
-  if (parsed.type === "record.erased" || parsed.type === "recording.send") return refuse(503, "not_ready");
   return refuse(422, "unsupported");
 });

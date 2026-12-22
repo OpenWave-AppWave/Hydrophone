@@ -26,6 +26,7 @@ const ok = <T extends { ok: boolean }>(result: T) => {
 const received = {
   email: (dealId: string): Received => ({ type: "email", dealId, sentBy: "Anna", subject: SECRET, from: "obcy@example.com", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }),
   ad_lead: (dealId: string): Received => ({ type: "ad_lead", dealId, sentBy: null, createdAt: "2026-12-20T10:00:00Z", platform: "facebook", organic: false, form: null, campaign: SECRET, adset: null, ad: null, company: null, answers: [{ question: "Budżet?", answer: SECRET }] }),
+  recording: (dealId: string): Received => ({ type: "recording", dealId, sentBy: null, fileName: SECRET, declared: "audio/mpeg", sizeBytes: 10, sha256: "0".repeat(64), transcriptFile: null, summary: { summary: SECRET, agreements: [], nextSteps: [] }, askedAt: "2026-12-20T10:00:00Z", dayBytes: 10, state: "ready", error: null }),
 };
 
 /** A person with two deals, and one entry of each kind that came with the first. */
@@ -34,7 +35,7 @@ async function seed() {
   const newDeal = async (title: string) => ok(await createDeal(app, dealInput.parse({ title: `${title} ${t}`, amount: "", currency: "PLN", pipelineId: st.id, stageId: st.lead, ownerId: "", companyId: "", personId, expectedClose: "", lostReason: "" }))).id;
   const [dealId, otherId] = [await newDeal("Pierwsza"), await newDeal("Druga")];
   const entries = [];
-  for (const kind of RECEIVED_KINDS) entries.push(await saveReceived(db, app, personId, received[kind](dealId), SECRET));
+  for (const kind of RECEIVED_KINDS) entries.push(await saveReceived(db, app, personId, received[kind](dealId), { body: SECRET }));
   return { personId, dealId, otherId, entries };
 }
 const link = async (localType: (typeof LINKED_TYPES)[number], localId: string) => {
@@ -85,7 +86,7 @@ describe("received entries", () => {
     // A late write cannot fill a marker again.
     await expect(db.update(externalRef).set({ url: "https://mail.example/y" }).where(and(eq(externalRef.connectionId, connectionId), eq(externalRef.localId, s.dealId)))).rejects.toThrow();
     expect(await person()).toMatchObject({ erasedAt: null, url: "https://mail.example/x" });
-    expect(await listNotes({ personId: s.personId })).toHaveLength(2);
+    expect(await listNotes({ personId: s.personId })).toHaveLength(RECEIVED_KINDS.length);
     expect(await deletePerson(s.personId)).toBe(true);
     expect([await person(), await entry()]).toMatchObject([marker, marker]);
     expect(await other()).toMatchObject({ erasedAt: null });

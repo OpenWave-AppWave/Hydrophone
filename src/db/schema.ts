@@ -318,7 +318,7 @@ export const dealStageChange = pgTable(
 );
 
 /** 017: entries a connected app sent, with their facts in `note.received`. */
-export const RECEIVED_KINDS = ["email", "ad_lead"] as const;
+export const RECEIVED_KINDS = ["email", "ad_lead", "recording"] as const;
 /** The only kinds a language model may read, everywhere (017, FR-017): a new kind stays out until it is added here. */
 export const AI_NOTE_KINDS = ["note", "task_done", "voice"] as const;
 export const NOTE_KINDS = [...AI_NOTE_KINDS, "analysis", ...RECEIVED_KINDS] as const;
@@ -384,7 +384,7 @@ export const note = pgTable(
       "note_parent_check",
       sql`(num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 1 or (${table.kind} = 'voice' and num_nonnulls(${table.personId}, ${table.companyId}, ${table.dealId}) = 0)) and (${table.kind} <> 'analysis' or (${table.companyId} is null and num_nonnulls(${table.personId}, ${table.dealId}) = 1))`,
     ),
-    check("note_recording_check", sql`(${table.noticeVersion} is null and ${table.diarization} is null) or ${table.kind} = 'voice'`),
+    check("note_recording_check", sql`(${table.noticeVersion} is null and ${table.diarization} is null) or ${table.kind} = 'voice' or (${table.kind} = 'recording' and ${table.noticeVersion} is null)`),
     check("note_insight_check", sql`${table.insight} is null or ${table.kind} = 'analysis'`),
     // One analysis per deal and per person (FR-001), also when two members tap Analyse at once.
     uniqueIndex("note_analysis_deal_idx").on(table.dealId).where(sql`kind = 'analysis'`),
@@ -881,10 +881,10 @@ export const piiTokenRef = pgTable(
 );
 
 export const PROPOSAL_SOURCES = ["mcp", "connection"] as const;
-/** `erase_person`: a connected app deleted someone it had sent; a member decides whether they go here too. */
-export const OCEAN_PROPOSAL_KINDS = [...PROPOSAL_KINDS, "erase_person"] as const;
+/** `erase_…`: a connected app deleted what it had sent; a member decides whether it goes here too. */
+export const OCEAN_PROPOSAL_KINDS = [...PROPOSAL_KINDS, "erase_person", "erase_recording"] as const;
 export const PROPOSAL_STATES = ["pending", "approved", "rejected", "expired"] as const;
-export const PROPOSAL_SUBJECTS = ["person", "company", "deal"] as const;
+export const PROPOSAL_SUBJECTS = ["person", "company", "deal", "note"] as const;
 /**
  * 017 (FR-038, FR-039, K24): a change an AI client asks for, waiting for a member. `params` holds the form values with the
  * client's tokens, never what they stand for, and is emptied by the decision. Deleting the subject deletes the row and

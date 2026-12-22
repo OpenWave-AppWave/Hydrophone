@@ -66,8 +66,11 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   test and end the connection.
 - A lead sent from there becomes a person, a deal and a timeline entry at once, with the email or the form answers.
   People are matched by email; what you already know about them is never overwritten.
+- Call recordings of a lead, sent from ADTsunami with their transcript and summary, play on the person's and the deal's
+  timeline: files up to 1 GB, fetched in the background and never past the last free gigabyte on the disk. AI analysis
+  reads such a conversation only after a member allows it.
 - The app a lead came from learns by itself how its deal is doing: stage, won or lost, amount.
-- When a person is deleted in one app, the other one is told. Someone deleted there waits in **To confirm**, where a
+- When a person or a recording is deleted in one app, the other one is told. Someone deleted there waits in **To confirm**, where a
   member decides whether to delete them here too.
 
 **API and AI assistants**
@@ -228,7 +231,8 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   proposal waits in **To confirm**, where a member corrects, confirms or dismisses it. The history names both. After 14
   days without an answer, or when the key is revoked, it expires.
 - The assistant reads people, companies, deals, tasks, timelines, stored analyses and a brief before a meeting. It
-  gets no custom fields, form answers or recordings.
+  gets no custom fields, form answers or audio, and a transcript sent by another app only once a member allowed AI to read
+  it.
 - Names, emails, phone numbers, addresses and company numbers arrive as tokens such as `[OSOBA_7F3K2Q]`. The same value
   always has the same token. A member decodes them in **Decode tokens** on the same page; deleting a person deletes
   their tokens.

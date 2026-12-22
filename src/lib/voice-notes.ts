@@ -137,13 +137,13 @@ export async function recordingBytesToday(memberId: string, now = new Date()) {
 class LiveTaken extends Error {}
 export class ParentGone extends Error {}
 
-/** The playable file of a voice note: its stored name and type, or null (no such note, or the audio is gone). */
+/** The file of a voice note, or of a recording a connected app sent (017): its stored name and type, or null (no such note, or the audio is gone). */
 export async function voiceAudio(id: string) {
   const [row] = await db
     .select({ audioPath: note.audioPath, audioMime: note.audioMime })
     .from(note)
-    .where(and(eq(note.id, id), eq(note.kind, "voice"), isNull(note.audioDeletedAt)));
-  return row?.audioPath && row.audioMime ? { path: row.audioPath, mime: row.audioMime as AudioMime } : null;
+    .where(and(eq(note.id, id), inArray(note.kind, ["voice", "recording"]), isNull(note.audioDeletedAt)));
+  return row?.audioPath && row.audioMime ? { path: row.audioPath, mime: row.audioMime } : null;
 }
 
 const noParent = and(isNull(note.personId), isNull(note.companyId), isNull(note.dealId));
@@ -372,7 +372,8 @@ export async function cleanupRecordings(now = new Date()) {
       .from(note)
       .where(
         and(
-          eq(note.kind, "voice"),
+          // A received one (017) once it is here: before that it is given up after a day.
+          or(eq(note.kind, "voice"), and(eq(note.kind, "recording"), isNotNull(note.audioPath))),
           isNull(note.audioDeletedAt),
           lt(note.createdAt, new Date(now.getTime() - days * 86_400_000)),
         ),
@@ -383,8 +384,8 @@ export async function cleanupRecordings(now = new Date()) {
         .update(note)
         .set({
           audioDeletedAt: now,
-          transcriptStatus: sql`case when ${note.transcriptStatus} = 'done' then 'done' else 'failed' end`,
-          transcriptError: sql`case when ${note.transcriptStatus} = 'done' then ${note.transcriptError} else 'audio_missing' end`,
+          transcriptStatus: sql`case when ${note.transcriptStatus} = 'done' then 'done' when ${note.kind} = 'voice' then 'failed' end`,
+          transcriptError: sql`case when ${note.transcriptStatus} = 'done' then ${note.transcriptError} when ${note.kind} = 'voice' then 'audio_missing' end`,
         })
         .where(eq(note.id, row.id));
       expired += 1;
