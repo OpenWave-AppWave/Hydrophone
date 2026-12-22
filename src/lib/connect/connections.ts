@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, appConnection, CONNECTED_APPS, type ConnectedApp, connectionCode, externalRef, user } from "@/db/schema";
+import { accountEvent, appConnection, CONNECTED_APPS, type ConnectedApp, connectionCode, externalRef, oceanOutbox, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createPairingCode, hashPairingCode } from "@/lib/ocean/api-key";
 import { type JsonResult, parseBaseUrl, type Peer, postEvent, postJson } from "@/lib/ocean/client";
@@ -34,11 +34,17 @@ const record = (tx: Tx, type: "app_connected" | "app_disconnected", app: Connect
  * FR-006 (K8): the same app at the same address again: what it sent before stays linked, and what was deleted here stays
  * marked as deleted. Another address is another installation, with its own links.
  */
-const takeOver = (tx: Tx, id: string, app: ConnectedApp, baseUrl: string) =>
-  tx
-    .update(externalRef)
-    .set({ connectionId: id })
-    .where(inArray(externalRef.connectionId, tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")))));
+async function takeOver(tx: Tx, id: string, app: ConnectedApp, baseUrl: string) {
+  const earlier = tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")));
+  await tx.update(externalRef).set({ connectionId: id }).where(inArray(externalRef.connectionId, earlier));
+  // What was deleted here meanwhile, or could not be said before; and how the deals sent before are doing now (K14).
+  await tx
+    .update(oceanOutbox)
+    .set({ connectionId: id, state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
+    .where(and(inArray(oceanOutbox.connectionId, earlier), eq(oceanOutbox.type, "record.erased"), or(inArray(oceanOutbox.state, ["pending", "dead"]), eq(oceanOutbox.errorCode, "unsupported"))));
+  await tx.delete(oceanOutbox).where(and(inArray(oceanOutbox.connectionId, earlier), eq(oceanOutbox.type, "record.status")));
+  await tx.execute(sql`select ocean_queue_status(null, ${id}::uuid, interval '0')`);
+}
 
 /** An event sent at once and answered at once: a question, or the news that we disconnected. */
 export async function ask<T extends EventType>(peer: Peer, type: T, data: EventData<T>): Promise<Outcome<T>> {
@@ -228,7 +234,7 @@ export async function disconnect(memberId: string, id: string): Promise<Result<{
 
 // The other app's own words are not shown: only codes we know, and the status of an answer that had none.
 const KNOWN = [...REJECTIONS, "address_not_allowed", "host_not_found", "connection_failed", "tls_error", "timeout", "too_large", "redirected", "bad_reply", "unauthorized", "rate_limited", "internal"] as const;
-const knownCode = (code: string) => ((KNOWN as readonly string[]).includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
+export const knownCode = (code: string) => ((KNOWN as readonly string[]).includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
 
 /** Notes how the last exchange went; the other app's "closed" closes the connection here too. */
 export async function noteOutcome(id: string, outcome: Outcome<EventType>): Promise<string | null> {
@@ -256,7 +262,7 @@ export async function testConnection(id: string): Promise<Result> {
 /** For the Integrations page: the active connection of each app. */
 export const listConnections = () =>
   db
-    .select({ id: appConnection.id, app: appConnection.app, baseUrl: appConnection.baseUrl, activatedAt: appConnection.activatedAt, connectedBy: user.name, lastSuccessAt: appConnection.lastSuccessAt, lastError: appConnection.lastError, lastErrorAt: appConnection.lastErrorAt })
+    .select({ id: appConnection.id, app: appConnection.app, baseUrl: appConnection.baseUrl, activatedAt: appConnection.activatedAt, connectedBy: user.name, lastSuccessAt: appConnection.lastSuccessAt, lastError: appConnection.lastError, lastErrorAt: appConnection.lastErrorAt, undelivered: db.$count(oceanOutbox, and(eq(oceanOutbox.connectionId, appConnection.id), eq(oceanOutbox.state, "dead"))) })
     .from(appConnection)
     .leftJoin(user, eq(user.id, appConnection.createdById))
     .where(eq(appConnection.state, "active"))

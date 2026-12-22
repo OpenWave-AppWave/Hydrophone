@@ -9,6 +9,7 @@ import { type TestResult, testFunction } from "@/lib/ai/test";
 import { realtimeAvailable } from "@/lib/assistant/realtime-gate";
 import { assistantSchema, assistantSetting, saveAssistantSetting } from "@/lib/assistant/settings";
 import { connect, createCode, disconnect, testConnection } from "@/lib/connect/connections";
+import { sendAgain } from "@/lib/connect/outbox";
 import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
@@ -77,6 +78,14 @@ export async function testAppConnectionAction(id: string) {
 export async function disconnectAppAction(id: string) {
   const { user } = await requireMember();
   return withoutQueryValues(disconnect(user.id, id));
+}
+
+/** 017 (FR-023): what could not be delivered for three days goes out again within a minute. */
+export async function sendAgainAction(id: string) {
+  const { user } = await requireMember();
+  const result = await withoutQueryValues(sendAgain(user.id, id));
+  revalidatePath("/integrations");
+  return result;
 }
 
 const MAX_DECODE = 20_000;

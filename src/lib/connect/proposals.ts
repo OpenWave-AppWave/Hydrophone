@@ -54,7 +54,9 @@ export async function propose(key: Principal, kind: ProposalKind, about: About |
   });
 }
 
-type Row = typeof oceanProposal.$inferSelect;
+/** What an AI client proposed; a person deleted in another app is a decision of its own (`Erasure`). */
+type Row = typeof oceanProposal.$inferSelect & { kind: ProposalKind };
+const fromAi = (row: typeof oceanProposal.$inferSelect): row is Row => row.kind !== "erase_person";
 const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()));
 export const waitingProposals = () => db.$count(oceanProposal, waiting());
 
@@ -93,6 +95,8 @@ const nameOf = async (type: string, id: string) => (await linkedRecord({ personI
 /** People or companies a new one may already be. */
 const alike = async (kind: ProposalKind, values: Values) => (kind === "create_person" || kind === "create_company" ? await duplicates(kind === "create_person" ? "person" : "company", { ...values, name: values.name ?? "" }) : null);
 
+/** 017 (FR-025): someone `app` sent was deleted there. */
+export type Erasure = { id: string; app: string; createdAt: Date; person: { id: string; name: string } };
 export type OpenProposal = { id: string; client: string; createdAt: Date; /** The people it names are gone: it can only be dismissed. */ gone: boolean; /** The record changed after the AI client read it. */ moved: boolean; version: string | null; href: string | null; proposal: ProposalView };
 
 async function open(row: Row): Promise<OpenProposal> {
@@ -137,12 +141,21 @@ async function open(row: Row): Promise<OpenProposal> {
 }
 
 /** Waiting proposals, ready to look through: the one asked for, then the oldest of each client in turns, so none can hide the others'. */
-export async function openProposals(first?: string): Promise<{ total: number; items: OpenProposal[] }> {
+export async function openProposals(first?: string): Promise<{ total: number; items: (OpenProposal | Erasure)[] }> {
   const [total, rows] = await Promise.all([waitingProposals(), db.select().from(oceanProposal).where(waiting()).orderBy(...(first ? [desc(eq(oceanProposal.id, first))] : []), sql`row_number() over (partition by ${oceanProposal.sourceId} order by ${oceanProposal.createdAt}, ${oceanProposal.id})`, oceanProposal.createdAt).limit(PAGE)]);
-  const items: OpenProposal[] = [];
+  const items: (OpenProposal | Erasure)[] = [];
   // One after another: each takes several queries, and other pages need the connections too.
-  for (const row of rows) items.push(await open(row));
+  for (const row of rows) {
+    if (fromAi(row)) items.push(await open(row));
+    else items.push({ id: row.id, app: row.sourceName, createdAt: row.createdAt, person: { id: row.subjectId!, name: (await nameOf("person", row.subjectId!)) ?? "" } });
+  }
   return { total, items };
+}
+
+/** Whom a waiting decision would delete. */
+export async function personToErase(id: string): Promise<string | null> {
+  const [row] = await db.select({ personId: oceanProposal.subjectId }).from(oceanProposal).where(and(eq(oceanProposal.id, id), eq(oceanProposal.kind, "erase_person"), waiting()));
+  return row?.personId ?? null;
 }
 
 export type ConfirmInput = { id: string; /** The record as the member saw it. */ version: string | null; values: Values; /** An existing record instead of a new one, or "new". */ target: string };
@@ -156,7 +169,7 @@ class Refused extends Error {
 /** Writes a proposal as the member edited it, with them as the one who confirmed and the AI client as the origin. */
 export async function confirmProposal(memberId: string, input: ConfirmInput): Promise<ConfirmOutcome> {
   const [row] = await db.select().from(oceanProposal).where(and(eq(oceanProposal.id, input.id), waiting()));
-  const proposed = row && (await decoded(row));
+  const proposed = row && fromAi(row) && (await decoded(row));
   if (!proposed) return { ok: false, error: "proposal_gone" };
   const update = row.kind.startsWith("update");
   // Only fields of this kind; an update touches only the fields that were proposed.

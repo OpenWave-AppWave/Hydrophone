@@ -66,6 +66,9 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   test and end the connection.
 - A lead sent from there becomes a person, a deal and a timeline entry at once, with the email or the form answers.
   People are matched by email; what you already know about them is never overwritten.
+- The app a lead came from learns by itself how its deal is doing: stage, won or lost, amount.
+- When a person is deleted in one app, the other one is told. Someone deleted there waits in **To confirm**, where a
+  member decides whether to delete them here too.
 
 **API and AI assistants**
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end

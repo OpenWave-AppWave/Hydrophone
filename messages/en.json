@@ -165,7 +165,7 @@
   },
   "confirm": {
     "title": "To confirm",
-    "intro": "Changes that AI assistants propose. Nothing reaches the CRM until somebody on the team confirms it.",
+    "intro": "Changes AI assistants propose, and people deleted in other Ocean apps. Nothing changes until someone on the team decides.",
     "empty": "Nothing is waiting",
     "emptyBody": "When an AI assistant proposes a change, you will find it here. Create a key for an assistant in Integrations.",
     "from": "AI: {name}, {date}",
@@ -180,6 +180,13 @@
     "dismiss": "Dismiss",
     "done": "Saved in the CRM",
     "dismissed": "Proposal dismissed",
+    "erasure": {
+      "from": "{name}, {date}",
+      "body": "{app}: the data of {name} was deleted there. Delete this person from the CRM too?",
+      "delete": "Delete here too",
+      "keep": "Keep",
+      "kept": "The person stays in the CRM."
+    },
     "failed": "This change was not saved"
   },
   "dashboard": {
@@ -210,6 +217,10 @@
       "test": "Test",
       "testNamed": "Test the connection with {name}",
       "tested": "{name} answers.",
+      "undelivered": "{count, plural, one {# change did not reach {name}.} other {# changes did not reach {name}.}} We tried for three days.",
+      "sendAgain": "Send again",
+      "sendAgainNamed": "Send again to {name}",
+      "sentAgain": "It goes out within a minute.",
       "disconnect": "Disconnect",
       "disconnectNamed": "Disconnect {name}",
       "disconnectTitle": "Disconnect {name}?",
@@ -978,6 +989,7 @@
     "deleteFrom": "Delete entry: {app}, {date}"
   },
   "deals": {
+    "source": "Source",
     "title": "Deals",
     "add": "Add deal",
     "empty": "No deals yet",

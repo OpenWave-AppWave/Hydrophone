@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { cleanupConversations } from "@/lib/assistant/conversations";
 import { cleanupInbox } from "@/lib/connect/inbox";
+import { cleanupOutbox, deliverEvents } from "@/lib/connect/outbox";
 import { expireProposals } from "@/lib/connect/proposals";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
@@ -113,6 +114,14 @@ const queueUntranscribed = async () => {
 // Notes whose job was lost (the web app stopped between saving and queueing) are picked up at start and daily.
 await queueUntranscribed();
 
+// Every minute: how sent deals are doing, and what was deleted here, for the app each came from (017). Counts only.
+await boss.createQueue("ocean-outbox", { policy: "stately", expireInSeconds: 600 });
+await boss.schedule("ocean-outbox", "* * * * *", null, { tz: "Europe/Warsaw" });
+await boss.work("ocean-outbox", async () => {
+  const sent = await withoutQueryValues(deliverEvents());
+  if (sent) console.log(`ocean-outbox: ${sent} tried`);
+});
+
 // Daily at 03:30 Warsaw: audio past the retention setting and files without a note are deleted.
 await boss.createQueue("recordings-cleanup", { policy: "stately", expireInSeconds: 3600 });
 await boss.schedule("recordings-cleanup", "30 3 * * *", null, { tz: "Europe/Warsaw" });
@@ -122,6 +131,7 @@ await boss.work("recordings-cleanup", async () => {
   console.log(`live-sessions-cleanup: ${await withoutQueryValues(cleanupLiveSessions())} deleted`);
   console.log(`assistant-conversations-cleanup: ${await withoutQueryValues(cleanupConversations())} deleted`);
   await withoutQueryValues(cleanupInbox());
+  await withoutQueryValues(cleanupOutbox());
   await expireProposals();
   await queueUntranscribed();
 });

@@ -78,7 +78,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Connections with MailOcean and ADTsunami (017): `src/lib/connect/connections.ts` (codes, pairing from either side,
   secrets, disconnecting), `events.ts` (the routes under `/api/v1/connections`, which prove each request themselves) and
   `peer.ts` (how the other apps are reached). `receive.ts`: what `record.send` does, inside `receive` of `inbox.ts`, which
-  applies an event once by its id alone (K29). `OCEAN_TEST_HOSTS` and `OCEAN_TEST_BASE_URL` belong in `compose.dev.yaml`
+  applies an event once by its id alone (K29). What goes back is written by triggers (migration 0033), whatever part of
+  the app changed a deal or deleted a record, and sent by the worker every minute (`outbox.ts`); `erased.ts`: a person
+  deleted in the other app waits in "To confirm". `OCEAN_TEST_HOSTS` and `OCEAN_TEST_BASE_URL` belong in `compose.dev.yaml`
   only: with them the server refuses to start on an https address. The other app of the specs is `e2e/fake-ai/ocean.mjs`.
 - `src/lib/api/mcp.ts`: the MCP server at `/api/mcp` for AI clients (017). Every field the REST API marks `piiField` must
   be wrapped in `pii()`, `text()` or `company()`; a text is masked for the people around the record it was written about

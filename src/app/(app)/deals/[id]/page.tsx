@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { Timeline } from "@/components/timeline";
 import { buttonVariants } from "@/components/ui/button";
 import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
+import { sourceOf } from "@/lib/connect/receive";
 import { getDeal } from "@/lib/deals";
 import { activePipelines } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
@@ -34,6 +36,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const { user } = await requireMember();
   const [found, pipelines, t, format] = await Promise.all([load((await params).id), withoutQueryValues(activePipelines()), getTranslations(), getFormatter()]);
   if (!found) notFound();
+  const source = await withoutQueryValues(sourceOf(found.id));
   // Moves stay within the deal's pipeline (FR-005); another pipeline is an edit (FR-007).
   const stages = pipelines.find((p) => p.id === found.pipelineId)?.stages ?? [];
   const link = "font-medium text-brand-ink underline-offset-4 hover:underline";
@@ -88,6 +91,20 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
             { field: "personId", display: found.personId && <Link href={`/people/${found.personId}`} className={link}>{personName}</Link>, extra: { currentLabel: personName, scope: found.companyId ?? "" } },
             { field: "expectedClose", display: found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span> },
             ...(found.closedAt ? [{ label: t("deals.fields.closedAt"), value: <span className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span> }] : []),
+            ...(source
+              ? [
+                  {
+                    label: t("deals.source"),
+                    value: (
+                      <a href={source.url} target="_blank" rel="noopener noreferrer" className={`${link} inline-flex items-center gap-1 max-md:py-3`}>
+                        {source.name}
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                        <span className="sr-only">{t("companies.research.newTab")}</span>
+                      </a>
+                    ),
+                  },
+                ]
+              : []),
             // Lost reason only in a lost stage (unit condition).
             ...(found.stageKind === "lost" ? [{ field: "lostReason", display: found.lostReason && <span className="whitespace-pre-wrap">{found.lostReason}</span> }] : []),
           ]}
