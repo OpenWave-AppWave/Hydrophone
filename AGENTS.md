@@ -150,13 +150,29 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (or a state with `error`); codes are translated via `errors.<code>` in the messages files.
 - Member, invite and password changes go only through `src/lib/team.ts`: one transaction per change, session
   revocation and an `account_event` row inside it. `account_event` is append-only (DB trigger); a new event type needs
-  a migration of its CHECK constraint.
+  a migration of its CHECK constraint. A new password or a deactivation ends every session, open invite and pairing code
+  of the member (also the session that asked: the action calls `signInAgain`); integrations they saved stay and are named
+  in `integrations_to_check`.
+- A temporary password works for 72 hours (`TEMPORARY_HOURS`) and ends when whoever set it loses access or changes their
+  password. Setting one and reactivating a member take the actor's own password (`withOwnPassword` in the team actions).
+- Everything in `team.ts` and `system-mail.ts` that ends or gives access, or changes the mail server, takes `lockAccess`
+  first in its transaction (shared for new invites and reset links): these steps reach other members' rows.
+- The relay has no cookie: its route asks `stillSignedIn` for the conversation's `sessionId` on every call.
+- An action that waits on the network before it saves a secret passes `SignedIn` (member and session) and asks
+  `stillSignedIn` again inside the transaction that saves.
 - Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the
-  rate limiter. Other better-auth endpoints are disabled (`disabledPaths`) or answered 404 by `signInGuard`. There is
-  no public sign-up: the first member comes from the CLI, the rest by invite.
+  rate limiter. Other better-auth endpoints are disabled (`disabledPaths`) or answered 404 by `signInGuard`
+  (`src/lib/sign-in-guard.ts`), which counts failed sign-ins per address (10 per visitor, 30 per IPv6 /48, 300 in total,
+  15 min); a browser that signed in before has a cookie (`known-device.ts`) and 10 tries of its own. There is no public
+  sign-up: the first member comes from the CLI, the rest by invite.
+- `rate-limit.ts`, `known-device.ts`, `sign-in-guard.ts` and `each-alone.ts` are the same as in ADTsunami. A rate-limit
+  key a stranger can choose goes into `PUBLIC_KINDS`; text a stranger typed is the last part of a key.
+- Loops over members or items in the worker run through `eachAlone`: one that fails is logged by code, the rest go on.
 - Password reset by email goes only through `team.ts` (`requestPasswordReset`, `resetPassword`); the public action
   does the lookup and the mail in `after()` so answers do not reveal members. System mail goes only through
-  `sendSystemMail`. Public actions rate-limit by `clientIp` (rightmost X-Forwarded-For, IPv6 per /64).
+  `sendSystemMail`. The server is used only while an active member answers for it: `distrustMailServerOf` (`team.ts`)
+  stops it when that member loses access or changes their password, `confirmSmtp` starts it again; saving and confirming
+  take the member's own password (`provePassword`). Public actions rate-limit by `clientIp` (rightmost X-Forwarded-For, IPv6 per /64).
 - New passwords always pass `validateNewPassword` (12–128 chars, breach check that fails open).
 - Links that leave the app (invites, reset links) are built from `BETTER_AUTH_URL`, never from the Host header.
 - Stored secrets (system SMTP password; speech and AI provider keys) go through `encryptSecret`/`decryptSecret` with an

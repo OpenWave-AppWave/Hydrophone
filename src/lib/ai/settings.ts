@@ -4,6 +4,7 @@ import { AI_PROVIDERS, type AiChoice, type AiFunctions, type AiFunctionsInput, t
 import { AiError, type AiErrorCode, checkKey, type KeyInfo } from "@/lib/ai/providers";
 import { db } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { type SignedIn, stillSignedIn } from "@/lib/team";
 
 /**
  * Provider keys and the provider and model per function, one `app_setting` row each. Keys are stored encrypted with
@@ -77,7 +78,7 @@ export async function aiConfig() {
 }
 
 /** Checks the key with a read-only call, then stores it encrypted. Last save wins; each one is in the audit log. */
-export async function saveKey(provider: AiProvider, key: string, memberId: string, eu = false): Promise<{ ok: true } | { ok: false; error: AiErrorCode }> {
+export async function saveKey(provider: AiProvider, key: string, by: SignedIn, eu = false): Promise<{ ok: true } | { ok: false; error: AiErrorCode | "unauthorized" }> {
   const region = provider === "elevenlabs" && eu;
   let info: KeyInfo;
   try {
@@ -87,12 +88,13 @@ export async function saveKey(provider: AiProvider, key: string, memberId: strin
     throw error;
   }
   const value = JSON.stringify({ key: encryptSecret(key, aad(provider)), last4: key.slice(-4), ...(region && { eu: true }), ...info } satisfies StoredKey);
-  await db.transaction(async (tx) => {
-    const row = { value, updatedById: memberId, updatedAt: new Date() };
+  return db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return { ok: false, error: "unauthorized" } as const;
+    const row = { value, updatedById: by.id, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: provider, ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
-    await tx.insert(accountEvent).values({ type: "ai_key_saved", actorId: memberId, detail: region ? `${provider} (EU)` : provider });
+    await tx.insert(accountEvent).values({ type: "ai_key_saved", actorId: by.id, detail: region ? `${provider} (EU)` : provider });
+    return { ok: true } as const;
   });
-  return { ok: true };
 }
 
 export async function removeKey(provider: AiProvider, memberId: string): Promise<{ ok: true } | { ok: false; error: "not_found" }> {

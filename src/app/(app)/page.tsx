@@ -7,6 +7,7 @@ import { TaskList } from "@/components/task-list";
 import { buttonVariants } from "@/components/ui/button";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
+import { smtpStatus } from "@/lib/system-mail";
 import { myAgenda } from "@/lib/tasks";
 import { activeMembers } from "@/lib/team";
 import { warsawToday } from "@/lib/warsaw";
@@ -14,8 +15,12 @@ import { warsawToday } from "@/lib/warsaw";
 /** The member's agenda: overdue, today and the next 7 days, with a quick add. */
 export default async function HomePage() {
   const { user } = await requireMember();
-  const today = warsawToday(new Date());
-  const [agenda, members, t] = await Promise.all([withoutQueryValues(myAgenda(user.id, today)), activeMembers(), getTranslations("dashboard")]);
+  const now = new Date();
+  const today = warsawToday(now);
+  const [agenda, members, mail, t] = await Promise.all([withoutQueryValues(myAgenda(user.id, today)), activeMembers(), smtpStatus(), getTranslations("dashboard")]);
+  // Every reset link goes through this server, so the team sees when it stops and, for a week, when it was changed.
+  const mailStopped = mail?.trusted === false;
+  const mailIsNew = mail && now.getTime() - mail.updatedAt.getTime() < 7 * 86_400_000;
   const groups = [
     { key: "overdue", rows: agenda.overdue },
     { key: "today", rows: agenda.today },
@@ -33,6 +38,14 @@ export default async function HomePage() {
           </Link>
         }
       />
+      {(mailStopped || mailIsNew) && (
+        <p className="flex items-baseline gap-2 text-sm">
+          <span aria-hidden className={`size-1.5 shrink-0 -translate-y-0.5 ${mailStopped ? "bg-warning" : "bg-text-secondary"}`} />
+          <Link href="/integrations#mail" className="min-w-0 underline-offset-4 [overflow-wrap:anywhere] hover:underline max-md:py-3">
+            {mailStopped ? t("mail.unconfirmed") : t("mail.changed", { host: mail.host, name: mail.updatedBy ?? "—" })}
+          </Link>
+        </p>
+      )}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid grid-cols-1 gap-4">
           {nothingToday && <EmptyState compact headingLevel={2} title={t("nothingTitle")} description={t("nothingBody")} className="surface-panel rounded-lg" />}

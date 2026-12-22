@@ -165,8 +165,9 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
 export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }: { label: string; ariaLabel: string; title: string; body: string; confirm: string; onConfirm: () => Promise<void> }) {
   const t = useTranslations("common");
   const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
   return (
-    <AlertDialog>
+    <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
         <Button type="button" variant="ghost" className={`text-destructive ${TAP}`} aria-label={ariaLabel}>
           {label}
@@ -184,7 +185,10 @@ export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }
             disabled={pending}
             onClick={(event) => {
               event.preventDefault();
-              startTransition(onConfirm);
+              startTransition(async () => {
+                await onConfirm();
+                setOpen(false);
+              });
             }}
           >
             {confirm}

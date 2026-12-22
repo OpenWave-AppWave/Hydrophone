@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appSetting, company, customField, deal, dealStageChange, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
 import { saveKey } from "@/lib/ai/settings";
+import { signedIn } from "@/test/signed-in";
 import { createCompany } from "@/lib/companies";
 import { dealInput } from "@/lib/crm-input";
 import { aiFields, archiveField, createField, currentCustom, type FieldInput, saveCustom } from "@/lib/custom-fields";
@@ -62,7 +63,7 @@ beforeAll(async () => {
   saved = (await db.select({ name: appSetting.name, value: appSetting.value }).from(appSetting).where(inArray(appSetting.name, [...NAMES]))) as typeof saved;
   await db.delete(appSetting).where(inArray(appSetting.name, [...NAMES]));
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ data: { limit: null, usage: 0 } }), { status: 200 }));
-  expect(await saveKey("openrouter", "sk-or-db-test-0000", actor)).toEqual({ ok: true });
+  expect(await saveKey("openrouter", "sk-or-db-test-0000", await signedIn(actor))).toEqual({ ok: true });
   vi.restoreAllMocks();
   acmeId = await createCompany(actor, { name: ACME, website: null, phone: null, city: null });
   const p = await createPerson(actor, { firstName: "Łukasz", lastName: NOWAK, email: `lukasz.${t}@acme.example`, phone: "+48 600 700 800", title: null, companyId: acmeId });

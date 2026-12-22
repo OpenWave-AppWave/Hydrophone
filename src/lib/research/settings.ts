@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { RegistryError } from "@/lib/registry/clients";
 import { checkGusKey } from "@/lib/registry/gus";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { type SignedIn, stillSignedIn } from "@/lib/team";
 
 /**
  * Company research settings (013): the optional GUS REGON key (encrypted like the provider keys, decrypted only by
@@ -57,7 +58,7 @@ export async function webSearchOn() {
 }
 
 /** Checks the key with a GUS login before storing it encrypted; each save is in the audit log. */
-export async function saveGusKey(key: string, memberId: string): Promise<{ ok: true } | { ok: false; error: "invalid_key" | "registry_unavailable" }> {
+export async function saveGusKey(key: string, by: SignedIn): Promise<{ ok: true } | { ok: false; error: "invalid_key" | "registry_unavailable" | "unauthorized" }> {
   try {
     await checkGusKey(key);
   } catch (error) {
@@ -65,12 +66,13 @@ export async function saveGusKey(key: string, memberId: string): Promise<{ ok: t
     throw error;
   }
   const value = JSON.stringify({ key: encryptSecret(key, AAD), last4: key.slice(-4) } satisfies StoredKey);
-  await db.transaction(async (tx) => {
-    const row = { value, updatedById: memberId, updatedAt: new Date() };
+  return db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return { ok: false, error: "unauthorized" } as const;
+    const row = { value, updatedById: by.id, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "gus_bir", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
-    await tx.insert(accountEvent).values({ type: "registry_key_saved", actorId: memberId, detail: "gus_bir" });
+    await tx.insert(accountEvent).values({ type: "registry_key_saved", actorId: by.id, detail: "gus_bir" });
+    return { ok: true } as const;
   });
-  return { ok: true };
 }
 
 export async function removeGusKey(memberId: string): Promise<{ ok: true } | { ok: false; error: "not_found" }> {

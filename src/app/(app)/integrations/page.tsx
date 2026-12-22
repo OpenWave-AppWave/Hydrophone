@@ -24,7 +24,7 @@ import { McpSection } from "./mcp-section";
 import { OceanSection } from "./ocean-section";
 import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
-import { SmtpForm } from "./smtp-form";
+import { SmtpConfirm, SmtpForm } from "./smtp-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("integrations"))("title") };
@@ -68,16 +68,16 @@ export default async function IntegrationsPage() {
         </div>
         <OceanSection apps={CONNECTED_APPS} connections={connections} />
       </section>
-      <section aria-labelledby="mail-title" className="surface-panel grid gap-4 rounded-lg p-5">
+      <section id="mail" aria-labelledby="mail-title" className="surface-panel grid scroll-mt-20 gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Mail aria-hidden className="size-6 text-text-secondary" />
             <h2 id="mail-title" className="text-base font-medium">
               {t("smtp.title")}
             </h2>
-            <span className={smtp ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
+            <span className={smtp ? `inline-flex items-center gap-1.5 text-xs font-medium ${smtp.trusted ? "text-success" : "text-warning"}` : "text-xs text-text-secondary"}>
               {smtp && <span aria-hidden className="size-1.5 bg-current" />}
-              {smtp ? t("smtp.on") : t("smtp.off")}
+              {!smtp ? t("smtp.off") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}
             </span>
           </div>
           <p className="text-sm text-text-secondary">{t("smtp.intro")}</p>
@@ -87,7 +87,8 @@ export default async function IntegrationsPage() {
             {changed(smtp.updatedBy, smtp.updatedAt)}
           </p>
         )}
-        <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+        {smtp && !smtp.trusted && <SmtpConfirm host={smtp.host} seen={smtp.updatedAt.toISOString()} />}
+        <SmtpForm trusted={smtp?.trusted === true} saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
       </section>
       <section aria-labelledby="ai-title" className="surface-panel grid gap-5 rounded-lg p-5">
         <div className="grid gap-1.5">

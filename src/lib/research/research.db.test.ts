@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appSetting, company, companyResearch } from "@/db/schema";
 import { saveKey } from "@/lib/ai/settings";
+import { signedIn } from "@/test/signed-in";
 import { createCompany } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { confirmResearch, dismissResearch, latestResearch, startResearch } from "@/lib/research/apply";
@@ -55,7 +56,7 @@ beforeAll(async () => {
   saved = (await db.select({ name: appSetting.name, value: appSetting.value }).from(appSetting).where(inArray(appSetting.name, [...NAMES]))) as typeof saved;
   await db.delete(appSetting).where(inArray(appSetting.name, [...NAMES]));
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ data: { limit: null, usage: 0 } }));
-  expect(await saveKey("openrouter", "sk-or-db-test-0000", actor)).toEqual({ ok: true });
+  expect(await saveKey("openrouter", "sk-or-db-test-0000", await signedIn(actor))).toEqual({ ok: true });
   vi.restoreAllMocks();
   await saveResearchSettings({ webSearch: true }, actor);
 });

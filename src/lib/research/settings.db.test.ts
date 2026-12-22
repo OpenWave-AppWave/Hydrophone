@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { accountEvent, appSetting } from "@/db/schema";
 import { db } from "@/lib/db";
 import { gusKey, removeGusKey, researchStatus, saveGusKey, saveResearchSettings, webSearchOn } from "@/lib/research/settings";
+import { signedIn } from "@/test/signed-in";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
 
@@ -43,11 +44,11 @@ describe("company research settings (013)", () => {
 
   it("a refused GUS key is not stored; a working one is stored encrypted with its last four only shown", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(soap("Zaloguj", ""));
-    expect(await saveGusKey("bad-key-000000000000", member)).toEqual({ ok: false, error: "invalid_key" });
+    expect(await saveGusKey("bad-key-000000000000", await signedIn(member))).toEqual({ ok: false, error: "invalid_key" });
     expect(await db.$count(appSetting, eq(appSetting.name, "gus_bir"))).toBe(0);
 
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(soap("Zaloguj", "sid1")).mockResolvedValueOnce(soap("Wyloguj", "true"));
-    expect(await saveGusKey(KEY, member)).toEqual({ ok: true });
+    expect(await saveGusKey(KEY, await signedIn(member))).toEqual({ ok: true });
     const [row] = await db.select({ value: appSetting.value }).from(appSetting).where(eq(appSetting.name, "gus_bir"));
     expect(row.value).not.toContain(KEY);
     const stored = JSON.parse(row.value);

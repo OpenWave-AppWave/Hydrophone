@@ -4,6 +4,7 @@ import en from "../../messages/en.json";
 import pl from "../../messages/pl.json";
 import { pushSubscription, session, task, taskPush, taskReminder, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import { eachAlone } from "@/lib/each-alone";
 import { isLocale, type Locale } from "@/lib/locale";
 import { type PushToMember, pushToMember, quiet, summaryMessage, timedMessage, ttlUntilQuiet, vapidKeys } from "@/lib/push/send";
 import { allow } from "@/lib/rate-limit";
@@ -116,21 +117,23 @@ export async function sendDueReminders(now = new Date(), send = sendSystemMail, 
     .select({ id: user.id, email: user.email, locale: user.locale })
     .from(user)
     .where(and(isNull(user.deactivatedAt), eq(user.taskEmail, true), hasDueTasks(day)));
-  for (const member of members) {
-    if (!(await claimSummary(member.id, day, "email"))) continue;
+  await eachAlone("task reminders: a member", members, async (member) => {
+    if (!(await claimSummary(member.id, day, "email"))) return;
     const rows = await dueTasks(member.id, day);
     // Done meanwhile: nothing to send, and no claim kept, so a task due later today can still bring the email.
     if (!rows.length) {
       await finishSummary(member.id, day, "email", null);
-      continue;
+      return;
     }
     const failure = await send({ to: member.email, ...reminderMail(localeOf(member.locale), rows, day, base) });
+    // The server stopped being trusted meanwhile: no try is used up, and the mail goes out once somebody confirms it.
+    if (failure === "unconfirmed") return void (await finishSummary(member.id, day, "email", null));
     await finishSummary(member.id, day, "email", failure ? "failed" : "sent");
     if (failure) {
       console.error(`task reminder not sent: ${failure}`);
       counts.failed++;
     } else counts.sent++;
-  }
+  });
   return counts;
 }
 
@@ -150,8 +153,8 @@ export async function sendSummaryPushes(now = new Date(), push: PushToMember = p
     .select({ id: user.id, locale: user.locale, titles: user.pushTitles })
     .from(user)
     .where(and(isNull(user.deactivatedAt), eq(user.taskPush, true), hasDueTasks(day), hasLiveDevice(keyId)));
-  for (const member of members) {
-    if (!(await claimSummary(member.id, day, "push"))) continue;
+  await eachAlone("push summaries: a member", members, async (member) => {
+    if (!(await claimSummary(member.id, day, "push"))) return;
     const rows = await dueTasks(member.id, day);
     const result = rows.length
       ? await push(member.id, summaryMessage(localeOf(member.locale), member.titles, rows, day, base), { ttl: ttlUntilQuiet(now, 12 * 3600), urgency: "normal", topic: "summary" })
@@ -160,7 +163,7 @@ export async function sendSummaryPushes(now = new Date(), push: PushToMember = p
     await finishSummary(member.id, day, "push", status);
     if (status === "sent") counts.sent++;
     if (status === "failed") counts.failed++;
-  }
+  });
   return counts;
 }
 
@@ -216,23 +219,23 @@ export async function sendTimedPushes(now = new Date(), push: PushToMember = pus
         ),
       ),
     );
-  for (const row of rows) {
+  await eachAlone("push reminders: a task", rows, async (row) => {
     // A reminder time in quiet hours is skipped; the 7:00 summary covers the task.
-    if (quiet(new Date(row.dueAt.getTime() - row.lead * 60_000))) continue;
-    if (row.origin && !allow(`task-push:${row.origin.id}:${row.userId}`, MAX_PER_ORIGIN, 3_600_000, now.getTime())) continue;
+    if (quiet(new Date(row.dueAt.getTime() - row.lead * 60_000))) return;
+    if (row.origin && !allow(`task-push:${row.origin.id}:${row.userId}`, MAX_PER_ORIGIN, 3_600_000, now.getTime())) return;
     const key = and(eq(taskPush.taskId, row.id), eq(taskPush.userId, row.userId), eq(taskPush.dueAt, row.dueAt));
     const [claimed] = await db
       .insert(taskPush)
       .values({ taskId: row.id, userId: row.userId, dueAt: row.dueAt, status: "sending" })
       .onConflictDoUpdate({ target: [taskPush.taskId, taskPush.userId, taskPush.dueAt], ...retry(taskPush) })
       .returning({ attempts: taskPush.attempts });
-    if (!claimed) continue;
+    if (!claimed) return;
     const result = await push(row.userId, timedMessage(localeOf(row.locale), row.titles, row, base), { ttl: ttlUntilQuiet(now, 3600), urgency: "high", topic: row.id.replaceAll("-", "") });
     const status = result.delivered ? "sent" : result.failed ? "failed" : null;
     // No device left (all gone): no claim kept, like the summaries.
     await (status ? db.update(taskPush).set({ status, updatedAt: sql`now()` }).where(key) : db.delete(taskPush).where(key));
     if (status === "sent") counts.sent++;
     if (status === "failed") counts.failed++;
-  }
+  });
   return counts;
 }

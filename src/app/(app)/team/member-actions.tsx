@@ -4,6 +4,7 @@ import { Ellipsis } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
+import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import {
   AlertDialog,
@@ -19,12 +20,13 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deactivateMemberAction, reactivateMemberAction, setTemporaryPasswordAction } from "./actions";
 
-type Dialog = "temporary" | "deactivate" | null;
+type Dialog = "temporary" | "reactivate" | "deactivate" | null;
 
-export function MemberActions({ id, name, deactivated }: { id: string; name: string; deactivated: boolean }) {
+export function MemberActions({ id, name, deactivated, hours }: { id: string; name: string; deactivated: boolean; /** How long a temporary password works. */ hours: number }) {
   const t = useTranslations();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [password, setPassword] = useState<string | null>(null);
+  const [own, setOwn] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -32,17 +34,25 @@ export function MemberActions({ id, name, deactivated }: { id: string; name: str
     startTransition(async () => {
       setError(null);
       const result = await action();
+      setOwn("");
       if (!result.ok) return setError(t(`errors.${result.error ?? "generic"}`));
       if (result.password) setPassword(result.password);
       else if (close) setDialog(null);
     });
 
   const closeDialog = (open: boolean) => {
-    if (open) return;
+    if (open || pending) return;
     setDialog(null);
     setPassword(null);
+    setOwn("");
     setError(null);
   };
+  // The dialog would start at Cancel; here there is something to type first.
+  const toOwnField = (event: Event) => {
+    event.preventDefault();
+    document.getElementById(`own-password-${id}`)?.focus();
+  };
+  const ownField = <Field id={`own-password-${id}`} type="password" label={t("team.ownPassword")} required maxLength={1024} value={own} onChange={(e) => setOwn(e.target.value)} autoComplete="current-password" />;
 
   return (
     <>
@@ -54,7 +64,7 @@ export function MemberActions({ id, name, deactivated }: { id: string; name: str
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {deactivated ? (
-            <DropdownMenuItem onSelect={() => run(() => reactivateMemberAction(id))}>{t("team.reactivate.action")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDialog("reactivate")}>{t("team.reactivate.action")}</DropdownMenuItem>
           ) : (
             <>
               <DropdownMenuItem onSelect={() => setDialog("temporary")}>{t("team.temporaryPassword.action")}</DropdownMenuItem>
@@ -65,36 +75,49 @@ export function MemberActions({ id, name, deactivated }: { id: string; name: str
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {error && !dialog && <FormMessage error={error} className="mt-1 text-xs" />}
 
       <AlertDialog open={dialog === "temporary"} onOpenChange={closeDialog}>
-        <AlertDialogContent>
+        <AlertDialogContent onOpenAutoFocus={toOwnField}>
+          <form className="contents" onSubmit={(e) => (e.preventDefault(), run(() => setTemporaryPasswordAction(id, own), false))}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("team.temporaryPassword.title", { name })}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {password ? t("team.temporaryPassword.result", { name }) : t("team.temporaryPassword.body")}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{password ? t("team.temporaryPassword.result", { name, hours }) : t("team.temporaryPassword.body", { hours })}</AlertDialogDescription>
           </AlertDialogHeader>
           {password && <CopyField value={password} label={t("team.temporaryPassword.title", { name })} />}
+          {!password && ownField}
           {error && <FormMessage error={error} />}
           <AlertDialogFooter>
             {password ? (
-              <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+              <AlertDialogCancel>{t("common.close")}</AlertDialogCancel>
             ) : (
               <>
                 <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={pending}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    run(() => setTemporaryPasswordAction(id), false);
-                  }}
-                >
+                <Button type="submit" pending={pending}>
                   {t("team.temporaryPassword.confirm")}
-                </AlertDialogAction>
+                </Button>
               </>
             )}
           </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={dialog === "reactivate"} onOpenChange={closeDialog}>
+        <AlertDialogContent onOpenAutoFocus={toOwnField}>
+          <form className="contents" onSubmit={(e) => (e.preventDefault(), run(() => reactivateMemberAction(id, own)))}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("team.reactivate.title", { name })}</AlertDialogTitle>
+              <AlertDialogDescription>{t("team.reactivate.body")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            {ownField}
+            {error && <FormMessage error={error} />}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
+              <Button type="submit" pending={pending}>
+                {t("team.reactivate.action")}
+              </Button>
+            </AlertDialogFooter>
+          </form>
         </AlertDialogContent>
       </AlertDialog>
 

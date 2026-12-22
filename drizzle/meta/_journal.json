@@ -267,6 +267,13 @@
       "when": 1797961805906,
       "tag": "0037_proposal_lock_order",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797980644750,
+      "tag": "0038_mail_server_trust",
+      "breakpoints": true
     }
   ]
 }

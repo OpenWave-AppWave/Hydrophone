@@ -131,13 +131,15 @@ test("the Tasks page filters by assignee, status and due date in the URL (old li
 
 // The CLI runs the worker's job at a pinned 07:30 Warsaw on a fixed past day, so real runs never claim these rows.
 test("the morning email: one per member and day with only their tasks, none when turned off", async ({ page, browser }) => {
-  await signIn(page, createMember("remind-admin"));
+  const admin = createMember("remind-admin");
+  await signIn(page, admin);
   await page.goto("/integrations");
   const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
   await smtp.getByLabel("SMTP server").fill("greenmail");
   await smtp.getByLabel("Port").fill("3465");
   await smtp.getByLabel("Login").fill("jan");
-  await smtp.getByLabel("Password").fill("greenmail-pass-123");
+  await smtp.getByLabel("Password", { exact: true }).fill("greenmail-pass-123");
+  await smtp.getByLabel("Your Hydrophone password").fill(admin.password);
   await smtp.getByLabel("Sender address").fill("no-reply@hydrophone.test");
   await smtp.getByRole("button", { name: "Test and save" }).click();
   await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();

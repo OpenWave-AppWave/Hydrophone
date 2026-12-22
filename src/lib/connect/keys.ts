@@ -1,10 +1,10 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, apiKey, session, user } from "@/db/schema";
+import { accountEvent, apiKey, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor, SCOPES } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
-import { actorIsActive, type Result, type Tx } from "@/lib/team";
+import { actorIsActive, type Result, stillSignedIn } from "@/lib/team";
 
 /**
  * 017 (FR-026, FR-027): keys of two kinds that share nothing (K20, `isKeyFor`): for a tool (`read`, with `pii:read` and
@@ -21,11 +21,6 @@ const keyInput = z.object({
   days: z.union(KEY_DAYS.map((d) => z.literal(d))).nullable(),
 });
 export type KeyInput = z.input<typeof keyInput>;
-
-/** Locks the member and checks their session once more: one that a password reset just ended must leave nothing behind. */
-export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string): Promise<boolean> {
-  return (await actorIsActive(tx, memberId)) && (await tx.$count(session, and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())))) > 0;
-}
 
 /**
  * Makes a key. The key itself is in this answer only. The session is checked again under the lock: a password reset that

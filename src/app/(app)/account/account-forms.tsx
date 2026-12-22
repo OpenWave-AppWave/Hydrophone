@@ -5,7 +5,7 @@ import { useActionState, useEffect, useOptimistic, useState, useSyncExternalStor
 import { useToast } from "@/components/toast";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import { current, pushSupport, subscribe, syncPush } from "@/components/push-device";
+import { current, pushSupport, resetPushSync, subscribe, syncPush } from "@/components/push-device";
 import { Button } from "@/components/ui/button";
 import { runLong } from "@/lib/run-long";
 import { changePasswordAction, removePushAction, setPreferenceAction, subscribePushAction, updateProfileAction } from "./actions";
@@ -28,9 +28,15 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
   );
 }
 
-export function PasswordForm() {
+export function PasswordForm({ publicKey }: { publicKey: string | null }) {
   const t = useTranslations();
   const [state, action, pending] = useActionState(changePasswordAction, {});
+  // The change ended the session this browser's push reminders were tied to: tie them to the new one.
+  useEffect(() => {
+    if (!state.ok || !publicKey) return;
+    resetPushSync();
+    void syncPush(publicKey);
+  }, [state, publicKey]);
   return (
     <form action={action} className="grid max-w-md gap-4">
       <Field id="current-password" name="currentPassword" type="password" autoComplete="current-password" required maxLength={128} label={t("account.currentPassword")} />
