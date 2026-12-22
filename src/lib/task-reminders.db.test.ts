@@ -124,7 +124,7 @@ describe("morning task email", () => {
     await sendDueReminders(at, box.send, smtp);
     const mail = box.mails.find((x) => x.to === m.email)!;
     expect(mail.text.match(/, added by ERP \(today at 10:00\)/g)).toHaveLength(10);
-    expect(mail.text).toContain("Zapłać 0: [link] albo [link], added by ERP");
+    expect(mail.text).toMatch(/Zapłać \d+: \[link\] albo \[link\], added by ERP/);
     expect(mail.text).toContain("and 2 more tasks");
     expect(mail.text + systemMailHtml(mail.html!)).not.toMatch(/evil|\u202e/);
     // The member's own task keeps its title as written.

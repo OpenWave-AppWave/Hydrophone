@@ -25,9 +25,11 @@ export type PiiStore = {
   issue: (values: PiiValue[]) => Promise<Map<string, string>>;
   /** Values of tokens; an unknown or deleted token is missing from the map. */
   reveal: (tokens: string[]) => Promise<Map<string, string>>;
+  /** Which of these tokens stand for something of one of these records (`pii_token_ref`). Asked before any proposal. */
+  linked: (tokens: string[], subjects: string[]) => Promise<Set<string>>;
 };
 /** A person whose data may appear in a text; `id` is the record (e.g. the lead). */
-export type Subject = { id: string; name?: string | null; email?: string | null; phone?: string | null; address?: string | null; /** Hidden unless surely a legal entity. */ company?: string | null };
+export type Subject = { id: string; name?: string | null; email?: string | null; phone?: string | null; address?: string | null; /** Hidden unless surely a legal entity. */ company?: string | null; /** Birth date, tax or document numbers, as written. */ ids?: readonly string[] };
 
 const MAX_STRING = 20_000;
 
@@ -60,8 +62,8 @@ const LEGAL_FORM =
 /** Whether a company is surely not a person: it has a KRS number or a legal form in its name. A sole trader's firm is their surname. */
 export const isLegalEntity = (name: string, krs?: string | null) => Boolean(krs?.trim()) || LEGAL_FORM.test(name) || /\sS\.?A\.?$/.test(name.trim());
 
-/** A company's name: a token unless it is surely a legal entity. */
-export const company = (name: string | null | undefined, subject: string | null, krs?: string | null) => (name && isLegalEntity(name, krs) ? text(name) : pii("FIRMA", name, subject));
+/** A company's name: a token unless it is surely a legal entity; then a text about `subject`, whose surname it may carry. */
+export const company = (name: string | null | undefined, subject: Subjects, krs?: string | null) => (name && isLegalEntity(name, krs) ? text(name, subject) : pii("FIRMA", name, listOf(subject)[0]?.id ?? null));
 
 // ---- Finding values
 
@@ -93,21 +95,25 @@ function iban(value: string) {
 /** `of`: the subject it was recognised by; undefined for a pattern, which may be anyone's. */
 type Hit = { start: number; end: number; kind: Kind; value: string; of?: string };
 
-// Also one the sender's own limit cut off at the end of the text: "jan.kowalski@gm".
-const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@(?:[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}|[\p{L}\p{N}-]{0,63}$)/gu;
+// Whatever follows the @: mistyped addresses ("jan@wp,pl", "jan@ gmail.com"), ones cut off by a limit
+// and "jan (at) wp.pl" count too.
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}(?:@|\s@(?=[\p{L}\p{N}-]{1,63}\.\p{L})|\s?[([{]\s?(?:at|ma[łl]pa)\s?[)\]}]\s?)(?:[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8})?/giu;
 const IBAN = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]){11,30}/gi;
 // A Polish account number without its country code.
 const NRB = /(?<!\d)\d{2}(?:[ -]?\d{4}){6}(?!\d)/g;
-const PESEL = /(?<!\d)\d{11}(?!\d)/g;
+const PESEL = /(?<!\d)\d{6}[ -]?\d{5}(?!\d)/g;
+// A street with a number, and a postal code with its town. A street name has up to 4 words ("ul. gen. Józefa Bema 5").
+const STREET = /(?<!\p{L})(?:(?:ul|al|os|pl)\.|ul(?!\p{L})|ulic\p{L}{1,2}|alej\p{L}{1,2}|osiedl\p{L}{1,2}|plac(?:u|em)?(?!\p{L}))\s{0,2}(?:[\p{L}\d][\p{L}\d.'-]{0,40}\s{1,2}){1,4}?\d{1,4}\s?[a-z]?(?![\p{L}\d])(?:\s?(?:\/|m\.?|lok\.?)\s?\d{1,4}[a-z]?(?![\p{L}\d]))?/giu;
+const POSTAL = /(?<![\d-])\d{2}-\d{3}\s{1,2}\p{Lu}\p{L}{1,40}/gu;
 const DASH = "\\u2010-\\u2015-";
-const GAP = `[ .${DASH}]?`;
+const GAP = `(?: ?[./${DASH}]? ?)`;
 // With a country code any grouping; without one only Polish shapes (9 digits), so ids, dates and amounts stay. A
 // separator between digits means a longer number (an amount, a date), unless a whole phone stands on its other side.
 const PHONES = [
   new RegExp(`(?<![\\p{L}\\p{N}])(?:\\+|00)\\d{1,3}(?:[ ()./${DASH}]{0,2}\\d){6,12}(?!\\d)`, "gu"),
   new RegExp(
-    `(?:(?<=(?<!\\d)\\d{9}[.,:${DASH}])|(?<![\\p{L}\\p{N}_+]|\\d[.,:${DASH}]))(?:48${GAP})?` +
-      `(?:\\d{3}${GAP}\\d{3}${GAP}\\d{3}|\\(?\\d{2}\\)?${GAP}\\d{3}${GAP}\\d{2}${GAP}\\d{2})(?![\\p{L}\\p{N}_]|[.,:${DASH}]\\d(?!\\d{8}(?!\\d)))`,
+    `(?:(?<=(?<!\\d)\\d{9}[.,:${DASH}])|(?<![\\p{L}\\p{N}_+]|\\d[.,:${DASH}])|(?<=(?<!\\p{L})(?:[Tt]el|TEL|[Kk]om|KOM|[Nn]r|NR)\\.?))(?:48${GAP})?` +
+      `(?:\\(?\\d{3}\\)?${GAP}\\d{3}${GAP}\\d{3}|\\(?\\d{2}\\)?${GAP}\\d{3}${GAP}\\d{2}${GAP}\\d{2}|\\d{3}${GAP}\\d{2}${GAP}\\d{2}${GAP}\\d{2}|\\d{2}${GAP}\\d{2}${GAP}\\d{2}${GAP}\\d{3})(?![\\p{L}\\p{N}_]|[.,:${DASH}]\\d(?!\\d{8}(?!\\d)))`,
     "gu",
   ),
 ];
@@ -116,7 +122,10 @@ function patterns(source: string): Hit[] {
   const hits: Hit[] = [];
   const add = (kind: Kind, start: number, value: string) => hits.push({ start, end: start + value.length, kind, value });
   for (const m of source.matchAll(EMAIL)) add("EMAIL", m.index, m[0]);
-  for (const m of source.matchAll(IBAN)) {
+  const ibans = new RegExp(IBAN);
+  for (let m = ibans.exec(source); m; m = ibans.exec(source)) {
+    // "UM12 GB82 …": what looks like a start may be another word, with the number behind it.
+    ibans.lastIndex = m.index + 4;
     // The match may run into the next word: the longest valid beginning is the number.
     for (let end = m[0].length; end >= 15; end -= 1) {
       const value = m[0].slice(0, end);
@@ -127,14 +136,28 @@ function patterns(source: string): Hit[] {
     }
   }
   for (const m of source.matchAll(NRB)) if (iban(`PL${digitsOf(m[0])}`)) add("IBAN", m.index, m[0]);
-  for (const m of source.matchAll(PESEL)) if (pesel(m[0])) add("PESEL", m.index, m[0]);
+  for (const m of source.matchAll(PESEL)) if (pesel(digitsOf(m[0]))) add("PESEL", m.index, m[0]);
+  for (const pattern of [STREET, POSTAL]) for (const m of source.matchAll(pattern)) add("ADRES", m.index, m[0]);
   for (const pattern of PHONES) for (const m of source.matchAll(pattern)) add("TELEFON", m.index, m[0]);
   return hits;
 }
 
 // How a Polish name changes its last letters before a case ending: Marek → Mark(a), Monika → Monic(e), Kinga → Kindz(e).
 const SHIFTS: [RegExp, string][] = [
-  [/e([kclr])$/, "$1"],
+  [/e([kclrn])$/, "$1"],
+  // Stępień → Stępni(em), Kwiecień → Kwietni(a), Marzec → Marc(a), Kupiec → Kupc(a), Kozioł → Kozł(a), Gołąb → Gołębi(a).
+  [/ien$/, "n"],
+  [/cien$/, "tn"],
+  [/dzien$/, "dn"],
+  [/rzec$/, "rc"],
+  [/iec$/, "c"],
+  [/iol$/, "l"],
+  // Kozieł → Kozł(a), Orzeł → Orł(a), Maciek → Maćk(a), Krzysiek → Krzyśk(a).
+  [/iel$/, "l"],
+  [/rzel$/, "rl"],
+  [/iek$/, "k"],
+  [/ab$/, "eb"],
+  [/ja$/, "i"],
   [/ka$/, "ce"],
   [/ga$/, "dze"],
   [/cha$/, "sze"],
@@ -146,49 +169,169 @@ const SHIFTS: [RegExp, string][] = [
   [/([sc])ki$/, "$1c"],
 ];
 
-/** A pattern for one part of a name in any case form; masking a word too many is fine, a name too few is not. */
-function inflected(part: string): string {
+/**
+ * A pattern for whole words of a folded text. Mostly plain a-z: with `\p{L}` each new pattern takes milliseconds to
+ * compile, and every person has their own. A letter of another alphabet beside the word then only hides more.
+ */
+const wholeWords = (words: string, body: (letter: string) => string) =>
+  /^[\x00-\x7f]*$/.test(words) ? new RegExp(`(?<![a-z0-9])(?:${body("[a-z]")})(?![a-z0-9])`, "gi") : new RegExp(`(?<![\\p{L}\\p{N}])(?:${body("\\p{L}")})(?![\\p{L}\\p{N}])`, "giu");
+
+/** What every case form of a part of a name starts with. */
+function stemsOf(part: string): string[] {
   const stems = new Set([part.replace(/[aeiouy]$/, "")]);
   for (const [from, to] of SHIFTS) if (from.test(part)) stems.add(part.replace(from, to));
-  // A short stem takes only real endings, or "Jan" would swallow "January".
-  const ending = part.length > 4 ? "\\p{L}{0,4}" : "(?:a|e|i|o|u|y|em|ie|iem|om|ow|owi|ami|ach|ego|emu|im|ej)?";
-  return `(?:${[...stems].map((stem) => stem + ending).join("|")})`;
+  return [...stems];
 }
 
-function nameMatcher(name: string): RegExp | null {
+/** A pattern for one part of a name in any case form; masking a word too many is fine, a name too few is not. */
+function inflected(part: string, letter: string): string {
+  // A short stem takes only real endings, or "Jan" would swallow "January".
+  const ending = part.length > 4 ? `${letter}{0,4}` : "(?:a|e|i|o|u|y|ia|iu|em|ie|iem|iowi|om|ow|owi|owie|ami|ach|ego|emu|im|ym|ych|ymi|ej)?";
+  return `(?:${stemsOf(part).map((stem) => stem + ending).join("|")})`;
+}
+
+/** A person's data to look for. `might` is a cheap test that is true wherever `pattern` could match, made only then. */
+type Look = { might: (text: Folded) => boolean; pattern: () => RegExp };
+/** A text without diacritics (`fold` keeps every position), its small letters, its digits, its letters and digits. */
+type Folded = { text: string; lower: string; digits: string; bare: string };
+const foldedOf = (source: string): Folded => {
+  const text = fold(source);
+  const lower = text.toLowerCase();
+  return { text, lower, digits: digitsOf(lower), bare: lower.replace(/[^\p{L}\p{N}]/gu, "") };
+};
+
+function nameMatcher(name: string): Look | null {
   const parts = fold(name.normalize("NFC"))
     .toLowerCase()
     .split(/[^\p{L}\p{M}']+/u)
     .filter((part) => part.length >= 3 && /^\p{L}+$/u.test(part.replaceAll("'", "")));
   if (!parts.length) return null;
-  const any = `(?:${[...new Set(parts)].map(inflected).join("|")})`;
-  // Neighbouring parts are one mention: "Janem Kowalskim" is one token, not two.
-  return new RegExp(`(?<![\\p{L}\\p{N}])${any}(?:[ .-]{1,3}${any}){0,3}(?![\\p{L}\\p{N}])`, "giu");
+  const stems = [...new Set(parts.flatMap(stemsOf))];
+  return {
+    might: ({ lower }) => stems.some((stem) => lower.includes(stem)),
+    pattern: () =>
+      wholeWords(parts.join(""), (letter) => {
+        const any = `(?:${[...new Set(parts)].map((part) => inflected(part, letter)).join("|")})`;
+        // Neighbouring parts are one mention: "Janem Kowalskim" is one token, not two.
+        return `${any}(?:[ .-]{1,3}${any}){0,3}`;
+      }),
+  };
 }
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const IN_WORD = /[\p{L}\p{N}._-]/u;
 
-function known(source: string, subject: Subject): Hit[] {
-  const folded = fold(source);
-  const hits: Hit[] = [];
-  const matcher = subject.name ? nameMatcher(subject.name) : null;
-  if (matcher && subject.name) for (const m of folded.matchAll(matcher)) hits.push({ start: m.index, end: m.index + m[0].length, kind: "OSOBA", value: subject.name });
-  const literal = (kind: Kind, value: string | null | undefined) => {
-    if (!value?.trim()) return;
-    for (const m of folded.matchAll(new RegExp(escaped(fold(readable(value.trim()))), "gi"))) hits.push({ start: m.index, end: m.index + m[0].length, kind, value: value.trim() });
+/** Places the matcher cannot see: a long name inside a nickname or a web address, and names of two letters ("Li"). */
+function hiddenNames(name: string): (folded: Folded) => { start: number; end: number }[] {
+  const parts = [...new Set(fold(readable(name)).split(/[^\p{L}]+/u))];
+  const short = parts.filter((part) => part.length === 2);
+  const long = parts.filter((part) => part.length >= 5).map((part) => part.toLowerCase());
+  return ({ text, lower }) => {
+    const found: { start: number; end: number }[] = [];
+    for (const part of short) {
+      if (!lower.includes(part.toLowerCase())) continue;
+      const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${part[0].toUpperCase()}(?:${part[1]}|${part[1].toUpperCase()})(?![\\p{L}\\p{N}])`, "gu");
+      for (const m of text.matchAll(pattern)) found.push({ start: m.index, end: m.index + 2 });
+    }
+    for (const part of long) {
+      if (!lower.includes(part)) continue;
+      let done = 0;
+      for (const m of text.matchAll(new RegExp(part, "gi"))) {
+        // Inside a word already taken: looking again from every repetition would take forever on a hostile text.
+        if (m.index < done) continue;
+        let start = m.index;
+        let end = m.index + m[0].length;
+        while (start > 0 && IN_WORD.test(text[start - 1])) start -= 1;
+        while (end < text.length && IN_WORD.test(text[end])) end += 1;
+        // A full stop after the word ends the sentence, not the word.
+        while (/[._-]/.test(text[end - 1])) end -= 1;
+        found.push({ start, end });
+        done = end;
+      }
+    }
+    return found;
   };
-  literal("EMAIL", subject.email);
-  // Their phone in any grouping, with or without the country code.
-  const digits = subject.phone ? normalised("TELEFON", subject.phone) : "";
-  if (subject.phone && digits.length >= 6) {
-    const spelled = new RegExp(`(?<!\\d)(?:(?:\\+|00)?48[^\\p{L}\\d]{0,2})?${[...digits].join("[^\\p{L}\\d]{0,2}")}(?!\\d)`, "gu");
-    for (const m of source.matchAll(spelled)) hits.push({ start: m.index, end: m.index + m[0].length, kind: "TELEFON", value: subject.phone });
-  } else literal("TELEFON", subject.phone);
-  literal("ADRES", subject.address);
-  if (subject.company && !isLegalEntity(subject.company)) literal("FIRMA", subject.company);
+}
+
+/** The street of an address with its number, also inflected and without the rest: "Lipowa 7" as in "na Lipowej 7". */
+function streetMatcher(address: string): Look | null {
+  const written = fold(readable(address)).toLowerCase();
+  // "Jana Pawła II 12": a short word may stand between the name and the number.
+  const [, street, number] = /(?<!\p{L})(\p{L}{3,60})(?:\s{1,3}\p{L}{1,3})?\s{1,3}(\d{1,4})(?!\d)/u.exec(written) ?? [];
+  // "12 Oak Street, London": the number first.
+  const [, before, word, next] = /(?<![\p{L}\d])(\d{1,4})[a-z]?\s{1,3}(\p{L}{3,60})(?:\s{1,3}(\p{L}{2,60}))?/u.exec(written) ?? [];
+  if (!street && !word) return null;
+  const words = [...(street ? stemsOf(street) : []), ...(word ? [word] : [])];
+  return {
+    might: ({ lower }) => words.some((part) => lower.includes(part)),
+    pattern: () =>
+      wholeWords(`${street ?? ""}${word ?? ""}${next ?? ""}`, (letter) =>
+        [
+          street && `${inflected(street, letter)}(?:\\s{1,3}${letter}{1,3})?\\s{1,3}${number}(?:\\s?[a-z])?(?:\\s?/\\s?\\d{1,4})?`,
+          word && `${before}[a-z]?\\s{1,3}${word}${next ? `(?:\\s{1,3}${next})?` : ""}`,
+        ]
+          .filter(Boolean)
+          .join("|"),
+      ),
+  };
+}
+
+// Between the digits of a number. Not `\p{L}`: on a text with Polish letters such a pattern takes most of a second to
+// compile, for every new number. The texts it runs on are folded, so a-z is enough.
+const APART = "[^a-z\\d]{0,3}";
+
+type Finder = (text: Folded) => Hit[];
+/** What finds one person's data in a text. */
+function finderOf(subject: Subject): Finder {
+  const all: { look: Look; kind: Kind; value: string; made?: RegExp }[] = [];
+  const literal = (kind: Kind, value: string | null | undefined) => {
+    const plain = value ? fold(readable(value.trim())) : "";
+    if (value && plain) all.push({ look: { might: ({ lower }) => lower.includes(plain.toLowerCase()), pattern: () => new RegExp(escaped(plain), "gi") }, kind, value: value.trim() });
+  };
+  const { name, phone, address } = subject;
+  const matcher = name ? nameMatcher(name) : null;
+  if (matcher && name) all.push({ look: matcher, kind: "OSOBA", value: name });
   // A name too short or too odd for the matcher ("Li", "X Æ") is still replaced where it stands as written.
-  if (!matcher) literal("OSOBA", subject.name);
-  return hits;
+  else literal("OSOBA", name);
+  literal("EMAIL", subject.email);
+  // Their phone in any grouping, with or without the country code; a foreign one also with a 0 in its place.
+  const digits = phone ? normalised("TELEFON", phone) : "";
+  if (phone && /^\d{6}/.test(digits)) {
+    const last = digits.slice(-9);
+    all.push({ look: { might: (text) => text.digits.includes(last), pattern: () => new RegExp(`(?<!\\d)(?:(?:\\+|00)?\\d{1,3}${APART})?0?${[...last].join(APART)}(?!\\d)`, "gi") }, kind: "TELEFON", value: phone });
+  } else literal("TELEFON", phone);
+  literal("ADRES", address);
+  const street = address ? streetMatcher(address) : null;
+  if (street && address) all.push({ look: street, kind: "ADRES", value: address });
+  for (const id of subject.ids ?? []) {
+    const characters = [...fold(readable(id)).toLowerCase()].filter((c) => /[\p{L}\p{N}]/u.test(c));
+    // "nie" to "Do you have an ID?" is no number.
+    if (characters.length < 5 || !/\d/.test(id)) continue;
+    const bare = characters.join("");
+    all.push({ look: { might: (text) => text.bare.includes(bare), pattern: () => wholeWords(bare, () => characters.join("[ ./-]{0,2}")) }, kind: "ID", value: id });
+  }
+  if (subject.company && !isLegalEntity(subject.company)) literal("FIRMA", subject.company);
+  const hidden = name ? hiddenNames(name) : null;
+  return (text) => {
+    const hits: Hit[] = name && hidden ? hidden(text).map((place) => ({ ...place, kind: "OSOBA", value: name })) : [];
+    for (const one of all) {
+      if (!one.look.might(text)) continue;
+      one.made ??= one.look.pattern();
+      for (const m of text.text.matchAll(one.made)) hits.push({ start: m.index, end: m.index + m[0].length, kind: one.kind, value: one.value });
+    }
+    return hits;
+  };
+}
+
+/** Each person's finder, made once however many texts are about them. */
+function finders(): (subject: Subject) => Finder {
+  const made = new Map<string, Finder>();
+  return (subject) => {
+    const key = JSON.stringify(subject);
+    const finder = made.get(key) ?? finderOf(subject);
+    made.set(key, finder);
+    return finder;
+  };
 }
 
 // ---- Replacing
@@ -196,7 +339,8 @@ function known(source: string, subject: Subject): Hit[] {
 function normalised(kind: Kind, value: string) {
   if (kind === "TELEFON") {
     const digits = digitsOf(value).replace(/^00/, "");
-    return digits.length === 11 && digits.startsWith("48") ? digits.slice(2) : digits;
+    // "nie podaję" is no number: two people who wrote something else must not share a token.
+    if (digits.length >= 6) return digits.length === 11 && digits.startsWith("48") ? digits.slice(2) : digits;
   }
   if (kind === "PESEL") return digitsOf(value);
   if (kind === "IBAN") return value.replace(/[ -]/g, "").toUpperCase().replace(/^(?=\d{26}$)/, "PL");
@@ -207,9 +351,10 @@ function normalised(kind: Kind, value: string) {
 export const piiHmac = (hmacKey: Buffer, kind: Kind, value: string) => createHmac("sha256", hmacKey).update(`${kind}\0${normalised(kind, value)}`).digest("hex");
 
 /** A text cut into what may be shown and what must be hidden, up to `max` characters. */
-function split(source: string, subjects: readonly Subject[], max = Infinity): (string | Hit)[] {
+function split(source: string, subjects: readonly Subject[], finder: (subject: Subject) => Finder, max = Infinity): (string | Hit)[] {
   // The longest hit wins: "Anna Kowalska" is one person even beside another Anna.
-  const hits = [...patterns(source), ...subjects.flatMap((subject) => known(source, subject).map((hit) => ({ ...hit, of: subject.id })))].sort((a, b) => a.start - b.start || b.end - a.end);
+  const folded = foldedOf(source);
+  const hits = [...patterns(source), ...subjects.flatMap((subject) => finder(subject)(folded).map((hit) => ({ ...hit, of: subject.id })))].sort((a, b) => a.start - b.start || b.end - a.end);
   const out: (string | Hit)[] = [];
   let at = 0;
   for (const hit of hits) {
@@ -226,14 +371,25 @@ function split(source: string, subjects: readonly Subject[], max = Infinity): (s
 type Piece = string | PiiValue;
 type Deps = { store: PiiStore; hmacKey: Buffer };
 
+/** One answer holds more personal values than any real one: a text made to keep the server busy. */
+export class TooManyValues extends Error {}
+const MAX_VALUES = 2_000;
+// How many people a contact found in a text is linked to: a text about hundreds would otherwise make a link for each.
+const MAX_OWNERS = 30;
+
 /**
  * A copy of `tree` that may be shown to an AI client, with one call to the store. Strings nobody marked, and object keys,
- * are searched for contact data as well: a forgotten field must not give a person away.
+ * are searched for contact data as well: a forgotten field must not give a person away. Throws `TooManyValues`.
  */
 export async function mask(tree: unknown, { store, hmacKey }: Deps): Promise<unknown> {
   const values = new Map<string, PiiValue>();
+  const finder = finders();
+  const hmacs = new Map<string, string>();
   const valueOf = (kind: Kind, value: string, subject: string | null): PiiValue => {
-    const hmac = piiHmac(hmacKey, kind, value);
+    const known = `${kind}\0${value}`;
+    const hmac = hmacs.get(known) ?? piiHmac(hmacKey, kind, value);
+    hmacs.set(known, hmac);
+    if (hmacs.size > MAX_VALUES) throw new TooManyValues("too many values");
     const seen = values.get(`${hmac}:${subject}`);
     const entry = seen ?? { kind, value, hmac, subject };
     values.set(`${hmac}:${subject}`, entry);
@@ -242,10 +398,10 @@ export async function mask(tree: unknown, { store, hmacKey }: Deps): Promise<unk
   // The whole text is searched and only then cut to `max`: cut first, half an email or phone would match nothing.
   const pieces = (raw: string, subjects: Subjects, max: number): Piece[] => {
     const people = listOf(subjects);
-    return split(readable(raw).replace(LOOKALIKE, "("), people, max).map((piece) => {
+    return split(readable(raw).replace(LOOKALIKE, "("), people, finder, max).map((piece) => {
       if (typeof piece === "string") return piece;
-      // Contact data nobody is known for is linked to all of them: erasing any one deletes its token.
-      const owners = piece.of !== undefined ? [piece.of] : people.length ? people.map((p) => p.id) : [null];
+      // Contact data nobody is known for is linked to the first of them: erasing any of these deletes its token.
+      const owners = piece.of !== undefined ? [piece.of] : people.length ? people.slice(0, MAX_OWNERS).map((p) => p.id) : [null];
       return owners.map((owner) => valueOf(piece.kind, piece.value, owner))[0];
     });
   };
@@ -291,17 +447,17 @@ function each(node: unknown, change: (value: string) => string): unknown {
 }
 
 /** Whether a value put into `written` in place of its token would still be readable after masking for `subject`. */
-function shows(written: string, values: Map<string, string>, subjects: readonly Subject[]): boolean {
+function shows(written: string, values: Map<string, string>, subjects: readonly Subject[], finder: (subject: Subject) => Finder): boolean {
   // Everything recognisable of a value: its words of 3 letters or more and its digits; all of it when it has neither.
   const traces = findTokens(written).flatMap((found) => {
     const value = fold(readable(values.get(found) as string)).toLowerCase();
     const digits = digitsOf(value);
-    const parts = [...(value.match(/\p{L}{3,}/gu) ?? []).map(escaped), ...(digits.length >= 5 ? [[...digits].join("[^\\p{L}\\d]{0,3}")] : [])];
+    const parts = [...(value.match(/\p{L}{3,}/gu) ?? []).map(escaped), ...(digits.length >= 5 ? [[...digits].join(APART)] : [])];
     return parts.length ? parts : [escaped(value)];
   });
   const count = (plain: string, trace: string) => fold(plain).toLowerCase().match(new RegExp(trace, "gu"))?.length ?? 0;
   const visible = (written: string) =>
-    split(readable(written), subjects)
+    split(readable(written), subjects, finder)
       .map((piece) => (typeof piece === "string" ? piece : "\0"))
       .join("");
   const before = visible(written.replace(token(), "\0"));
@@ -326,8 +482,9 @@ export async function unmaskFor<T>(tree: T, subject: Subject | readonly Subject[
   const values = await store.reveal([...found]);
   if ([...found].some((t) => !values.has(t))) return { ok: false, error: "unknown_token" };
   let foreign = false;
+  const finder = finders();
   const value = each(tree, (written) => {
-    foreign ||= shows(written, values, listOf(subject));
+    foreign ||= shows(written, values, listOf(subject), finder);
     return written.replace(token(), (t) => values.get(t) as string);
   }) as T;
   return foreign ? { ok: false, error: "foreign_token" } : { ok: true, value };

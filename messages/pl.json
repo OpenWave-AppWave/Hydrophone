@@ -174,8 +174,8 @@
   },
   "integrations": {
     "api": {
-      "title": "API",
-      "intro": "Pozwala innym waszym narzędziom czytać i zmieniać dane CRM bez logowania. <link>Opis API (OpenAPI)</link>",
+      "title": "API i MCP",
+      "intro": "Pozwala innym waszym narzędziom i asystentom AI pracować na danych CRM bez logowania. <link>Opis API (OpenAPI)</link>",
       "empty": "Nie ma jeszcze kluczy API.",
       "list": "Klucze API",
       "expired": "Wygasł",
@@ -188,11 +188,14 @@
       "scopes": {
         "read": "Odczyt",
         "pii:read": "Dane osobowe i treść notatek",
-        "write": "Dodawanie i zmiany"
+        "write": "Dodawanie i zmiany",
+        "mcp": "Asystent AI (MCP)",
+        "propose": "Proponowanie zmian"
       },
       "scopeHelp": {
         "pii:read": "Imiona i nazwiska, e-maile, telefony, NIP-y, pola własne, notatki i transkrypcje oraz nazwiska członków zespołu. Bez tej zgody są pomijane. Nazwy firm oraz tytuły szans i zadań są wysyłane zawsze.",
-        "write": "Osoby, firmy, szanse, zadania i notatki. Nigdy usuwanie ani ustawienia."
+        "write": "Osoby, firmy, szanse, zadania i notatki. Nigdy usuwanie ani ustawienia.",
+        "propose": "Nic się nie zmieni, dopóki ktoś z zespołu tego nie zatwierdzi."
       },
       "name": "Nazwa",
       "nameHelp": "Gdzie klucz będzie używany. Historia rekordu pokazuje ją jako autora zmian.",
@@ -203,14 +206,39 @@
       "create": "Utwórz klucz",
       "madeTitle": "Klucz „{name}” jest gotowy",
       "madeLabel": "Nowy klucz API",
-      "warning": "Nie dawaj tego klucza asystentowi AI: zobaczyłby prawdziwe dane klientów i zapisywał zmiany bez Twojego potwierdzenia.",
       "madeOnce": "Skopiuj go teraz: nie pokażemy go ponownie. Kto go ma, może go użyć. Klucz przestanie działać, gdy jego twórca straci dostęp albo ustawi nowe hasło z linku.",
       "revoke": "Odwołaj",
       "revokeNamed": "Odwołaj klucz „{name}”",
       "revokeTitle": "Odwołać klucz „{name}”?",
       "revokeBody": "Narzędzia, które go używają, od razu przestaną działać. Tego nie można cofnąć.",
       "revokeConfirm": "Odwołaj klucz",
-      "revoked": "Klucz odwołany"
+      "revoked": "Klucz odwołany",
+      "kind": "Dla kogo jest klucz",
+      "kinds": {
+        "api": "Dla narzędzia (API)",
+        "mcp": "Dla asystenta AI (MCP)"
+      },
+      "kindHelp": {
+        "api": "Dla Zapiera, Make albo skryptu. Nie dawaj go asystentowi AI: z tym kluczem asystent zobaczy prawdziwe dane osób i zapisze zmiany bez Twojego potwierdzenia.",
+        "mcp": "Dla Claude i innych asystentów. Otwiera tylko ich serwer, na którym dane osobowe zastępują tokeny."
+      },
+      "mcp": {
+        "title": "Asystenci AI (MCP)",
+        "body": "Asystent, na przykład Claude, może czytać osoby, firmy, szanse, zadania, osie czasu i analizy. Imiona i nazwiska, e-maile, telefony, adresy i NIP-y dostaje jako tokeny, na przykład [OSOBA_7F3K2Q]. Pól własnych i nagrań nie dostaje.",
+        "warning": "W wolnym tekście ukrywanie nie jest pełne. Tokeny obejmują Wasz zespół, osoby i firmę, których dotyczy tekst, oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta. Nazwisko kogoś innego, także osoby usuniętej z CRM, może się przedostać.",
+        "address": "Adres serwera",
+        "command": "Polecenie dla Claude Code (wstaw swój klucz)",
+        "keyPlaceholder": "TWOJ_KLUCZ"
+      },
+      "decode": {
+        "title": "Odkoduj tokeny",
+        "help": "Wklej tekst od asystenta. Nazwiska i dane kontaktowe pojawią się tylko tutaj.",
+        "label": "Tekst z tokenami",
+        "submit": "Odkoduj",
+        "result": "Z danymi",
+        "none": "W tym tekście nie ma tokenów.",
+        "unknown": "{count, plural, one {# token nie oznacza} few {# tokeny nie oznaczają} many {# tokenów nie oznacza} other {# tokenu nie oznacza}} już nikogo: dane usunięto albo token ma literówkę."
+      }
     },
     "title": "Integracje",
     "intro": "Usługi, z którymi łączy się Hydrophone.",
@@ -524,6 +552,7 @@
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
     "invalid_email": "Podaj poprawny adres e-mail.",
+    "text_too_long": "Ten tekst jest za długi (do 20 000 znaków).",
     "key_name_invalid": "Podaj nazwę klucza (do 60 znaków).",
     "key_missing": "Tego klucza już nie ma.",
     "invalid_name": "Podaj imię i nazwisko (do 100 znaków, bez linków).",

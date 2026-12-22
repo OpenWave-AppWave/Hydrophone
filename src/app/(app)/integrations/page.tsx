@@ -17,6 +17,7 @@ import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
 import { ApiKeys } from "./api-keys";
 import { AssistantForm } from "./assistant-form";
 import { LiveVoiceForm } from "./live-voice-form";
+import { McpSection } from "./mcp-section";
 import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
 import { SmtpForm } from "./smtp-form";
@@ -238,6 +239,7 @@ export default async function IntegrationsPage() {
           </p>
         </div>
         <ApiKeys keys={keys} />
+        <McpSection address={new URL("/api/mcp", process.env.BETTER_AUTH_URL).href} />
       </section>
     </div>
   );
