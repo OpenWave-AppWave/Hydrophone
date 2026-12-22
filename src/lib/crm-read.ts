@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
-import { company, companyResearch, deal, dealStageChange, note, person, pipeline, pipelineStage, task, user } from "@/db/schema";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { AI_NOTE_KINDS, company, companyResearch, deal, dealStageChange, note, person, pipeline, pipelineStage, task, user } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
 import { db, withoutQueryValues } from "@/lib/db";
 import { matching, score } from "@/lib/extraction/context";
@@ -220,14 +220,14 @@ export async function taskRows(of: { assigneeId: string } | { about: Parent }, w
   return { count, rows: rows.map((t) => ({ ...t, time: t.time?.slice(0, 5) ?? null })) };
 }
 
-/** Notes, completed tasks and, for a deal, stage changes, newest first. */
+/** Notes, completed tasks and, for a deal, stage changes, newest first; only the kinds AI may read. */
 export async function timelineRows(parent: Parent, limit = LIMIT) {
   const [notes, moves] = await Promise.all([
     db
       .select({ at: note.createdAt, author: user.name, kind: note.kind, body: note.body })
       .from(note)
       .leftJoin(user, eq(user.id, note.authorId))
-      .where(and(eq(note[parentColumn[parent.type]], parent.id), ne(note.kind, "analysis")))
+      .where(and(eq(note[parentColumn[parent.type]], parent.id), inArray(note.kind, AI_NOTE_KINDS)))
       .orderBy(desc(note.createdAt))
       .limit(limit),
     parent.type === "deal"

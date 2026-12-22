@@ -783,6 +783,33 @@
     "mcp": "AI: {name}",
     "created": "Utworzono"
   },
+  "received": {
+    "email": "E-mail",
+    "ad_lead": "Lead z reklamy",
+    "sentBy": "{app}, przekazane przez: {name}",
+    "unverified": "Nadawca niepotwierdzony",
+    "organic": "Bez płatnej reklamy",
+    "truncated": "Wiadomość została ucięta. Całość jest w aplikacji {app}.",
+    "showAll": "Pokaż całość",
+    "showLess": "Zwiń",
+    "fields": {
+      "subject": "Temat",
+      "from": "Od",
+      "receivedAt": "Otrzymano",
+      "campaign": "Kampania",
+      "adset": "Zestaw reklam",
+      "ad": "Reklama",
+      "form": "Formularz",
+      "platform": "Platforma",
+      "company": "Firma podana w formularzu",
+      "createdAt": "Wypełniono"
+    },
+    "delete": "Usuń wpis",
+    "deleteTitle": "Usunąć ten wpis?",
+    "deleteBody": "Wpis zniknie na zawsze. Ponowne wysłanie go z drugiej aplikacji już go nie przywróci.",
+    "deleted": "Usunięto wpis",
+    "deleteFrom": "Usuń wpis: {app}, {date}"
+  },
   "deals": {
     "title": "Szanse",
     "add": "Dodaj szansę",
@@ -851,7 +878,7 @@
     "timelineMoved": "{from} → {to}",
     "delete": "Usuń szansę",
     "deleteTitle": "Usunąć szansę {name}?",
-    "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. Tego nie da się cofnąć.",
+    "deleteBody": "Usuniesz szansę razem z notatkami i historią etapów. E-maile i leady przysłane z innych aplikacji zostaną przy osobie. Tego nie da się cofnąć.",
     "deleted": "Usunięto: {name}",
     "section": "Szanse",
     "noDeals": "Nie ma jeszcze szans",

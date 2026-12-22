@@ -1,0 +1,3 @@
+ALTER TABLE "voice_change" DROP CONSTRAINT "voice_change_source_origin_check";--> statement-breakpoint
+ALTER TABLE "external_ref" ADD CONSTRAINT "external_ref_marker_check" CHECK ("external_ref"."erased_at" is null or num_nonnulls("external_ref"."url", "external_ref"."status", "external_ref"."status_at") = 0);--> statement-breakpoint
+ALTER TABLE "voice_change" ADD CONSTRAINT "voice_change_source_origin_check" CHECK ("voice_change"."origin_kind" is not distinct from case "voice_change"."source" when 'api' then 'api_key' when 'connection' then 'connection' when 'mcp' then 'mcp' end);

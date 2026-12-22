@@ -8,7 +8,7 @@ import { RecordingTranscript } from "@/components/insights/speaker-labels";
 import type { ProposalView } from "@/components/proposals/proposal-row";
 import { ProposalsPanel } from "@/components/proposals/proposals-panel";
 import { Badge } from "@/components/ui/badge";
-import { DeleteVoiceNote, RerunExtraction, RetryTranscription } from "@/components/voice-note-actions";
+import { DeleteEntry, RerunExtraction, RetryTranscription } from "@/components/voice-note-actions";
 import { type EXTRACTION_STATUSES, person, type TRANSCRIPT_STATUSES } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
 import { activeFieldsByEntity } from "@/lib/custom-fields";
@@ -95,7 +95,7 @@ export async function VoiceNote({
       time={whenFull}
       marker="contact"
       className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
-      action={<DeleteVoiceNote id={note.id} label={t("voice.deleteFrom", { author, date: whenFull })} />}
+      action={<DeleteEntry kind="voice" id={note.id} label={t("voice.deleteFrom", { author, date: whenFull })} />}
       title={
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{author}</span>

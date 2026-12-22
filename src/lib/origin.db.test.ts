@@ -69,6 +69,7 @@ describe("origin", () => {
     await expect(db.insert(voiceChange).values({ ...row, source: "connection", originKind: "connection" })).rejects.toThrow();
     await expect(db.insert(voiceChange).values({ ...row, source: "connection" })).rejects.toThrow();
     await expect(db.insert(voiceChange).values({ ...row, source: "inline", ...origin })).rejects.toThrow();
+    await expect(db.insert(voiceChange).values({ ...row, source: "mcp", ...origin })).rejects.toThrow();
     await db.insert(voiceChange).values({ ...row, source: "connection", ...origin });
     expect(await voiceChangesFor(personId)).toMatchObject([{ source: "connection", actorName: null, originName: "MailOcean" }]);
   });

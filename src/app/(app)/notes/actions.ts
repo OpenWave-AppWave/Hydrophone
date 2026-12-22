@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { ORIGIN_KINDS } from "@/db/schema";
 import { MAX, noteInput, parseForm } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { addNote, deleteNote, type NoteParent, restoreNote } from "@/lib/notes";
 import { queueAnalyses } from "@/lib/queue";
+import { deleteReceived } from "@/lib/received";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
 
@@ -15,7 +17,7 @@ const UNDO_AAD = "note:undo";
 // Only as long as the Undo toast offers it (8 s), plus a margin for a slow answer.
 const UNDO_MS = 15_000;
 // A note of MAX.note 3-byte characters, JSON-escaped at worst, plus the other fields, in base64.
-const UNDO_TOKEN_MAX = Math.ceil(((MAX.note * 6 + 1_000) * 4) / 3);
+const UNDO_TOKEN_MAX = Math.ceil(((MAX.note * 6 + 3_000) * 4) / 3);
 const undoRow = z.object({
   id: z.uuid(),
   body: z.string(),
@@ -23,6 +25,9 @@ const undoRow = z.object({
   companyId: z.uuid().nullable(),
   dealId: z.uuid().nullable(),
   authorId: z.string().nullable(),
+  originKind: z.enum(ORIGIN_KINDS).nullable(),
+  originId: z.uuid().nullable(),
+  originName: z.string().nullable(),
   createdAt: z.coerce.date(),
   deletedAt: z.number(),
 });
@@ -48,6 +53,14 @@ export async function deleteNoteAction(noteId: string) {
   await queueAnalyses(deleted.purged);
   refresh();
   return { ok: true, undo: encryptSecret(JSON.stringify({ ...deleted.row, deletedAt: Date.now() }), UNDO_AAD) } as const;
+}
+
+export async function deleteReceivedAction(noteId: string) {
+  await requireMember();
+  const id = z.uuid().safeParse(noteId);
+  if (!id.success || !(await withoutQueryValues(deleteReceived(id.data)))) return { ok: false, error: "not_found" } as const;
+  refresh();
+  return { ok: true } as const;
 }
 
 export async function restoreNoteAction(token: string) {

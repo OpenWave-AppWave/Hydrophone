@@ -783,6 +783,33 @@
     "mcp": "AI: {name}",
     "created": "Created"
   },
+  "received": {
+    "email": "Email",
+    "ad_lead": "Ad lead",
+    "sentBy": "{app}, sent by {name}",
+    "unverified": "Sender not verified",
+    "organic": "Not from a paid ad",
+    "truncated": "This message was cut. The full text is in {app}.",
+    "showAll": "Show all",
+    "showLess": "Show less",
+    "fields": {
+      "subject": "Subject",
+      "from": "From",
+      "receivedAt": "Received",
+      "campaign": "Campaign",
+      "adset": "Ad set",
+      "ad": "Ad",
+      "form": "Form",
+      "platform": "Platform",
+      "company": "Company given in the form",
+      "createdAt": "Filled in"
+    },
+    "delete": "Delete entry",
+    "deleteTitle": "Delete this entry?",
+    "deleteBody": "The entry is gone for good. Sending it again from the other app will not bring it back.",
+    "deleted": "Entry deleted",
+    "deleteFrom": "Delete entry: {app}, {date}"
+  },
   "deals": {
     "title": "Deals",
     "add": "Add deal",
@@ -851,7 +878,7 @@
     "timelineMoved": "{from} → {to}",
     "delete": "Delete deal",
     "deleteTitle": "Delete {name}?",
-    "deleteBody": "This deletes the deal with its notes and stage history. It cannot be undone.",
+    "deleteBody": "This deletes the deal with its notes and stage history. Emails and leads sent from other apps stay with the person. It cannot be undone.",
     "deleted": "{name} deleted",
     "section": "Deals",
     "noDeals": "No deals yet",

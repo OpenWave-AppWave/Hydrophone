@@ -6,6 +6,7 @@ import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOptio
 import { END_REASONS } from "../lib/assistant/events";
 import { ENGINES, FALLBACK_REASONS } from "../lib/assistant/realtime";
 import type { Diarization, Insight } from "../lib/insights/schema";
+import type { Received } from "../lib/received";
 import type { ViewConfig } from "../lib/views/config";
 
 export * from "./auth-schema";
@@ -312,7 +313,11 @@ export const dealStageChange = pgTable(
   (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc()), originCheck("deal_stage_change_origin_check", table)],
 );
 
-export const NOTE_KINDS = ["note", "task_done", "voice", "analysis"] as const;
+/** 017: entries a connected app sent, with their facts in `note.received`. */
+export const RECEIVED_KINDS = ["email", "ad_lead"] as const;
+/** The only kinds a language model may read, everywhere (017, FR-017): a new kind stays out until it is added here. */
+export const AI_NOTE_KINDS = ["note", "task_done", "voice"] as const;
+export const NOTE_KINDS = [...AI_NOTE_KINDS, "analysis", ...RECEIVED_KINDS] as const;
 export const TRANSCRIPT_STATUSES = ["pending", "waiting_provider", "done", "failed"] as const;
 export const EXTRACTION_STATUSES = ["none", "pending", "proposed", "applied", "failed", "dismissed"] as const;
 
@@ -354,11 +359,18 @@ export const note = pgTable(
     // 012: a recording: the version of the recording notice the member confirmed (SR-006), and its speaker turns.
     noticeVersion: smallint("notice_version"),
     diarization: jsonb("diarization").$type<Diarization>(),
+    received: jsonb("received").$type<Received>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     ...originColumns(),
   },
   (table) => [
     check("note_kind_check", inList(table.kind, NOTE_KINDS)),
+    check(
+      "note_received_check",
+      sql`(${inList(table.kind, RECEIVED_KINDS)}) = (${table.received} is not null) and (${table.received} is null or (${table.personId} is not null and ${table.originKind} is not null))`,
+    ),
+    // A deal's timeline lists the entries that came with it; they belong to the person.
+    index("note_received_deal_idx").on(sql`(${table.received}->>'dealId')`).where(sql`${table.received} is not null`),
     originCheck("note_origin_check", table),
     check("note_extraction_status_check", inList(table.extractionStatus, EXTRACTION_STATUSES)),
     index("note_task_idx").on(table.taskId),
@@ -475,7 +487,7 @@ export const voiceChange = pgTable(
     check("voice_change_record_type_check", inList(table.recordType, VOICE_RECORD_TYPES)),
     check("voice_change_source_check", inList(table.source, CHANGE_SOURCES)),
     originCheck("voice_change_origin_check", table),
-    check("voice_change_source_origin_check", sql`(${table.source} in ('api', 'connection', 'mcp')) = (${table.originKind} is not null)`),
+    check("voice_change_source_origin_check", sql`${table.originKind} is not distinct from case ${table.source} when 'api' then 'api_key' when 'connection' then 'connection' when 'mcp' then 'mcp' end`),
     check("voice_change_confirmed_via_check", inList(table.confirmedVia, CONFIRMED_VIA)),
     check("voice_change_assistant_check", sql`${table.source} = 'assistant' or (${table.conversationId} is null and ${table.confirmedVia} is null)`),
     index("voice_change_record_idx").on(table.recordId, table.createdAt.desc()),
@@ -745,6 +757,68 @@ export const companyResearch = pgTable(
     check("company_research_locale_check", inList(table.locale, ["pl", "en"])),
     uniqueIndex("company_research_pending_idx").on(table.companyId).where(sql`status = 'pending'`),
     index("company_research_company_idx").on(table.companyId, table.createdAt.desc()),
+  ],
+);
+
+export const CONNECTED_APPS = ["mailocean", "adtsunami"] as const;
+export const CONNECTION_STATES = ["pending", "active", "closed"] as const;
+
+/** 017: a paired app (Ocean Connect); columns as in the shared library's description. Both secrets go when it closes. */
+export const appConnection = pgTable(
+  "app_connection",
+  {
+    // Chosen by the app that pasted the code, the same on both sides.
+    id: uuid("id").primaryKey(),
+    app: text("app", { enum: CONNECTED_APPS }).notNull(),
+    baseUrl: text("base_url").notNull(),
+    state: text("state", { enum: CONNECTION_STATES }).notNull().default("pending"),
+    secretOut: text("secret_out"),
+    secretIn: text("secret_in"),
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    activatedAt: timestamp("activated_at"),
+    closedAt: timestamp("closed_at"),
+    lastSuccessAt: timestamp("last_success_at"),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at"),
+  },
+  (table) => [
+    check("app_connection_app_check", inList(table.app, CONNECTED_APPS)),
+    check("app_connection_state_check", inList(table.state, CONNECTION_STATES)),
+    check("app_connection_secrets_check", sql`${table.state} <> 'closed' or num_nonnulls(${table.secretOut}, ${table.secretIn}) = 0`),
+    uniqueIndex("app_connection_active_idx").on(table.app).where(sql`state = 'active'`),
+  ],
+);
+
+export const LINKED_TYPES = ["person", "deal", "note"] as const;
+
+/**
+ * 017: which record of a connected app is which record here. `erased_at`: a marker; the record was deleted here, so
+ * sending it again is refused. The trigger `external_ref_erase` (migration 0022) sets it on every delete of a person,
+ * deal or note, whatever part of the app deletes.
+ */
+export const externalRef = pgTable(
+  "external_ref",
+  {
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => appConnection.id),
+    remoteType: text("remote_type").notNull(),
+    remoteId: text("remote_id").notNull(),
+    localType: text("local_type", { enum: LINKED_TYPES }).notNull(),
+    localId: uuid("local_id").notNull(),
+    url: text("url"),
+    status: jsonb("status"),
+    statusAt: timestamp("status_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    erasedAt: timestamp("erased_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.remoteType, table.remoteId] }),
+    check("external_ref_local_type_check", inList(table.localType, LINKED_TYPES)),
+    check("external_ref_marker_check", sql`${table.erasedAt} is null or num_nonnulls(${table.url}, ${table.status}, ${table.statusAt}) = 0`),
+    index("external_ref_local_idx").on(table.localType, table.localId),
   ],
 );
 
