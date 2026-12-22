@@ -592,7 +592,7 @@ async function assistantChat(res, sent) {
   const step = turn.filter((m) => m.role === "assistant" && m.tool_calls).length;
   const results = turn.filter((m) => m.role === "tool").map(toolData);
   const earlier = messages.slice(0, lastUser).flatMap((m) => (m.tool_calls ?? []).map((c) => c.function.name));
-  const page = /^Page: .* \(([PCD]\d+)\)/m.exec(messages[0]?.content ?? "")?.[1] ?? null;
+  const page = /^Page: the \w+ ([PCD]\d+) /m.exec(messages[0]?.content ?? "")?.[1] ?? null;
   const answer = sent.tool_choice === "none" ? null : assistantStep(text, step, results, earlier, page);
   const content = typeof answer === "string" ? answer : answer === null ? "Tyle wiem." : null;
   const message = { role: "assistant", content, ...(Array.isArray(answer) && { tool_calls: answer }) };

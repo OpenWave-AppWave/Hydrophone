@@ -17,7 +17,7 @@ describe("assistantMessages (FR-010, SR-004)", () => {
     expect(system).toContain("Language: Polish.");
     expect(system).toContain("Today: 2026-12-19 (Saturday), Europe/Warsaw.");
     expect(system).toContain("Member: Anna.");
-    expect(system).toMatch(/^Page: Acme \(C1\)/m);
+    expect(system).toMatch(/^Page: the company C1 —/m);
     expect(system).toContain('<tool_data untrusted="true">');
     expect(messages.at(-1)).toEqual({ role: "user", content: "Kto tam jest kontaktem?" });
   });

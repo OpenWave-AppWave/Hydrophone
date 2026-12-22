@@ -64,6 +64,8 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
 **Other Ocean apps**
 - Connect with your team's MailOcean and ADTsunami: a one-time code made in one app, pasted in the other. Either side can
   test and end the connection.
+- A lead sent from there becomes a person, a deal and a timeline entry at once, with the email or the form answers.
+  People are matched by email; what you already know about them is never overwritten.
 
 **API and AI assistants**
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end

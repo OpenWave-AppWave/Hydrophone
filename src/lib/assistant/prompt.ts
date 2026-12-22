@@ -28,7 +28,8 @@ export function systemPrompt(state: Pick<ConversationState, "locale" | "memberNa
     `Language: ${LANGUAGES[state.locale]}.`,
     `Today: ${today} (${weekday("en", today)}), Europe/Warsaw.`,
     `Member: ${plain(state.memberName.split(" ")[0] ?? "")}.`,
-    ...(state.page && page ? [`Page: ${plain(state.page.label)} (${page}) — "this", "here" and "the meeting" mean this record unless the member names another.`] : []),
+    // Not its name: that may come from outside (017), and belongs in a tool's data.
+    ...(state.page && page ? [`Page: the ${state.page.type} ${page} — "this", "here" and "the meeting" mean this record unless the member names another.`] : []),
   ];
   return `${SYSTEM}\n\n${lines.join("\n")}`;
 }

@@ -802,7 +802,7 @@
     "openExisting": "Otwórz: {name}",
     "delete": "Usuń osobę",
     "deleteTitle": "Usunąć osobę {name}?",
-    "deleteBody": "Osoba zostanie usunięta razem ze wszystkimi notatkami. Tego nie można cofnąć.",
+    "deleteBody": "Osoba zostanie usunięta razem ze wszystkimi notatkami. Jej nazwisko wpisane w notatkach innych rekordów zostanie. Tego nie można cofnąć.",
     "deleted": "Usunięto: {name}"
   },
   "companies": {
@@ -966,7 +966,8 @@
       "ad": "Reklama",
       "form": "Formularz",
       "platform": "Platforma",
-      "company": "Firma podana w formularzu",
+      "company": "Podana firma",
+      "amount": "Kwota w aplikacji źródłowej",
       "createdAt": "Wypełniono"
     },
     "delete": "Usuń wpis",

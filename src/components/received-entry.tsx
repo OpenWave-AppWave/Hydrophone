@@ -12,10 +12,10 @@ import type { Received } from "@/lib/received";
 export async function ReceivedEntry({ id, createdAt, time, app, received, body }: { id: string; createdAt: Date; time: string; app: string; received: Received; body: string | null }) {
   const [t, format] = await Promise.all([getTranslations("received"), getFormatter()]);
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
-  const fact = (key: "subject" | "from" | "receivedAt" | "campaign" | "adset" | "ad" | "form" | "platform" | "company" | "createdAt", value: ReactNode, wide = false) => (value ? [{ key, label: t(`fields.${key}`), value, wide }] : []);
+  const fact = (key: "subject" | "from" | "receivedAt" | "campaign" | "adset" | "ad" | "form" | "platform" | "company" | "amount" | "createdAt", value: ReactNode, wide = false) => (value ? [{ key, label: t(`fields.${key}`), value, wide }] : []);
   const items =
     received.type === "email"
-      ? [...fact("subject", received.subject, true), ...fact("from", received.from), ...fact("receivedAt", when(received.receivedAt))]
+      ? [...fact("subject", received.subject, true), ...fact("from", received.from), ...fact("receivedAt", when(received.receivedAt)), ...fact("company", received.company), ...fact("amount", received.amount)]
       : [
           ...fact("campaign", received.campaign),
           ...fact("adset", received.adset),
@@ -23,6 +23,7 @@ export async function ReceivedEntry({ id, createdAt, time, app, received, body }
           ...fact("form", received.form),
           ...fact("platform", received.platform),
           ...fact("company", received.company),
+          ...fact("amount", received.amount),
           ...fact("createdAt", when(received.createdAt)),
           ...received.answers.map((a, i) => ({ key: `answer-${i}`, label: <span className="[overflow-wrap:anywhere]">{a.question}</span>, value: a.answer || "—", wide: true })),
         ];

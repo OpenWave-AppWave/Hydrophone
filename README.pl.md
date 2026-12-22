@@ -66,6 +66,8 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
 **Inne aplikacje Ocean**
 - Połączenie z MailOcean i ADTsunami Twojego zespołu: jednorazowy kod z jednej aplikacji wklejasz w drugiej. Każda strona
   może połączenie sprawdzić i zakończyć.
+- Wysłany stamtąd lead od razu staje się osobą, szansą i wpisem na osi czasu, z e-mailem albo odpowiedziami z formularza.
+  Osoby dopasowujemy po e-mailu; tego, co już o nich wiecie, nic nie nadpisze.
 
 **API i asystenci AI**
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę

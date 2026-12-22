@@ -49,7 +49,7 @@ describe("/api/v1", () => {
       "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],
       "@/lib/origin": ["originOf"],
       "@/lib/crm-constants": ["CURRENCIES", "CUSTOM_ENTITIES", "CUSTOM_TYPES", "MAX_AMOUNT_MINOR", "MAX_FIELDS", "STAGE_KINDS"],
-      "@/lib/crm-input": ["companyInput", "dealInput", "fullName", "MAX", "nip", "noteInput", "personInput", "taskInput"],
+      "@/lib/crm-input": ["companyInput", "dealInput", "email", "fullName", "MAX", "nip", "noteInput", "personInput", "taskInput"],
       "@/lib/custom-fields": ["activeFields", "checkCustom", "customFormValues"],
       "@/lib/extraction/context": ["changedFields", "currentValues", "duplicates", "matching"],
       "@/lib/extraction/schema": ["FIELDS", "TARGET_TYPE"],
@@ -61,6 +61,7 @@ describe("/api/v1", () => {
       "@/lib/deals": ["createDeal", "updateDeal"],
       "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
       "@/lib/notes": ["addNote"],
+      "@/lib/received": ["saveReceived"],
       "@/lib/pipelines": ["activePipelines", "defaultStage", "lockStage"],
     };
     const OWN = /^(\.\.?\/|@\/lib\/(ocean|connect|api)\/|zod$|drizzle-orm|node:crypto$)/;

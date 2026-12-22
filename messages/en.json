@@ -802,7 +802,7 @@
     "openExisting": "Open {name}",
     "delete": "Delete person",
     "deleteTitle": "Delete {name}?",
-    "deleteBody": "This deletes the person and all their notes. It cannot be undone.",
+    "deleteBody": "This deletes the person and all their notes. Their name written in the notes of other records stays. It cannot be undone.",
     "deleted": "{name} deleted"
   },
   "companies": {
@@ -966,7 +966,8 @@
       "ad": "Ad",
       "form": "Form",
       "platform": "Platform",
-      "company": "Company given in the form",
+      "company": "Company given",
+      "amount": "Amount in the source app",
       "createdAt": "Filled in"
     },
     "delete": "Delete entry",

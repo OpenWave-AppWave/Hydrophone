@@ -1,5 +1,5 @@
 import en from "../messages/en.json" with { type: "json" };
-import { createMember, expect, hitHeight, signIn, sql, test, wcagViolations } from "./fixtures";
+import { createMember, expect, hitHeight, signIn, sql, tag, test, wcagViolations } from "./fixtures";
 
 const t = en.integrations.ocean;
 const named = (text: string, name = "MailOcean") => text.replaceAll("{name}", name);
@@ -59,6 +59,43 @@ test("two Ocean apps connect with a code from either side, talk and disconnect",
 
   await page.goto("/team");
   await expect(page.getByRole("row").filter({ hasText: "Ocean app connected" }).first()).toBeVisible();
+});
+
+// 017 (US2): what the other app sends is a person, a deal and an entry at once.
+test("a lead sent by MailOcean opens as a person with a deal and the reply", async ({ page }) => {
+  const n = tag();
+  sql("delete from external_ref; delete from app_connection; delete from connection_code");
+  await signIn(page, createMember("oceanlead"));
+  await page.goto("/integrations#ocean");
+  const app = page.getByRole("region", { name: "MailOcean", exact: true });
+  await app.getByLabel(named(t.theirAddress)).fill("http://fake-ai:3006");
+  await app.getByRole("button", { name: `${t.make}: MailOcean` }).click();
+  expect(await fake("join", { app: "mailocean", code: await app.getByRole("textbox", { name: named(t.codeNamed) }).inputValue() })).toEqual({ status: 200, error: null });
+
+  const { body: options } = await fake("emit", { type: "options.get", data: { kind: "deals" } });
+  const pipeline = options.result.pipelines.find((p: { name: string }) => p.name === "Sprzedaż");
+  const lead = {
+    ref: { type: "contact", id: `contact-${n}` },
+    url: `http://fake-ai:3006/contacts/${n}`,
+    person: { name: `Łucja Wysłana${n}`, email: `lucja.${n}@klient.example`, phone: null, company: "Ogrody Żółć", title: null },
+    target: { pipelineId: pipeline.id, stageId: pipeline.stages[0].id, ownerId: null },
+    deal: { title: `Odpowiedź: Łucja Wysłana${n}`, amountMinor: 120000, currency: "PLN" },
+    attribution: null,
+    answers: [],
+    email: { id: `reply-${n}`, subject: "Re: oferta", from: `lucja.${n}@klient.example`, receivedAt: "2026-12-20T10:00:00Z", body: `Proszę o ofertę ${n}`, truncated: false, verified: true },
+  };
+  const { status, body } = await fake("emit", { type: "record.send", data: lead, actor: { name: "Anna Testowa", email: "anna@firma.example" } });
+  expect([status, body.status, body.result.created]).toEqual([200, "applied", { person: true, deal: true }]);
+  expect((await fake("emit", { type: "record.send", data: lead, actor: null })).body.result).toMatchObject({ deal: { id: body.result.deal.id }, created: { person: false, deal: false } });
+
+  await page.goto(new URL(body.result.deal.url).pathname);
+  await expect(page.getByRole("heading", { level: 1, name: lead.deal.title })).toBeVisible();
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline.getByRole("listitem").filter({ hasText: "Re: oferta" })).toHaveCount(1);
+  for (const text of [`Proszę o ofertę ${n}`, "MailOcean, sent by Anna Testowa", "Ogrody Żółć"]) await expect(timeline).toContainText(text);
+  await page.goto(new URL(body.result.person.url).pathname);
+  await expect(page.getByRole("heading", { level: 1, name: `Łucja Wysłana${n}` })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Timeline" })).toContainText("Created MailOcean");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
