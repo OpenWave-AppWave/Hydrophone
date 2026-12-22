@@ -136,7 +136,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
   const errorText = useOceanError();
   const toast = useToast();
   const router = useRouter();
-  const [made, setMade] = useState<{ code: string; address: string; expiresAt: Date } | null>(null);
+  const [made, setMade] = useState<{ code: string; address: string; worksFor: string; expiresAt: Date } | null>(null);
   const [making, startMaking] = useTransition();
   const [codeError, setCodeError] = useState<string>();
   const [address, setAddress] = useState("");
@@ -178,7 +178,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
               <span className="text-sm">{t("code")}</span>
               <CopyField value={made.code} label={t("codeNamed", { name })} />
             </div>
-            <p className="text-xs text-muted-foreground">{t("codeUntil", { name, time: format.dateTime(made.expiresAt, { timeStyle: "short" }) })}</p>
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("codeUntil", { name, address: made.worksFor, time: format.dateTime(made.expiresAt, { timeStyle: "short" }) })}</p>
           </div>
         )}
         <FormMessage error={codeError} />

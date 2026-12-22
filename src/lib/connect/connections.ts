@@ -48,8 +48,8 @@ export async function ask<T extends EventType>(peer: Peer, type: T, data: EventD
   return classify(type, await postEvent(client, peer, id, event.body));
 }
 
-/** Makes a code for one app and the address to paste with it; earlier unused codes for that app stop working. */
-export async function createCode(memberId: string, sessionId: string, app: string): Promise<Result<{ code: string; address: string; expiresAt: Date }>> {
+/** Makes a code that only the app at `theirAddress` can use, and our address to paste with it; earlier unused codes for that app stop working. */
+export async function createCode(memberId: string, sessionId: string, app: string, theirAddress: string): Promise<Result<{ code: string; address: string; worksFor: string; expiresAt: Date }>> {
   const parsed = peerApp.safeParse(app);
   if (!parsed.success) return { ok: false, error: "invalid" };
   const ownUrl = OWN_URL;
@@ -64,7 +64,7 @@ export async function createCode(memberId: string, sessionId: string, app: strin
     if (await activeId(tx, parsed.data)) return { ok: false, error: "already_connected" };
     await tx.delete(connectionCode).where(eq(connectionCode.app, parsed.data));
     await tx.insert(connectionCode).values({ hash, app: parsed.data, baseUrl, createdById: memberId, expiresAt });
-    return { ok: true, code, address: ownUrl, expiresAt };
+    return { ok: true, code, address: ownUrl, worksFor: baseUrl, expiresAt };
   });
 }
 

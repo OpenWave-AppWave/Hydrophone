@@ -223,7 +223,7 @@
       "addressNamed": "Adres Hydrophone dla {name}",
       "code": "Kod połączenia",
       "codeNamed": "Kod połączenia dla {name}",
-      "codeUntil": "Działa raz, do {time}. Po połączeniu odśwież stronę i sprawdź, czy adres przy {name} jest właściwy. Jeśli nie, rozłącz.",
+      "codeUntil": "Działa raz, tylko dla {address}, do {time}. Po połączeniu odśwież stronę, żeby zobaczyć tu {name}.",
       "haveCode": "Mam kod z {name}",
       "theirAddress": "Adres {name}",
       "theirAddressHelp": "Tak jak widzisz go w przeglądarce, np. https://aplikacja.przyklad.pl. Kod utworzony tutaj zadziała tylko dla tego adresu.",

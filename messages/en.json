@@ -223,7 +223,7 @@
       "addressNamed": "Hydrophone's address for {name}",
       "code": "Connection code",
       "codeNamed": "Connection code for {name}",
-      "codeUntil": "Works once, until {time}. After connecting, refresh this page and check that the address shown for {name} is right. If not, disconnect.",
+      "codeUntil": "Works once, only for {address}, until {time}. After connecting, refresh this page to see {name} here.",
       "haveCode": "I have a code from {name}",
       "theirAddress": "Address of {name}",
       "theirAddressHelp": "As you see it in the browser, for example https://app.example.com. A code created here works only for this address.",
