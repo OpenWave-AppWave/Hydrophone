@@ -65,6 +65,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`run.ts`), the page view (`read.ts`) and speaker labels of recorded conversations (`labels.ts`). Recordings upload
   to `src/app/api/recordings` (streamed, notice version required) and are diarized in the `transcribe-conversation`
   queue; the browser side is `components/recorder/conversation-*.tsx`, `notice-dialog.tsx`, `upload-recording.tsx`.
+- `src/lib/crm-read.ts`: the CRM read queries for callers that are not pages (search, record facts, lists, timeline,
+  stored analysis): plain data with ids. The assistant's read tools add refs and cards on top.
 - `src/lib/assistant`: the voice assistant (014), shared with 015: the tool allow-list (`tools.ts`, `define.ts`,
   `reads.ts`, `briefs.ts`, `nav.ts`, `changes.ts`, refs in `refs.ts`), the pending change and its confirmation
   (`confirm.ts`, the only writer), the in-memory conversation store (`conversations.ts`; shortcut: single web container,

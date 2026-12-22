@@ -1,13 +1,14 @@
-import { and, asc, eq, lt, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { deal, note, person, pipelineStage } from "@/db/schema";
+import { deal, note, pipelineStage } from "@/db/schema";
 import { defineTool, hrefFor, type ToolCtx } from "@/lib/assistant/define";
 import type { AssistantCard } from "@/lib/assistant/events";
-import { companyDescription, cut, dealList, insightOf, lastNote, recordFacts, taskList, unknownRef } from "@/lib/assistant/reads";
+import { dealList, recordFacts, taskList, unknownRef } from "@/lib/assistant/reads";
 import { refArg, refOf, resolve } from "@/lib/assistant/refs";
 import { fullName } from "@/lib/crm-input";
+import { companyDescription, contactsOf, cut, insightOf, lastNote, quietDeals } from "@/lib/crm-read";
 import { db, withoutQueryValues } from "@/lib/db";
-import { warsawMidnight, warsawToday } from "@/lib/warsaw";
+import { warsawToday } from "@/lib/warsaw";
 
 /**
  * 014 (FR-028, FR-029): the spoken briefs, composed from the read helpers; read-only, never starting an analysis or
@@ -21,25 +22,12 @@ const section = (key: string, count: number, items: { type: "person" | "company"
   items: items.map((i) => ({ href: hrefFor(i), label: cut(i.label), ...(i.detail && { detail: cut(i.detail) }) })),
 });
 
-/** The member's open deals whose newest conversation note is older than 14 days, or that have none: oldest first. */
-async function quietDeals(ctx: ToolCtx) {
-  const last = sql<Date | null>`(select max(n.created_at) from note n where n.deal_id = ${deal.id} and n.kind in ('note', 'voice'))`;
-  const since = new Date(warsawMidnight(warsawToday(ctx.now)).getTime() - QUIET_DAYS * 86_400_000);
-  return db
-    .select({ id: deal.id, title: deal.title, last })
-    .from(deal)
-    .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
-    .where(and(eq(pipelineStage.kind, "open"), eq(deal.ownerId, ctx.memberId), or(sql`${last} is null`, lt(last, since))))
-    .orderBy(sql`${last} asc nulls first`, asc(deal.createdAt))
-    .limit(5);
-}
-
 async function morning(ctx: ToolCtx) {
   const [today, overdue, closing, quiet, [{ waiting }]] = await Promise.all([
     taskList(ctx, "today"),
     taskList(ctx, "overdue"),
     dealList(ctx, and(eq(pipelineStage.kind, "open"), eq(deal.ownerId, ctx.memberId), sql`${deal.expectedClose} between date_trunc('week', ${warsawToday(ctx.now)}::date)::date and (date_trunc('week', ${warsawToday(ctx.now)}::date) + interval '6 days')::date`), "close"),
-    quietDeals(ctx),
+    quietDeals(ctx.memberId, ctx.now, QUIET_DAYS),
     db.select({ waiting: sql<number>`count(*)::int` }).from(note).where(and(eq(note.kind, "voice"), eq(note.extractionStatus, "proposed"))),
   ]);
   const data = {
@@ -54,7 +42,7 @@ async function morning(ctx: ToolCtx) {
     kind: "brief",
     rows: [{ field: "voiceWaiting", value: String(waiting) }],
     sections: [
-      section("tasksToday", today.data.count, today.rows.map((t) => ({ type: "task", id: t.id, label: t.title, detail: t.time?.slice(0, 5) }))),
+      section("tasksToday", today.data.count, today.rows.map((t) => ({ type: "task", id: t.id, label: t.title, detail: t.time }))),
       section("tasksOverdue", overdue.data.count, overdue.rows.map((t) => ({ type: "task", id: t.id, label: t.title, detail: t.due }))),
       section("dealsClosing", closing.data.count, closing.rows.map((d) => ({ type: "deal", id: d.id, label: d.title, detail: d.expectedClose }))),
       section("dealsQuiet", quiet.length, quiet.map((d) => ({ type: "deal", id: d.id, label: d.title, detail: d.last ? new Date(d.last).toISOString().slice(0, 10) : null }))),
@@ -69,7 +57,7 @@ async function meeting(ctx: ToolCtx, entry: { type: "person" | "company" | "deal
   const companyId = entry.type === "company" ? entry.id : (facts.companyId ?? null);
   const dealWhere = and(eq(pipelineStage.kind, "open"), entry.type === "deal" ? eq(deal.id, entry.id) : entry.type === "person" ? eq(deal.personId, entry.id) : eq(deal.companyId, entry.id));
   const [contacts, deals, last, tasks, insight, description] = await Promise.all([
-    companyId ? db.select({ id: person.id, firstName: person.firstName, lastName: person.lastName, title: person.title }).from(person).where(eq(person.companyId, companyId)).orderBy(asc(person.lastName)).limit(5) : [],
+    companyId ? contactsOf(companyId) : [],
     entry.type === "deal" ? null : dealList(ctx, dealWhere, "close", 5),
     lastNote(entry),
     taskList(ctx, "all_open", entry, 5),
