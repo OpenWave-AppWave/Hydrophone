@@ -1,5 +1,5 @@
-import { desc, inArray, lte, sql } from "drizzle-orm";
-import { company, deal, person, user } from "@/db/schema";
+import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { company, deal, externalRef, person, user } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { company as companyName, isLegalEntity, pii, safe, type Subject } from "@/lib/ocean/pii";
@@ -36,6 +36,9 @@ export async function peopleAround(links: Link[]) {
         db.select().from(ranked).where(lte(ranked.rank, MAX_PEOPLE)).orderBy(ranked.rank),
       ])
     : [[], []];
+  // Names their leads were sent with: a deal's title may hold one the person does not have here.
+  const contacts = own.map((p) => p.id);
+  const sentAs = contacts.length ? await db.select({ id: externalRef.localId, name: sql<string | null>`${externalRef.status}->>'name'` }).from(externalRef).where(and(eq(externalRef.localType, "person"), inArray(externalRef.localId, contacts), isNotNull(externalRef.status))) : [];
   const members: Subject[] = (await db.select({ id: user.id, name: user.name }).from(user).orderBy(desc(user.createdAt)).limit(MAX_PEOPLE)).map((m) => ({ id: `member:${m.id}`, name: m.name }));
 
   const people = new Map([...own, ...colleagues].map((p) => [p.id, p]));
@@ -45,7 +48,7 @@ export async function peopleAround(links: Link[]) {
 
   const personSubject = (id: string): Subject[] => {
     const p = people.get(id);
-    return p ? [{ id, name: fullName(p), email: p.email, phone: p.phone }] : [];
+    return p ? [{ id, name: fullName(p), email: p.email, phone: p.phone }, ...sentAs.flatMap((s) => (s.id === id && s.name && s.name !== fullName(p) ? [{ id, name: s.name }] : []))] : [];
   };
   const companySubject = (id: string): Subject[] => {
     const c = companies.get(id);

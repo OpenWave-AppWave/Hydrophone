@@ -206,8 +206,8 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
 ```
 
 - `GET /api/v1/openapi.json` opisuje wszystkie ścieżki (bez klucza).
-- Klucz bez dostępu do danych osobowych dostaje odpowiedzi bez nazwisk, danych kontaktowych, pól własnych i treści
-  notatek. Nazwy firm oraz tytuły szans i zadań są wysyłane zawsze.
+- Klucz bez dostępu do danych osobowych dostaje odpowiedzi bez nazwisk, tytułów szans, danych kontaktowych, pól własnych i treści
+  notatek. Nazwy firm i tytuły zadań są wysyłane zawsze.
 - Kwoty to liczby całkowite w najmniejszej jednostce waluty (`amountMinor`), daty są w ISO i w UTC, a listy kontynuuje
   `nextCursor`.
 - `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz. `PATCH` wymaga

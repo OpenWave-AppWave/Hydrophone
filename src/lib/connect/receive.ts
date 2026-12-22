@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { type ConnectedApp, deal, externalRef, person, user, voiceChange } from "@/db/schema";
+import { z } from "zod";
+import { type ConnectedApp, deal, externalRef, person, pipelineStage, user, voiceChange } from "@/db/schema";
 import { CURRENCIES, MAX_AMOUNT_MINOR } from "@/lib/crm-constants";
 import { email as emailInput, MAX, type PersonInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
@@ -7,7 +8,7 @@ import { createDeal } from "@/lib/deals";
 import { changedFields, currentValues } from "@/lib/extraction/context";
 import { cut, type EventData, type EventResult, fromMinor, sameOrigin } from "@/lib/ocean/contract";
 import { type Actor, originOf } from "@/lib/origin";
-import { createPerson, updatePerson } from "@/lib/people";
+import { createPerson, type SentAs, updatePerson } from "@/lib/people";
 import { activePipelines } from "@/lib/pipelines";
 import { type ReceivedAdLead, type ReceivedEmail, saveReceived } from "@/lib/received";
 import type { Tx } from "@/lib/team";
@@ -16,6 +17,8 @@ import { client } from "./peer";
 
 /** 017 (US2): a lead another Ocean app sends becomes a person, a deal and an entry on the timeline. */
 export const APP_NAMES: Record<ConnectedApp, string> = { mailocean: "MailOcean", adtsunami: "ADTsunami" };
+/** The one kind of record each app sends: a person link is known by the id alone. */
+const SENDS: Record<ConnectedApp, string> = { mailocean: "contact", adtsunami: "lead" };
 export type Sender = { id: string; app: ConnectedApp; baseUrl: string };
 
 const recordUrl = (path: "people" | "deals", id: string) => new URL(`/${path}/${id}`, process.env.BETTER_AUTH_URL).href;
@@ -47,6 +50,9 @@ function personOf({ person: given }: Lead): PersonInput | null {
   return { firstName: cut(first, MAX.name), lastName: cut(last.join(" "), MAX.name) || null, email: address, phone, title: oneLine(given.title, MAX.title) || null, companyId: null };
 }
 
+/** Whether the lead gives the name the person has here: an address can be shared, or typed in by a stranger. */
+const sameName = (given: PersonInput, held: { firstName: string | null }) => given.firstName.toLowerCase() === held.firstName?.toLowerCase();
+
 /** False: the person was deleted a moment ago. */
 async function fillGaps(tx: Tx, id: string, given: PersonInput, actor: Actor): Promise<boolean> {
   const before = await currentValues(tx, "person", id, true);
@@ -54,11 +60,10 @@ async function fillGaps(tx: Tx, id: string, given: PersonInput, actor: Actor): P
   const held = before.raw as Record<keyof PersonInput, string | null>;
   const input: PersonInput = {
     firstName: held.firstName!,
-    // A last name only for the same first name: the address may be shared.
-    lastName: held.lastName ?? (given.firstName.toLowerCase() === held.firstName!.toLowerCase() ? given.lastName : null),
+    lastName: held.lastName ?? (sameName(given, held) ? given.lastName : null),
     email: held.email ?? given.email,
-    phone: held.phone ?? given.phone,
-    title: held.title ?? given.title,
+    phone: held.phone ?? (sameName(given, held) ? given.phone : null),
+    title: held.title ?? (sameName(given, held) ? given.title : null),
     companyId: held.companyId,
   };
   if (!Object.entries(input).some(([field, value]) => value !== held[field as keyof PersonInput])) return true;
@@ -73,7 +78,7 @@ async function fillGaps(tx: Tx, id: string, given: PersonInput, actor: Actor): P
 /** By the address, else a new one; a phone or a name never decide (FR-011). */
 async function findOrCreate(tx: Tx, given: PersonInput, actor: Actor): Promise<Known> {
   if (given.email) {
-    const [known] = await tx.select({ id: person.id }).from(person).where(eq(person.email, given.email)).for("no key update");
+    const [known] = await tx.select({ id: person.id }).from(person).where(eq(person.email, given.email)).for("update");
     if (known) return { id: known.id, created: false };
   }
   const saved = await createPerson(actor, given, tx);
@@ -90,7 +95,7 @@ async function findOrCreate(tx: Tx, given: PersonInput, actor: Actor): Promise<K
  */
 export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: string | null, occurredAt: string): Promise<Reply<EventResult<"record.send">>> {
   const { ref } = data;
-  if (ref.type !== "lead" && ref.type !== "contact") return refused(400, "invalid");
+  if (ref.type !== SENDS[from.app]) return refused(400, "invalid");
   // Two events about one record wait for each other, so it never gets two deals (FR-013).
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ocean_ref:${from.id}:${ref.type}:${ref.id}`}, 0))`);
   const links = await tx
@@ -105,26 +110,31 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
 
   const actor = { memberId: null, origin: { kind: "connection", id: from.id, name: APP_NAMES[from.app] } } satisfies Actor;
   const { target } = data;
+  const uuid = (value: string) => z.uuid().safeParse(value).success;
+  // Only where `dealOptions` offers: a lead does not arrive already won.
+  const [stage] = uuid(target.stageId) && uuid(target.pipelineId) ? await tx.select({ kind: pipelineStage.kind }).from(pipelineStage).where(eq(pipelineStage.id, target.stageId)) : [];
+  if (!knownDeal && stage?.kind !== "open") return refused(409, "target_missing");
+  // The deal before the person, as a member's save locks them.
+  if (knownDeal && !(await tx.select({ id: deal.id }).from(deal).where(eq(deal.id, knownDeal.localId)).for("key share")).length) return refused(409, "erased_here");
   const who = knownPerson ? { id: knownPerson.localId, created: false } : await findOrCreate(tx, given, actor);
   if (!who.created && !(await fillGaps(tx, who.id, given, actor))) {
     if (knownPerson) return refused(409, "erased_here");
     throw new Error("the person of a lead was deleted meanwhile");
   }
 
+  const name = [given.firstName, given.lastName].filter(Boolean).join(" ");
   const company = oneLine(data.person.company) || null;
   // An amount in a currency the app does not hold (or too large for it) is only told in the entry.
   const { amountMinor, currency } = data.deal;
   const held = (amountMinor ?? 0) <= MAX_AMOUNT_MINOR ? CURRENCIES.find((c) => c === currency) : undefined;
   const amount = amountMinor !== null && currency && !held ? `${fromMinor(amountMinor, currency) ?? amountMinor} ${currency}` : null;
+  const title = oneLine(data.deal.title, MAX.title) || given.firstName;
   let what: Known;
-  if (knownDeal) {
-    const [there] = await tx.select({ id: deal.id }).from(deal).where(eq(deal.id, knownDeal.localId)).for("key share");
-    if (!there) return refused(409, "erased_here");
-    what = { id: there.id, created: false };
-  } else {
+  if (knownDeal) what = { id: knownDeal.localId, created: false };
+  else {
     const saved = await createDeal(
       actor,
-      { title: oneLine(data.deal.title, MAX.title) || given.firstName, amount: held ? amountMinor : null, currency: held ?? "PLN", pipelineId: target.pipelineId, stageId: target.stageId, ownerId: target.ownerId, companyId: null, personId: who.id, expectedClose: null, lostReason: null },
+      { title, amount: held ? amountMinor : null, currency: held ?? "PLN", pipelineId: target.pipelineId, stageId: target.stageId, ownerId: target.ownerId, companyId: null, personId: who.id, expectedClose: null, lostReason: null },
       tx,
     );
     // The stage was archived or the owner left since the window was opened.
@@ -133,7 +143,10 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
   }
 
   const url = leadsThere(data.url, from.baseUrl) ? data.url : null;
-  const common = { dealId: what.id, sentBy: oneLine(sentBy) || null, company, amount };
+  // Matched by address, but under another name: a member has to see who wrote (and that the phone was not taken over).
+  const [there] = who.created ? [] : await tx.select({ firstName: person.firstName }).from(person).where(eq(person.id, who.id));
+  const writer = there && !sameName(given, there) ? [name, given.phone].filter(Boolean).join(", ") : null;
+  const common = { dealId: what.id, sentBy: oneLine(sentBy) || null, company, amount, writer };
   const entry: ReceivedEmail | ReceivedAdLead | null =
     data.email && !linkOf("email")
       ? { type: "email", ...common, subject: oneLine(data.email.subject, 1000), from: oneLine(data.email.from, 500), receivedAt: dateOr(data.email.receivedAt, occurredAt), verified: data.email.verified, truncated: data.email.truncated }
@@ -157,8 +170,8 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
   await tx
     .insert(externalRef)
     .values([
-      { connectionId: from.id, remoteType: "person", remoteId: ref.id, localType: "person", localId: who.id, url },
-      { connectionId: from.id, remoteType: ref.type, remoteId: ref.id, localType: "deal", localId: what.id, url },
+      { connectionId: from.id, remoteType: "person", remoteId: ref.id, localType: "person", localId: who.id, url, status: { name } satisfies SentAs },
+      { connectionId: from.id, remoteType: ref.type, remoteId: ref.id, localType: "deal", localId: what.id, url, status: { title } satisfies SentAs },
       ...(noteId && data.email ? [{ connectionId: from.id, remoteType: "email", remoteId: data.email.id, localType: "note" as const, localId: noteId, url }] : []),
     ])
     .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: { url: sql`excluded.url` }, setWhere: sql`${externalRef.erasedAt} is null` });

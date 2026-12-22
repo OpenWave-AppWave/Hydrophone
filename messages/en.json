@@ -275,7 +275,7 @@
         "propose": "Propose changes"
       },
       "scopeHelp": {
-        "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, and team members' names. Without it they are left out. Company names and the titles of deals and tasks are always sent.",
+        "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, team members' names, and deal titles, which may hold names. Without it they are left out. Company names and task titles are always sent.",
         "write": "People, companies, deals, tasks and notes. Never deleting or settings.",
         "propose": "Nothing changes until somebody on the team approves it."
       },
@@ -968,6 +968,7 @@
       "platform": "Platform",
       "company": "Company given",
       "amount": "Amount in the source app",
+      "writer": "Given details (not as in the CRM)",
       "createdAt": "Filled in"
     },
     "delete": "Delete entry",

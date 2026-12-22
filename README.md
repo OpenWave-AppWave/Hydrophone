@@ -200,8 +200,8 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
 ```
 
 - `GET /api/v1/openapi.json` describes every route (no key needed).
-- A key without access to personal data gets answers without names, contact details, custom fields and note text.
-  Company names and the titles of deals and tasks are always sent.
+- A key without access to personal data gets answers without names, deal titles, contact details, custom fields and note text.
+  Company names and task titles are always sent.
 - Amounts are whole numbers in the currency's smallest unit (`amountMinor`), dates are ISO in UTC, lists continue with
   `nextCursor`.
 - `POST` needs an `Idempotency-Key` header: the same request sent again applies once. `PATCH` needs the `version` you

@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { company, deal, externalRef, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { eraseTokens } from "@/lib/connect/tokens";
@@ -114,24 +115,30 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
 
 /** What stands in a deal's title where a deleted person's name was; both languages see it. */
 const ERASED_NAME = "Usunięta osoba";
+/** 017: what a link of a sent lead keeps for as long as its record lives: the name on the person, the title on the deal. */
+export type SentAs = { name?: string; title?: string };
+
 /**
- * K25: a deal another app sent is named after its person, so their name leaves its title with them. Called after the
- * person is gone, when their deals no longer name them: `personId` finds the deals by the link they came with.
+ * K25: a deal another app sent is named after its person, so their name leaves its title with them: the name they have
+ * here and the one they were sent with, which may differ. Called before the person goes, while the links still know.
  */
-async function forgetInTitles(tx: Tx, personId: string, { firstName, lastName }: { firstName: string; lastName: string | null }) {
+async function forgetInTitles(tx: Tx, personId: string, held: { firstName: string; lastName: string | null }) {
+  const sent = alias(externalRef, "sent_deal");
   const links = await tx
-    .select({ dealId: sql<string>`d.local_id` })
+    .select({ dealId: deal.id, title: deal.title, as: sql<SentAs | null>`${externalRef.status}`, sentDeal: sql<SentAs | null>`${sent.status}` })
     .from(externalRef)
-    .innerJoin(sql`external_ref d`, sql`d.connection_id = ${externalRef.connectionId} and d.remote_id = ${externalRef.remoteId} and d.local_type = 'deal'`)
+    .innerJoin(sent, and(eq(sent.connectionId, externalRef.connectionId), eq(sent.remoteId, externalRef.remoteId), eq(sent.localType, "deal")))
+    .innerJoin(deal, eq(deal.id, sent.localId))
     .where(and(eq(externalRef.localType, "person"), eq(externalRef.localId, personId)));
-  // The whole name first, then the rarer half of it; a first name alone may be anybody's.
-  const names = [fullName({ firstName, lastName }), lastName].filter((name): name is string => Boolean(name && name.length > 1));
-  for (const { dealId } of links) {
-    const [found] = await tx.select({ title: deal.title }).from(deal).where(eq(deal.id, dealId)).for("no key update");
-    const name = found && names.find((n) => found.title.toLowerCase().includes(n.toLowerCase()));
-    if (!name) continue;
-    const at = found.title.toLowerCase().indexOf(name.toLowerCase());
-    await tx.update(deal).set({ title: `${found.title.slice(0, at)}${ERASED_NAME}${found.title.slice(at + name.length)}`.slice(0, 200) }).where(eq(deal.id, dealId));
+  for (const { dealId, title, as, sentDeal } of links) {
+    const received = as?.name ?? "";
+    const names = [fullName(held), held.lastName, held.firstName, received, ...received.split(" ")].filter((n): n is string => Boolean(n && n.length > 1)).sort((a, b) => b.length - a.length);
+    const whole = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+    const cleaned = title.replace(whole, ERASED_NAME).replaceAll(`${ERASED_NAME} ${ERASED_NAME}`, ERASED_NAME).slice(0, 200);
+    // Not found in the title as it came: it may still be their name, written in another way. A title a member gave stays.
+    const next = cleaned === title && title === sentDeal?.title ? ERASED_NAME : cleaned;
+    if (next !== title) await tx.update(deal).set({ title: next, updatedAt: new Date() }).where(eq(deal.id, dealId));
+    await tx.delete(voiceChange).where(and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")));
   }
 }
 
@@ -139,8 +146,9 @@ async function forgetInTitles(tx: Tx, personId: string, { firstName, lastName }:
 export function deletePerson(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
+    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
+    if (held) await forgetInTitles(tx, id, held);
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
-    for (const p of rows) await forgetInTitles(tx, id, p);
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));

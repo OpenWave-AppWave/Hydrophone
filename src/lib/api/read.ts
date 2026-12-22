@@ -54,7 +54,8 @@ export const companyOut = z.object({
   phone: piiField(text), nip: piiField(text), legalName: piiField(text), registeredAddress: piiField(text), description: piiField(text), custom,
 });
 export const dealOut = z.object({
-  ...base, title: z.string(), pipelineId: id, stageId: id, state: z.enum(STAGE_KINDS), amountMinor: z.number().int().nullable(), currency: z.enum(CURRENCIES), expectedClose: z.iso.date().nullable(), closedAt: at.nullable(),
+  // Sent leads are named after their person (017).
+  ...base, title: piiField(z.string()), pipelineId: id, stageId: id, state: z.enum(STAGE_KINDS), amountMinor: z.number().int().nullable(), currency: z.enum(CURRENCIES), expectedClose: z.iso.date().nullable(), closedAt: at.nullable(),
   ownerId: link, companyId: link, personId: link, lostReason: piiField(text), custom,
 });
 export const taskOut = z.object({ ...base, title: z.string(), dueDate: z.iso.date().nullable(), dueTime: text, doneAt: at.nullable(), assigneeId: link, personId: link, companyId: link, dealId: link, custom });

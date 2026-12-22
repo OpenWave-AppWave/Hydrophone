@@ -275,7 +275,7 @@
         "propose": "Proponowanie zmian"
       },
       "scopeHelp": {
-        "pii:read": "Imiona i nazwiska, e-maile, telefony, NIP-y, pola własne, notatki i transkrypcje oraz nazwiska członków zespołu. Bez tej zgody są pomijane. Nazwy firm oraz tytuły szans i zadań są wysyłane zawsze.",
+        "pii:read": "Imiona i nazwiska, e-maile, telefony, NIP-y, pola własne, notatki i transkrypcje oraz nazwiska członków zespołu. Także tytuły szans, bo mogą zawierać nazwiska. Bez tej zgody są pomijane. Nazwy firm i tytuły zadań są wysyłane zawsze.",
         "write": "Osoby, firmy, szanse, zadania i notatki. Nigdy usuwanie ani ustawienia.",
         "propose": "Nic się nie zmieni, dopóki ktoś z zespołu tego nie zatwierdzi."
       },
@@ -968,6 +968,7 @@
       "platform": "Platforma",
       "company": "Podana firma",
       "amount": "Kwota w aplikacji źródłowej",
+      "writer": "Podane dane (inne niż w CRM)",
       "createdAt": "Wypełniono"
     },
     "delete": "Usuń wpis",

@@ -16,6 +16,8 @@ const { buildContext } = await import("@/lib/extraction/context");
 const { extractionMessages } = await import("@/lib/extraction/prompt");
 const { systemPrompt } = await import("@/lib/assistant/prompt");
 const { newRefs, refOf } = await import("@/lib/assistant/refs");
+const { peopleAround } = await import("@/lib/api/people");
+const { mask, text } = await import("@/lib/ocean/pii");
 const { deleteReceived } = await import("@/lib/received");
 const { encryptSecret } = await import("@/lib/secrets");
 const { createMember, deactivateMember } = await import("@/lib/team");
@@ -91,7 +93,7 @@ describe("a lead", () => {
   it("every valid example of the shared library is taken", async () => {
     for (const { name, body } of valid.filter((f) => f.body.type === "record.send")) {
       const data = body.data as unknown as Lead;
-      const answer = await send({ ...data, ref: { ...(data.ref as object), id: randomUUID() }, target: { pipelineId: st.id, stageId: st.lead, ownerId: null } });
+      const answer = await send({ ...data, ref: { type: "lead", id: randomUUID() }, target: { pipelineId: st.id, stageId: st.lead, ownerId: null } });
       expect([name, answer.status]).toEqual([name, 200]);
     }
   });
@@ -99,12 +101,27 @@ describe("a lead", () => {
   it("finds a person by address in any case and fills only the gaps", async () => {
     const n = randomUUID().slice(0, 8);
     const [known] = await db.insert(person).values({ firstName: "Łucja", email: `znana.${n}@klient.example`, title: "Prezes" }).returning({ id: person.id });
-    const first = await sent(lead({ person: { name: "Łucja Nowa", email: `ZNANA.${n}@klient.example`, phone: "+48 700 100 200", company: null, title: "Ktoś inny" } }));
+    const first = await sent(lead({ person: { name: "łucja Nowa", email: `ZNANA.${n}@klient.example`, phone: "+48 700 100 200", company: null, title: "Ktoś inny" } }));
     expect(first).toMatchObject({ personId: known.id, created: { person: false, deal: true } });
     expect(await personRow(known.id)).toMatchObject({ firstName: "Łucja", lastName: "Nowa", title: "Prezes", phone: "+48 700 100 200" });
     // The same phone or name alone joins nobody.
     const other = await sent(lead({ person: { name: "Łucja Nowa", email: null, phone: "+48 700 100 200", company: null, title: null } }));
     expect(other.created.person).toBe(true);
+  });
+
+  it("somebody using a known address under another name changes nothing there, and is shown (FR-012)", async () => {
+    const n = randomUUID().slice(0, 8);
+    const [known] = await db.insert(person).values({ firstName: "Maria", lastName: "Prawdziwa", email: `maria.${n}@klient.example` }).returning({ id: person.id });
+    const { personId } = await sent(lead({ person: { name: "Oszust Obcy", email: `maria.${n}@klient.example`, phone: "+48 666 666 666", company: null, title: "Prezes" } }));
+    expect(personId).toBe(known.id);
+    expect(await personRow(known.id)).toMatchObject({ firstName: "Maria", lastName: "Prawdziwa", phone: null, title: null });
+    expect((await entriesOf(known.id))[0].received).toMatchObject({ writer: "Oszust Obcy, +48 666 666 666" });
+  });
+
+  it("goes only where the window offers: an open stage; anything else is a final refusal", async () => {
+    for (const target of [{ pipelineId: st.id, stageId: st.won, ownerId: null }, { pipelineId: "x", stageId: "nie-uuid", ownerId: null }, { pipelineId: randomUUID(), stageId: st.lead, ownerId: null }]) expect((await send(lead({ target }))).body.error.code).toBe("target_missing");
+    // An app sends its own kind of record only.
+    expect((await send(lead({ ref: { type: "contact", id: "1" } }))).status).toBe(400);
   });
 
   it("sent ten times at once gives one person and one deal (SC-003)", async () => {
@@ -221,6 +238,31 @@ describe("after a deletion", () => {
     await deleteDeal(other.dealId);
     expect(await db.$count(externalRef, and(eq(externalRef.localId, other.dealId), sql`${externalRef.erasedAt} is not null`))).toBe(1);
     expect(kept.title).toContain("Łucja");
+  });
+
+  it("a name sent in another form leaves the title too, whole words only, and no history keeps it", async () => {
+    const n = randomUUID().slice(0, 8);
+    const titleAfter = async (here: { firstName: string; lastName: string | null }, name: string, title: string, renamed?: string) => {
+      const email = `inna.${randomUUID().slice(0, 8)}@klient.example`;
+      await db.insert(person).values({ ...here, email });
+      const { personId, dealId } = await sent(lead({ person: { name, email, phone: null, company: null, title: null }, deal: { title, amountMinor: null, currency: null } }));
+      if (renamed) await db.update(deal).set({ title: renamed }).where(eq(deal.id, dealId));
+      await db.insert(voiceChange).values({ recordType: "deal", recordId: dealId, field: "title", before: title, after: title, source: "inline", actorId: owner });
+      const version = (await dealRow(dealId)).updatedAt;
+      // What an AI client reads hides the name it was sent with, although the person is called otherwise here.
+      const around = await peopleAround([{ dealId }]);
+      const store = { issue: async (v: { hmac: string }[]) => new Map(v.map((x) => [x.hmac, "#"])), reveal: async () => new Map(), linked: async () => new Set<string>() };
+      const shown = await mask(text(title, around.subjects({ dealId })), { store, hmacKey: Buffer.alloc(32) });
+      await deletePerson(personId);
+      expect(await db.$count(voiceChange, and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")))).toBe(0);
+      const after = await dealRow(dealId);
+      expect(after.updatedAt.getTime()).toBeGreaterThan(version.getTime());
+      return [after.title, shown];
+    };
+    expect(await titleAfter({ firstName: "Anna", lastName: `Kowalska${n}` }, `Ania Nowak${n}`, `Ania Nowak${n} – Ogrody`)).toEqual(["Usunięta osoba – Ogrody", expect.stringMatching(/^[# ]+ – Ogrody$/)]);
+    expect((await titleAfter({ firstName: "Jan", lastName: "Li" }, "Jan Li", "Jan Li: Klient Janina, Li"))[0]).toBe("Usunięta osoba: Klient Janina, Usunięta osoba");
+    expect((await titleAfter({ firstName: "Ewa", lastName: null }, "Ewa", "Lead z firmy"))[0]).toBe("Usunięta osoba");
+    expect((await titleAfter({ firstName: "Iga", lastName: null }, "Iga", "Iga: ogrody", "Wdrożenie 2027 dla Iga"))[0]).toBe("Wdrożenie 2027 dla Usunięta osoba");
   });
 
   it("a deal of the person nobody sent keeps its title", async () => {

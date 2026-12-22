@@ -12,11 +12,13 @@ import type { Received } from "@/lib/received";
 export async function ReceivedEntry({ id, createdAt, time, app, received, body }: { id: string; createdAt: Date; time: string; app: string; received: Received; body: string | null }) {
   const [t, format] = await Promise.all([getTranslations("received"), getFormatter()]);
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
-  const fact = (key: "subject" | "from" | "receivedAt" | "campaign" | "adset" | "ad" | "form" | "platform" | "company" | "amount" | "createdAt", value: ReactNode, wide = false) => (value ? [{ key, label: t(`fields.${key}`), value, wide }] : []);
+  const fact = (key: "subject" | "from" | "receivedAt" | "campaign" | "adset" | "ad" | "form" | "platform" | "company" | "amount" | "writer" | "createdAt", value: ReactNode, wide = false) => (value ? [{ key, label: t(`fields.${key}`), value, wide }] : []);
+  const writer = fact("writer", received.writer);
   const items =
     received.type === "email"
-      ? [...fact("subject", received.subject, true), ...fact("from", received.from), ...fact("receivedAt", when(received.receivedAt)), ...fact("company", received.company), ...fact("amount", received.amount)]
+      ? [...writer, ...fact("subject", received.subject, true), ...fact("from", received.from), ...fact("receivedAt", when(received.receivedAt)), ...fact("company", received.company), ...fact("amount", received.amount)]
       : [
+          ...writer,
           ...fact("campaign", received.campaign),
           ...fact("adset", received.adset),
           ...fact("ad", received.ad),

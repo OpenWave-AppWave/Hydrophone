@@ -18,7 +18,7 @@ describe("/api/v1", () => {
     const expected = {
       people: [...BASE, "companyId"],
       companies: [...BASE, "city", "krs", "legalForm", "name", "pkd", "registryCheckedAt", "vatStatus", "website"],
-      deals: [...BASE, "amountMinor", "closedAt", "companyId", "currency", "expectedClose", "ownerId", "personId", "pipelineId", "stageId", "state", "title"],
+      deals: [...BASE, "amountMinor", "closedAt", "companyId", "currency", "expectedClose", "ownerId", "personId", "pipelineId", "stageId", "state"],
       tasks: [...BASE, "assigneeId", "companyId", "dealId", "doneAt", "dueDate", "dueTime", "personId", "title"],
     };
     for (const [name, list] of Object.entries(expected)) for (const path of [`/${name}`, `/${name}/{id}`]) expect(visible(path), path).toEqual([...list].sort());
