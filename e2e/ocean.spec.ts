@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import en from "../messages/en.json" with { type: "json" };
-import { createMember, expect, choose, hitHeight, signIn, sql, tag, test, wcagViolations } from "./fixtures";
+import { createMember, expect, choose, hitHeight, signIn, sql, tag, test, toast, wcagViolations } from "./fixtures";
 
 const t = en.integrations.ocean;
 const named = (text: string, name = "MailOcean") => text.replaceAll("{name}", name);
@@ -136,7 +136,8 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
   await expect(asks(`Iga Druga${n}`)).toHaveCount(0);
   await asks(`Łucja Wysłana${n}`).getByRole("button", { name: "Delete here too" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(asks(`Łucja Wysłana${n}`)).toHaveCount(0);
+  // The dialog hides the list from roles until it has closed: only the message says that the deletion is done.
+  await expect(toast(page, `Łucja Wysłana${n}`)).toBeVisible();
   expect(sql(`select count(*) from person where id = '${body.result.person.id}'`).trim()).toBe("0");
   expect(sql(`select title from deal where id = '${body.result.deal.id}'`).trim()).toBe("Odpowiedź: Usunięta osoba");
   expect(sql(`select state from ocean_proposal where subject_id = '${other.person.id}'`).trim()).toBe("rejected");
@@ -205,6 +206,7 @@ test("recordings sent by ADTsunami play next to their transcript", async ({ page
   const ask = page.getByRole("listitem").filter({ hasText: `video ${n}` });
   await ask.getByRole("button", { name: "Delete here too" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete entry" }).click();
+  await expect(toast(page, "Entry deleted")).toBeVisible();
   await expect(ask).toHaveCount(0);
   expect(sql("select count(*) from note where kind = 'recording'").trim()).toBe("2");
 });
