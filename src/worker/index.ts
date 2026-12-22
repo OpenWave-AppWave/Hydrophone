@@ -6,6 +6,7 @@ import { cleanupInbox } from "@/lib/connect/inbox";
 import { cleanupOutbox, deliverEvents } from "@/lib/connect/outbox";
 import { expireProposals } from "@/lib/connect/proposals";
 import { downloadRecordings } from "@/lib/connect/recordings";
+import { cleanupTokens } from "@/lib/connect/tokens";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import { analyse } from "@/lib/insights/run";
@@ -143,6 +144,7 @@ await boss.work("recordings-cleanup", async () => {
   console.log(`assistant-conversations-cleanup: ${await withoutQueryValues(cleanupConversations())} deleted`);
   await withoutQueryValues(cleanupInbox());
   await withoutQueryValues(cleanupOutbox());
+  await withoutQueryValues(cleanupTokens());
   await expireProposals();
   await queueUntranscribed();
 });

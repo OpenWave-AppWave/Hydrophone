@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { apiKey, company, deal, note, person, piiToken, piiTokenRef, session, task } from "@/db/schema";
+import { apiKey, company, deal, note, oceanProposal, person, piiToken, piiTokenRef, session, task, voiceChange } from "@/db/schema";
 import { createKey } from "@/lib/connect/keys";
-import { decodeTokens } from "@/lib/connect/tokens";
+import { cleanupTokens, decodeTokens } from "@/lib/connect/tokens";
 import { db } from "@/lib/db";
 import { unknownSignals } from "@/lib/insights/schema";
 import { deletePerson } from "@/lib/people";
@@ -188,6 +188,38 @@ describe("tokens", () => {
     expect(await db.$count(piiToken, inArray(piiToken.token, found))).toBe(0);
     expect(await db.$count(piiTokenRef, eq(piiTokenRef.subject, p.id))).toBe(0);
     expect(await decodeTokens(found[0])).toEqual({ text: found[0], unknown: 1 });
+  });
+
+  it("an earlier name in an old note is the same person's token (a rename)", async () => {
+    const [p] = await db.insert(person).values({ firstName: "Julia", lastName: `Nowa${letters}` }).returning({ id: person.id });
+    await db.insert(voiceChange).values({ recordType: "person", recordId: p.id, field: "lastName", before: `Dawniej${letters}`, after: `Nowa${letters}`, source: "inline", actorId: me });
+    await db.insert(note).values({ personId: p.id, authorId: me, body: `Pani Julia Dawniej${letters} prosi o kontakt` });
+    const { raw } = await good("get_timeline", { type: "person", id: p.id });
+    expect(raw).not.toContain(`Dawniej${letters}`);
+    // Also as somebody's colleague.
+    const [firm] = await db.insert(company).values({ name: `Zmiana ${t} sp. z o.o.` }).returning({ id: company.id });
+    await db.update(person).set({ companyId: firm.id }).where(eq(person.id, p.id));
+    await db.insert(note).values({ companyId: firm.id, authorId: me, body: `Dzwoniła Dawniej${letters}` });
+    expect((await good("get_timeline", { type: "company", id: firm.id })).raw).not.toContain(`Dawniej${letters}`);
+    // The member who wrote it has a token too.
+    expect(await db.$count(piiTokenRef, and(inArray(piiTokenRef.token, findTokens(raw)), eq(piiTokenRef.subject, p.id)))).toBeGreaterThan(0);
+  });
+
+  it("a value nobody is linked to goes after a month, everybody's stays", async () => {
+    await db.insert(note).values({ companyId: null, dealId: (await db.insert(deal).values({ title: `Bez osoby ${t}`, pipelineId: st.id, stageId: st.lead }).returning({ id: deal.id }))[0].id, authorId: me, body: `Kontakt: sierota.${t}@example.com` });
+    const [{ id }] = await db.select({ id: deal.id }).from(deal).where(eq(deal.title, `Bez osoby ${t}`));
+    const [orphan] = findTokens((await good("get_timeline", { type: "deal", id })).raw).filter((x) => x.startsWith("[EMAIL"));
+    const [owned] = findTokens((await good("get_person", { id: ids.person })).raw);
+    const kept = () => db.$count(piiToken, inArray(piiToken.token, [orphan, owned]));
+    await cleanupTokens(new Date(Date.now() + 29 * 86_400_000));
+    expect(await kept()).toBe(2);
+    const [{ id: waiting }] = await db.insert(oceanProposal).values({ source: "mcp", sourceId: randomUUID(), sourceName: "x", kind: "create_person", params: { values: { name: "Ala", email: orphan } }, expiresAt: new Date(Date.now() + 86_400_000) }).returning({ id: oceanProposal.id });
+    await cleanupTokens(new Date(Date.now() + 31 * 86_400_000));
+    expect(await kept()).toBe(2);
+    await db.delete(oceanProposal).where(eq(oceanProposal.id, waiting));
+    await cleanupTokens(new Date(Date.now() + 31 * 86_400_000));
+    expect(await kept()).toBe(1);
+    expect(await decodeTokens(orphan)).toEqual({ text: orphan, unknown: 1 });
   });
 
   it("answers about the same people at once share tokens and do not deadlock", async () => {
