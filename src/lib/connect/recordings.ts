@@ -237,7 +237,8 @@ async function fetchTranscript(peer: Parameters<typeof fetchFilePart>[1], record
   if (createHash("sha256").update(bytes).digest("hex") !== sha256) return "checksum_mismatch";
   try {
     const words = transcript.parse(JSON.parse(bytes.toString("utf8")));
-    return words.text.length > MAX_WORDS || (words.segments?.length ?? 0) > MAX_TURNS ? "too_large" : words;
+    const said = (words.segments ?? []).reduce((n, s) => n + s.text.length, 0);
+    return Math.max(words.text.length, said) > MAX_WORDS || (words.segments?.length ?? 0) > MAX_TURNS ? "too_large" : words;
   } catch {
     return "unsupported_type";
   }
