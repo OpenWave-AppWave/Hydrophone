@@ -14,8 +14,10 @@ const ABBREVIATIONS = /(?:^|\s)(?:np|ul|itd|itp|tj|tzn|dr|mgr|inż|godz|tel|nr|o
 function pieces(text: string) {
   const out: string[] = [];
   let start = 0;
-  for (const match of text.matchAll(/[.!?…]+(?=\s)|\n/g)) {
+  for (const match of text.matchAll(/[.!?…]+|\n/g)) {
     const end = match.index + match[0].length;
+    // Asked here, not in the pattern: thousands of dots would be tried from each one.
+    if (match[0] !== "\n" && !/\s/.test(text[end] ?? "")) continue;
     const piece = text.slice(start, end);
     if (match[0] !== "\n" && match[0] === "." && ABBREVIATIONS.test(piece)) continue;
     out.push(piece.trim());
@@ -42,7 +44,7 @@ function cut(piece: string) {
 export function split(text: string): string[] {
   const merged: string[] = [];
   let carry = "";
-  for (const piece of pieces(text.replace(/\s*\n\s*/g, "\n").replace(/[ \t]+/g, " ").trim())) {
+  for (const piece of pieces(text.replace(/\s+/g, (gap) => (gap.includes("\n") ? "\n" : " ")).trim())) {
     carry = carry ? `${carry} ${piece}` : piece;
     if (carry.length >= MIN_SENTENCE) {
       merged.push(carry);
