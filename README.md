@@ -61,6 +61,10 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   a per-conversation cost cap). Fast mode falls back to Standard on any failure.
 - Conversation transcripts are not stored. Only usage counters and the change history remain.
 
+**Other Ocean apps**
+- Connect with your team's MailOcean and ADTsunami: a one-time code made in one app, pasted in the other. Either side can
+  test and end the connection.
+
 **API and AI assistants**
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end
   date and only the access you give it. The history names the key that made a change. Nothing can be deleted this way.

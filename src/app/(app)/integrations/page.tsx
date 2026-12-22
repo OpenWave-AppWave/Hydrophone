@@ -1,4 +1,4 @@
-import { AudioLines, Building2, KeyRound, Mail, Mic, Radio, Sparkles } from "lucide-react";
+import { AudioLines, Building2, KeyRound, Mail, Mic, Radio, Sparkles, Waves } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/page-header";
@@ -6,6 +6,8 @@ import { AI_PROVIDERS } from "@/lib/ai/models";
 import { aiConfig, providerStatus } from "@/lib/ai/settings";
 import { realtimeStatus } from "@/lib/assistant/realtime-gate";
 import { assistantSetting } from "@/lib/assistant/settings";
+import { CONNECTED_APPS } from "@/db/schema";
+import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
@@ -18,6 +20,7 @@ import { ApiKeys } from "./api-keys";
 import { AssistantForm } from "./assistant-form";
 import { LiveVoiceForm } from "./live-voice-form";
 import { McpSection } from "./mcp-section";
+import { OceanSection } from "./ocean-section";
 import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
 import { SmtpForm } from "./smtp-form";
@@ -28,7 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, keys, t, tAll, format] = await Promise.all([
+  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, keys, connections, t, tAll, format] = await Promise.all([
     smtpStatus(),
     providerStatus(),
     recordingRetention(),
@@ -38,6 +41,7 @@ export default async function IntegrationsPage() {
     assistantSetting(),
     realtimeStatus(),
     withoutQueryValues(listKeys()),
+    withoutQueryValues(listConnections()),
     getTranslations("integrations"),
     getTranslations(),
     getFormatter(),
@@ -50,6 +54,18 @@ export default async function IntegrationsPage() {
   return (
     <div className="grid w-full max-w-work grid-cols-1 gap-6">
       <PageHeader title={t("title")} description={t("intro")} />
+      <section aria-labelledby="ocean-title" id="ocean" className="surface-panel grid scroll-mt-20 gap-5 rounded-lg p-5">
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-3">
+            <Waves aria-hidden className="size-6 text-text-secondary" />
+            <h2 id="ocean-title" className="text-base font-medium">
+              {t("ocean.title")}
+            </h2>
+          </div>
+          <p className="max-w-prose text-sm text-text-secondary">{t("ocean.intro")}</p>
+        </div>
+        <OceanSection apps={CONNECTED_APPS} connections={connections} />
+      </section>
       <section aria-labelledby="mail-title" className="surface-panel grid gap-4 rounded-lg p-5">
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

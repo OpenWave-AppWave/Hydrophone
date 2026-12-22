@@ -211,6 +211,13 @@
       "when": 1797935802331,
       "tag": "0029_proposal_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797939347985,
+      "tag": "0030_connection_code",
+      "breakpoints": true
     }
   ]
 }

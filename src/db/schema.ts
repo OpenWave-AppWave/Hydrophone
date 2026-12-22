@@ -55,6 +55,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "assistant_saved",
   "api_key_created",
   "api_key_revoked",
+  "app_connected",
+  "app_disconnected",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -763,7 +765,24 @@ export const companyResearch = pgTable(
 );
 
 export const CONNECTED_APPS = ["mailocean", "adtsunami"] as const;
+export type ConnectedApp = (typeof CONNECTED_APPS)[number];
 export const CONNECTION_STATES = ["pending", "active", "closed"] as const;
+
+/** 017: a one-time code that lets another Ocean app connect; only its hash is kept. Good for 15 minutes and one try. */
+export const connectionCode = pgTable(
+  "connection_code",
+  {
+    hash: text("hash").primaryKey(),
+    app: text("app", { enum: CONNECTED_APPS }).notNull(),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    usedAt: timestamp("used_at"),
+  },
+  (table) => [check("connection_code_app_check", inList(table.app, CONNECTED_APPS))],
+);
 
 /** 017: a paired app (Ocean Connect); columns as in the shared library's description. Both secrets go when it closes. */
 export const appConnection = pgTable(

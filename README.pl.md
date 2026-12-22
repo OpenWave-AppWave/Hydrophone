@@ -63,6 +63,10 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   kosztu na rozmowę). Przy każdej awarii tryb szybki przechodzi na standardowy.
 - Transkrypcje rozmów z asystentem nie są zapisywane. Zostają tylko liczniki użycia i historia zmian.
 
+**Inne aplikacje Ocean**
+- Połączenie z MailOcean i ADTsunami Twojego zespołu: jednorazowy kod z jednej aplikacji wklejasz w drugiej. Każda strona
+  może połączenie sprawdzić i zakończyć.
+
 **API i asystenci AI**
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę
   końca i tylko taki dostęp, jaki mu dasz. Historia pokazuje, który klucz zrobił zmianę. Niczego nie da się tak usunąć.

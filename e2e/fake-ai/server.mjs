@@ -36,6 +36,7 @@
 // `committed_transcript` 300 ms later. The script `silent` plays nothing from audio (assistant sessions).
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { oceanControl, oceanPeer } from "./ocean.mjs";
 
 const PORT = Number(process.env.PORT ?? 3006);
 const SLOW_MS = Number(process.env.SLOW_MS ?? 25_000);
@@ -788,6 +789,8 @@ async function body(req) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
+  if (url.pathname.startsWith("/__ocean/")) return oceanControl(req, res, url, json, body);
+  if (url.pathname.startsWith("/api/v1/connections/")) return oceanPeer(req, res, url, json, body);
   if (url.pathname === "/__live" && req.method === "POST") {
     const sent = JSON.parse((await body(req)) || "{}");
     if (sent.say) return json(res, 200, { sessions: say(sent.say, sent.turn ?? 0.95) });

@@ -1,6 +1,6 @@
 import { sendTestPushAction } from "@/app/(app)/account/actions";
 import { confirmResearchAction, lookupNipAction, researchCompanyAction } from "@/app/(app)/companies/actions";
-import { saveAiKeyAction, saveGusKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction } from "@/app/(app)/integrations/actions";
+import { connectAppAction, disconnectAppAction, saveAiKeyAction, saveGusKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction, testAppConnectionAction } from "@/app/(app)/integrations/actions";
 
 /**
  * Server Actions that wait on the network (SMTP, speech and AI providers, push services). The browser calls them through
@@ -18,5 +18,9 @@ export const LONG_ACTIONS = {
   researchCompany: researchCompanyAction,
   confirmResearch: confirmResearchAction,
   saveGusKey: saveGusKeyAction,
+  // 017: another Ocean app answers, and calls back, before these end.
+  connectApp: connectAppAction,
+  testAppConnection: testAppConnectionAction,
+  disconnectApp: disconnectAppAction,
 };
 export type LongActions = typeof LONG_ACTIONS;

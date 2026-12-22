@@ -75,6 +75,10 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`routes.ts`), their shapes and queries (`read.ts`) and writes (`write.ts`, only through the app's own functions, with
   the version compared under the row lock). `routes.test.ts` lists every field a key without `pii:read` sees and every
   function these folders may import.
+- Connections with MailOcean and ADTsunami (017): `src/lib/connect/connections.ts` (codes, pairing from either side,
+  secrets, disconnecting), `events.ts` (the routes under `/api/v1/connections`, which prove each request themselves) and
+  `peer.ts` (how the other apps are reached). `OCEAN_TEST_HOSTS` and `OCEAN_TEST_BASE_URL` belong in `compose.dev.yaml`
+  only: with them the server refuses to start on an https address. The other app of the specs is `e2e/fake-ai/ocean.mjs`.
 - `src/lib/api/mcp.ts`: the MCP server at `/api/mcp` for AI clients (017). Every field the REST API marks `piiField` must
   be wrapped in `pii()`, `text()` or `company()`; a text is masked for the people around the record it was written about
   (`people.ts`), never the screen that shows it. Tokens and their deletion: `src/lib/connect/tokens.ts` and the trigger
