@@ -142,7 +142,7 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
     .for("no key update", { of: deal });
   for (const { dealId, title, as, sentDeal } of links) {
     const [first, ...rest] = (as?.name ?? "").split(" ");
-    let next = without(title, [fullName(held), held.lastName, as?.name, rest.join(" ")]);
+    let next = without(title, [fullName(held), held.lastName, held.lastName?.split(" ").at(-1), as?.name, rest.join(" "), rest.at(-1)]);
     if (next === title && title === sentDeal?.title) {
       // As it came, so what looks like their first name is theirs. A name cut off at the limit, or of one letter, is not
       // found at all: then the whole title goes. A title a member gave loses full and last names only.

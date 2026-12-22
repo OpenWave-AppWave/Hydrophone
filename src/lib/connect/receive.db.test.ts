@@ -266,6 +266,7 @@ describe("after a deletion", () => {
     expect(await titleAfter({ firstName: "Anna", lastName: `Kowalska${n}` }, `Ania Nowak${n}`, `Ania Nowak${n} – Ogrody`)).toEqual(["Usunięta osoba – Ogrody", expect.stringMatching(/^[# ]+ – Ogrody$/)]);
     expect((await titleAfter({ firstName: "Jan", lastName: "Li" }, "Jan Li", "Jan Li: Klient Janina, Li"))[0]).toBe("Usunięta osoba: Klient Janina, Usunięta osoba");
     expect((await titleAfter({ firstName: "Ewa", lastName: null }, "Ewa", "Ewa – Ogrody"))[0]).toBe("Usunięta osoba – Ogrody");
+    expect((await titleAfter({ firstName: "Anna", lastName: "Maria Nowak" }, "Anna Maria Nowak", "Anna Maria Nowak – Ogrody", "Nowak – wdrożenie"))[0]).toBe("Usunięta osoba – wdrożenie");
     // One letter, or cut off at the limit: not to be found, so the whole title goes.
     expect((await titleAfter({ firstName: "X", lastName: null }, "X", "X – Ogrody"))[0]).toBe("Usunięta osoba");
     // Titles without the name stay as they are, and so does another person's first name in a title a member gave.
