@@ -70,6 +70,11 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - `src/lib/received.ts`: entries a connected app sent (017; note kinds `email` and `ad_lead`, facts in `note.received`),
   on the person and on the deal they came with. `external_ref` links records to another app's; a trigger turns the link
   of a deleted person, deal or note into a marker. Rendered by `components/received-entry.tsx`.
+- `src/lib/ocean`: the shared Ocean Connect library (017), copied byte for byte from ADTsunami, never edited here.
+  `src/lib/connect`: API keys (`keys.ts`) and what already arrived (`inbox.ts`). `src/lib/api`: the routes of `/api/v1`
+  (`routes.ts`), their shapes and queries (`read.ts`) and writes (`write.ts`, only through the app's own functions, with
+  the version compared under the row lock). `routes.test.ts` lists every field a key without `pii:read` sees and every
+  function these folders may import.
 - `src/lib/assistant`: the voice assistant (014), shared with 015: the tool allow-list (`tools.ts`, `define.ts`,
   `reads.ts`, `briefs.ts`, `nav.ts`, `changes.ts`, refs in `refs.ts`), the pending change and its confirmation
   (`confirm.ts`, the only writer), the in-memory conversation store (`conversations.ts`; shortcut: single web container,

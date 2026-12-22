@@ -68,10 +68,13 @@ export async function archivedOptionRecords(entity: CustomEntity): Promise<Recor
   return Object.fromEntries(rows.map((r) => [r.id, r.n]));
 }
 
-/** The active fields of a record type, once per request (forms, pages, actions, extraction). */
+/**
+ * The active fields of a record type, once per request (forms, pages, actions, extraction). `conn`: the transaction the
+ * caller is in; without it each one would wait for a second connection, and a full pool of them waits forever.
+ */
 export const activeFields = cache(
-  (entity: CustomEntity): Promise<CustomField[]> =>
-    db
+  (entity: CustomEntity, conn: Conn = db): Promise<CustomField[]> =>
+    conn
       .select(columns)
       .from(customField)
       .where(and(eq(customField.entity, entity), isNull(customField.archivedAt)))

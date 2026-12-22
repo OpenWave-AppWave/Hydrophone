@@ -1,7 +1,7 @@
-import { createECDH, randomBytes } from "node:crypto";
+import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pushSubscription, session, task, taskPush, taskReminder, user } from "@/db/schema";
+import { pushSubscription, session, task, taskPush, taskReminder, user, voiceChange } from "@/db/schema";
 import { taskInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import type { sendSystemMail } from "@/lib/system-mail";
@@ -111,6 +111,26 @@ describe("morning task email", () => {
     ]);
   });
 
+  it("a task an API key added says so, holds no address to click, and one key fills at most ten lines (017)", async () => {
+    const at = new Date("2031-03-09T07:00:00Z");
+    const m = await member("Zalewany", "2031-03-09");
+    const erp = { originKind: "api_key" as const, originId: randomUUID(), originName: "ERP" };
+    const tasks = await db
+      .insert(task)
+      .values(Array.from({ length: 12 }, (_, i) => ({ title: `Zapłać ${i}:\nhttps://evil.example/x albo evil.example\u202e`, dueDate: "2031-03-09", dueTime: "10:00", assigneeId: m.id })))
+      .returning({ id: task.id });
+    await db.insert(voiceChange).values(tasks.map((r) => ({ recordType: "task" as const, recordId: r.id, source: "api" as const, ...erp })));
+    const box = outbox();
+    await sendDueReminders(at, box.send, smtp);
+    const mail = box.mails.find((x) => x.to === m.email)!;
+    expect(mail.text.match(/, added by ERP \(today at 10:00\)/g)).toHaveLength(10);
+    expect(mail.text).toContain("Zapłać 0: [link] albo [link], added by ERP");
+    expect(mail.text).toContain("and 2 more tasks");
+    expect(mail.text + systemMailHtml(mail.html!)).not.toMatch(/evil|\u202e/);
+    // The member's own task keeps its title as written.
+    expect(mail.text).toContain("<b>Call</b> Zalewany (today)");
+  });
+
   it("escapes titles in the HTML part and writes Polish for Polish members", () => {
     const row = { id: "x", title: "<script>", dueDate: "2031-03-04", dueTime: "09:30:00", dealId: "11111111-1111-4111-8111-111111111111", personId: null, companyId: null } as never;
     const mail = reminderMail("pl", [row], "2031-03-04", "https://crm.firma.test");
@@ -194,6 +214,21 @@ describe("timed push", () => {
     await sendTimedPushes(utc("2032-01-14T14:45:00Z"), box.push);
     expect(box.to(m.id)).toHaveLength(2);
     expect(box.to(m.id)[1].message.body).toBe("Task at 16:00");
+  });
+
+  it("one API key brings a member at most ten pushes an hour; the member's own tasks still come (017)", async () => {
+    const m = await pushMember(0);
+    await db.update(user).set({ pushTitles: true }).where(eq(user.id, m.id));
+    const erp = { originKind: "api_key" as const, originId: randomUUID(), originName: "ERP" };
+    for (let i = 0; i < 12; i++) await db.insert(voiceChange).values({ recordType: "task", recordId: await timedTask(m.id, day, "17:00", "Zobacz evil.example"), source: "api", ...erp });
+    await timedTask(m.id, day, "17:00", "Moje");
+    const box = pushes();
+    await sendTimedPushes(utc("2032-01-14T16:00:00Z"), box.push);
+    await sendTimedPushes(utc("2032-01-14T16:01:00Z"), box.push);
+    const bodies = box.to(m.id).map((p) => p.message.body);
+    expect(bodies.filter((b) => b === "Zobacz [link], added by ERP")).toHaveLength(10);
+    expect(bodies.filter((b) => b === "Moje")).toHaveLength(1);
+    expect(bodies).toHaveLength(11);
   });
 
   it("skips done, unassigned, someone else's and timeless tasks, and members without a device under the current key", async () => {

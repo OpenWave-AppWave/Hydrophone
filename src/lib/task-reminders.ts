@@ -6,7 +6,9 @@ import { pushSubscription, session, task, taskPush, taskReminder, user } from "@
 import { db } from "@/lib/db";
 import { isLocale, type Locale } from "@/lib/locale";
 import { type PushToMember, pushToMember, quiet, summaryMessage, timedMessage, ttlUntilQuiet, vapidKeys } from "@/lib/push/send";
+import { allow } from "@/lib/rate-limit";
 import { sendSystemMail, smtpConfigured } from "@/lib/system-mail";
+import { noticeTitle, type TaskOrigin, taskOrigin } from "@/lib/task-title";
 import { dueTasks, taskLink, type TaskRow } from "@/lib/tasks";
 import { addDays, warsawHour, warsawToday } from "@/lib/warsaw";
 
@@ -15,25 +17,35 @@ const MESSAGES = { pl, en } as const;
 const REMINDER_HOUR = 7;
 // A claim older than this without an answer means the worker died mid-send.
 const STALE_MINUTES = 10;
+// 017: an API key or a connected app cannot flood a member: tasks of one listed in a mail, and pushes for one in an hour.
+const MAX_PER_ORIGIN = 10;
 
 /** Plain text, plus the HTML template (which escapes every string); links only to this app. */
-export function reminderMail(locale: Locale, rows: TaskRow[], today: string, base: string) {
+export function reminderMail(locale: Locale, rows: (TaskRow & { origin?: TaskOrigin | null })[], today: string, base: string) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "tasks.mail" });
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const link = (r: TaskRow) => taskLink(r, base);
-  const line = (r: TaskRow) =>
-    r.dueDate === today
-      ? r.dueTime
-        ? t("todayAt", { title: r.title, time: r.dueTime.slice(0, 5) })
-        : t("today", { title: r.title })
-      : t("overdue", { title: r.title, date: day.format(new Date(`${r.dueDate}T12:00:00Z`)) });
+  const line = (r: (typeof rows)[number]) => {
+    const title = noticeTitle(locale, r);
+    if (r.dueDate !== today) return t("overdue", { title, date: day.format(new Date(`${r.dueDate}T12:00:00Z`)) });
+    return r.dueTime ? t("todayAt", { title, time: r.dueTime.slice(0, 5) }) : t("today", { title });
+  };
+  const perOrigin = new Map<string, number>();
+  const listed = rows.filter((r) => {
+    if (!r.origin) return true;
+    const n = (perOrigin.get(r.origin.id) ?? 0) + 1;
+    perOrigin.set(r.origin.id, n);
+    return n <= MAX_PER_ORIGIN;
+  });
+  const links = listed.map((r) => ({ text: line(r), url: link(r) }));
+  if (listed.length < rows.length) links.push({ text: t("more", { count: rows.length - listed.length }), url: new URL("/tasks", base).toString() });
   const home = new URL("/", base).toString();
   const account = new URL("/account", base).toString();
   const subject = t("subject", { count: rows.length });
   return {
     subject,
-    text: [t("heading"), "", ...rows.flatMap((r) => [`• ${line(r)}`, `  ${link(r)}`]), "", `${t("button")}: ${home}`, "", t("footer", { url: account })].join("\n"),
-    html: { preheader: subject, heading: t("heading"), paragraphs: [], links: rows.map((r) => ({ text: line(r), url: link(r) })), button: { label: t("button"), url: home }, after: [t("fallback"), home], footer: t("footer", { url: account }) },
+    text: [t("heading"), "", ...links.flatMap((l) => [`• ${l.text}`, `  ${l.url}`]), "", `${t("button")}: ${home}`, "", t("footer", { url: account })].join("\n"),
+    html: { preheader: subject, heading: t("heading"), paragraphs: [], links, button: { label: t("button"), url: home }, after: [t("fallback"), home], footer: t("footer", { url: account }) },
   };
 }
 
@@ -178,6 +190,7 @@ export async function sendTimedPushes(now = new Date(), push: PushToMember = pus
       personId: task.personId,
       companyId: task.companyId,
       dealId: task.dealId,
+      origin: taskOrigin,
       userId: user.id,
       locale: user.locale,
       titles: user.pushTitles,
@@ -206,6 +219,7 @@ export async function sendTimedPushes(now = new Date(), push: PushToMember = pus
   for (const row of rows) {
     // A reminder time in quiet hours is skipped; the 7:00 summary covers the task.
     if (quiet(new Date(row.dueAt.getTime() - row.lead * 60_000))) continue;
+    if (row.origin && !allow(`task-push:${row.origin.id}:${row.userId}`, MAX_PER_ORIGIN, 3_600_000, now.getTime())) continue;
     const key = and(eq(taskPush.taskId, row.id), eq(taskPush.userId, row.userId), eq(taskPush.dueAt, row.dueAt));
     const [claimed] = await db
       .insert(taskPush)

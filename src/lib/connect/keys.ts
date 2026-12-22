@@ -1,0 +1,86 @@
+import { and, arrayContains, desc, eq, gt, isNull, not, or } from "drizzle-orm";
+import { z } from "zod";
+import { accountEvent, apiKey, session, user } from "@/db/schema";
+import { db } from "@/lib/db";
+import { bearerKey, createApiKey, hashApiKey } from "@/lib/ocean/api-key";
+import type { Principal } from "@/lib/ocean/rest";
+import { actorIsActive, type Result } from "@/lib/team";
+
+/**
+ * 017 (FR-026, FR-027): API keys. Every key reads; the rest is added on top. A key for an AI client (scope `mcp`) is a
+ * separate kind (K20): it never opens the REST API, where the assistant would see real data and write without a member.
+ */
+export const KEY_SCOPES = ["read", "pii:read", "write"] as const;
+export const KEY_DAYS = [30, 90, 365] as const;
+const USED_EVERY_MS = 60_000;
+
+const keyInput = z.object({
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u),
+  scopes: z.array(z.enum(KEY_SCOPES)).refine((list) => list.includes("read") && new Set(list).size === list.length),
+  /** Null: never expires. */
+  days: z.union(KEY_DAYS.map((d) => z.literal(d))).nullable(),
+});
+export type KeyInput = z.input<typeof keyInput>;
+
+/**
+ * Makes a key. The key itself is in this answer only. The session is checked again under the lock: a password reset that
+ * just ended it (and revoked the keys) must not be outlived by a key made at the same moment.
+ */
+export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {
+  const parsed = keyInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.some((i) => i.path[0] === "name") ? "key_name_invalid" : "generic" };
+  const { name, scopes, days } = parsed.data;
+  const made = createApiKey("hydrophone");
+  return db.transaction(async (tx) => {
+    if (!(await actorIsActive(tx, memberId)) || !(await tx.$count(session, and(eq(session.id, sessionId), eq(session.userId, memberId))))) return { ok: false, error: "unauthorized" };
+    await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
+    await tx.insert(accountEvent).values({ type: "api_key_created", actorId: memberId, detail: `${name} …${made.last4}` });
+    return { ok: true, key: made.key };
+  });
+}
+
+/** Any member can revoke any key; it stops working at once. */
+export async function revokeKey(memberId: string, id: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "key_missing" };
+  return db.transaction(async (tx) => {
+    if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
+    const [row] = await tx
+      .update(apiKey)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
+      .returning({ name: apiKey.name, last4: apiKey.last4 });
+    if (!row) return { ok: false, error: "key_missing" };
+    await tx.insert(accountEvent).values({ type: "api_key_revoked", actorId: memberId, detail: `${row.name} …${row.last4}` });
+    return { ok: true };
+  });
+}
+
+/** Keys that were not revoked, newest first (expired ones too, so a stopped integration explains itself). */
+export async function listKeys(now = new Date()) {
+  const rows = await db
+    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, last4: apiKey.last4, createdAt: apiKey.createdAt, expiresAt: apiKey.expiresAt, lastUsedAt: apiKey.lastUsedAt, createdBy: user.name })
+    .from(apiKey)
+    .leftJoin(user, eq(user.id, apiKey.createdById))
+    .where(isNull(apiKey.revokedAt))
+    .orderBy(desc(apiKey.createdAt));
+  return rows.map((r) => ({ ...r, expired: r.expiresAt !== null && r.expiresAt <= now }));
+}
+export type KeyRow = Awaited<ReturnType<typeof listKeys>>[number];
+
+/** How many keys the member made still work: changing one's own password leaves them (contract K16). */
+export const activeKeys = (memberId: string, now = new Date()) => db.$count(apiKey, and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
+
+/** The API key a request carries, if it works right now: not revoked, not expired, its creator still an active member, not a key for AI. */
+export async function authenticateKey(request: Request, now = new Date()): Promise<Principal | null> {
+  const key = bearerKey(request.headers, "hydrophone");
+  if (!key) return null;
+  const [row] = await db
+    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, lastUsedAt: apiKey.lastUsedAt })
+    .from(apiKey)
+    .innerJoin(user, and(eq(user.id, apiKey.createdById), isNull(user.deactivatedAt)))
+    .where(and(eq(apiKey.hash, hashApiKey(key)), not(arrayContains(apiKey.scopes, ["mcp"])), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
+  if (!row) return null;
+  // Once a minute is enough to tell a used key from a forgotten one.
+  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > USED_EVERY_MS) await db.update(apiKey).set({ lastUsedAt: now }).where(eq(apiKey.id, row.id));
+  return { id: row.id, name: row.name, scopes: row.scopes };
+}

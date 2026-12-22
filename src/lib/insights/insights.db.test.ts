@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { appSetting, deal, note, person, task, voiceProposal } from "@/db/schema";
+import { appSetting, deal, note, person, task, voiceChange, voiceProposal } from "@/db/schema";
 import { saveKey } from "@/lib/ai/settings";
 import { createCompany } from "@/lib/companies";
 import { dealInput } from "@/lib/crm-input";
@@ -283,6 +283,28 @@ describe("dueAnalyses (FR-006)", () => {
     // A new note on the covered deal makes it due again.
     await addNote("g", { dealId: covered }, ago(4 * 60_000));
     expect(await dueAnalyses(now)).toContain(covered);
+    // 017 (SR-016): one written with an API key does not, nor on a deal without an analysis.
+    const outside = await newDeal("Outside", { withLinks: false });
+    await db.insert(note).values({ body: "h", dealId: outside, createdAt: ago(4 * 60_000), originKind: "api_key", originId: randomUUID(), originName: "ERP" });
+    expect(await dueAnalyses(now)).not.toContain(outside);
+    await addNote("i", { dealId: outside }, ago(5 * 60_000));
+    expect(await dueAnalyses(now)).toContain(outside);
+    // Nor by reopening it, for notes older than that; an ordinary move changes nothing.
+    const change = { recordType: "deal" as const, source: "api" as const, originKind: "api_key" as const, originId: randomUUID(), originName: "ERP", createdAt: ago(4.5 * 60_000) };
+    await db.insert(voiceChange).values({ ...change, recordId: outside, field: "stageId", before: st.lead, after: st.proposal });
+    expect(await dueAnalyses(now)).toContain(outside);
+    await db.insert(voiceChange).values({ ...change, recordId: outside, field: "closedAt", before: "2031-01-01", after: null });
+    expect(await dueAnalyses(now)).not.toContain(outside);
+    await addNote("j", { dealId: outside }, ago(4 * 60_000));
+    expect(await dueAnalyses(now)).toContain(outside);
+    // A deal a key made for a company: a member's note on the company does not reach it, one on the deal does.
+    const made = await newDeal("Made by a key");
+    await addNote("k", { companyId }, ago(4 * 60_000));
+    expect(await dueAnalyses(now)).toContain(made);
+    await db.insert(voiceChange).values({ ...change, recordId: made, field: null });
+    expect(await dueAnalyses(now)).not.toContain(made);
+    await addNote("l", { dealId: made }, ago(4 * 60_000));
+    expect(await dueAnalyses(now)).toContain(made);
     // Closed later: not any more.
     await moveDeal(quiet, st.won, actor);
     expect(await dueAnalyses(now)).not.toContain(quiet);

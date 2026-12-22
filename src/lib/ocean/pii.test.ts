@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import fixture from "./fixtures/pii.json";
+import { company, findTokens, isLegalEntity, mask, newToken, pii, piiHmac, type PiiStore, type PiiValue, safe, type Subject, text, unmask, unmaskFor } from "./pii";
+
+const hmacKey = Buffer.alloc(32, 7);
+function memoryStore() {
+  const byHmac = new Map<string, string>();
+  const values = new Map<string, string>();
+  const calls: PiiValue[][] = [];
+  const store: PiiStore = {
+    issue: async (list) => {
+      calls.push(list);
+      for (const v of list) {
+        if (byHmac.has(v.hmac)) continue;
+        const token = newToken(v.kind);
+        byHmac.set(v.hmac, token);
+        values.set(token, v.value);
+      }
+      return new Map(list.map((v) => [v.hmac, byHmac.get(v.hmac)!]));
+    },
+    reveal: async (tokens) => new Map(tokens.flatMap((t) => (values.has(t) ? [[t, values.get(t)!]] : []))),
+  };
+  return { store, calls, values };
+}
+const kindsOnly = (value: unknown) => String(value).replace(/\[([A-Z]+)_[0-9A-Z]{6}\]/g, "[$1]");
+const subject: Subject = fixture.subject;
+
+describe("masking text", () => {
+  it.each(fixture.masked)("%s", async (_name, input, expected) => {
+    expect(kindsOnly(await mask(text(input, subject), { store: memoryStore().store, hmacKey }))).toBe(expected);
+  });
+
+  it.each(fixture.untouched)("leaves %s", async (_name, input) => {
+    expect(await mask(text(input, subject), { store: memoryStore().store, hmacKey })).toBe(input);
+  });
+
+  it("finds the usual case forms of Polish names", async () => {
+    const forms: [string, string[]][] = [
+      ["Monika Nowak", ["Moniki", "Monice", "Monikę", "Moniką", "Moniko", "Nowakowi", "Nowakiem", "Nowakowie"]],
+      ["Marek Wójcik", ["Marka", "Markowi", "Markiem", "Marku", "Wójcika", "Wójcikiem", "WÓJCIK"]],
+      ["Kinga Żak-Bąk", ["Kindze", "Kingę", "Żaka", "Bąkiem"]],
+      ["Robert Zieliński", ["Robercie", "Zielińskiego", "Zielińskiemu", "Zielińscy", "Zielińskimi"]],
+      ["Jan Mróz", ["Jana", "Janowi", "Janem", "Janie", "Mrozem", "Mrozowi"]],
+    ];
+    const missed: string[] = [];
+    for (const [name, list] of forms) for (const form of list) if (kindsOnly(await mask(text(`x ${form} y`, { id: "1", name }), { store: memoryStore().store, hmacKey })) !== "x [OSOBA] y") missed.push(form);
+    expect(missed).toEqual([]);
+  });
+
+  it("knows the person's own phone in any spelling", async () => {
+    for (const stored of ["+48600100200", "600 100 200", "0048 600-100-200"]) {
+      for (const written of ["600100200", "tel:600100200", "600/100/200", "6 0 0 1 0 0 2 0 0", "(+48) 600 100 200", "48600100200", "600\u00a0100\u00a0200", "600\u200b100200", "\u202a600\u200d100\u200c200\u202c", "\u2066600 100\u200e 200\u2069"]) {
+        const out = await mask(text(`x ${written} y`, { id: "1", phone: stored }), { store: memoryStore().store, hmacKey });
+        expect([stored, written, /\d/.test(String(out).replace(/\[TELEFON_\w{6}\]/g, ""))]).toEqual([stored, written, false]);
+      }
+    }
+  });
+
+  it("does not take a month for Jan", async () => {
+    expect(await mask(text("January report", { id: "1", name: "Jan Li" }), { store: memoryStore().store, hmacKey })).toBe("January report");
+  });
+
+  it.each([
+    ["EMAIL", "jan.kowalski@gmail.example"],
+    ["TELEFON", "+48 600 100 200"],
+    ["PESEL", "44051401359"],
+    ["IBAN", "PL61 1090 1014 0000 0712 1981 2874"],
+    ["OSOBA", "Łukasz Kowalski"],
+    ["ADRES", "ul. Długa 5/7, Poznań"],
+  ])("never lets the length limit show a part of %s", async (kind, value) => {
+    const { store } = memoryStore();
+    for (let shown = 0; shown <= value.length + 1; shown += 1) {
+      const out = await mask(text(`tel. ${value} koniec`, subject, 5 + shown), { store, hmacKey });
+      expect(kindsOnly(out)).toBe(shown === 0 ? "tel. " : shown <= value.length ? `tel. [${kind}]` : `tel. [${kind}] `);
+    }
+    // An unmarked string has its own limit.
+    if (kind === "OSOBA" || kind === "ADRES") return;
+    const unmarked = `${"x ".repeat(9_998)}${value} koniec`;
+    expect(kindsOnly(await mask(unmarked, { store, hmacKey }))).toBe(`${"x ".repeat(9_998)}[${kind}]`);
+  });
+
+  it("knows an email its sender cut off", async () => {
+    expect(kindsOnly(await mask("Pisz: jan.kowalski@gm", { store: memoryStore().store, hmacKey }))).toBe("Pisz: [EMAIL]");
+    expect(kindsOnly(await mask("Pisz: jan.kowalski@", { store: memoryStore().store, hmacKey }))).toBe("Pisz: [EMAIL]");
+  });
+
+  it("stays fast on hostile text", async () => {
+    const started = performance.now();
+    for (const input of ["a".repeat(20_000), "1 ".repeat(10_000), "a.".repeat(10_000), "@a.".repeat(6_000), "PL00 ".repeat(4_000), "Kowalsk ".repeat(2_500), "+4".repeat(10_000)]) await mask({ a: input, b: text(input, subject, 20_000) }, { store: memoryStore().store, hmacKey });
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("masking a result", () => {
+  const tree = {
+    id: safe("lead-1"),
+    name: pii("OSOBA", subject.name, subject.id),
+    email: pii("EMAIL", subject.email, subject.id),
+    none: pii("EMAIL", null, subject.id),
+    missing: undefined,
+    forgotten: `kontakt ${subject.email}`,
+    [`klucz ${subject.phone}`]: 1,
+    notes: [text(`Łukasz: ${subject.phone}, ${subject.address}`, subject), new Date("2026-12-22T00:00:00Z"), 12.5, true, null],
+  };
+
+  it("leaves no value of the person anywhere in the serialised answer", async () => {
+    const out = JSON.stringify(await mask(tree, { store: memoryStore().store, hmacKey }));
+    for (const value of [subject.name, subject.email, subject.phone, subject.address, "Łukasz", "Kowalsk", "600 100 200"]) expect(out).not.toContain(value);
+    expect(JSON.parse(out)).toMatchObject({ id: "lead-1", none: null });
+    expect(out).not.toContain("missing");
+  });
+
+  it("gives one value one token, whatever its spelling, in one call to the store", async () => {
+    const { store, calls } = memoryStore();
+    const [a, b, c, d] = (await mask([pii("EMAIL", "Jan@X.example", "1"), pii("EMAIL", "jan@x.example", "2"), pii("TELEFON", "+48 600 100 200", "1"), text("tel. 600-100-200")], { store, hmacKey })) as string[];
+    expect(a).toBe(b);
+    expect(d).toBe(`tel. ${c}`);
+    expect(calls).toHaveLength(1);
+    // Both people are linked to the shared address, so erasing either removes the token.
+    expect(calls[0].filter((v) => v.kind === "EMAIL").map((v) => v.subject)).toEqual(["1", "2"]);
+  });
+
+  it("fails rather than show a value whose token is missing", async () => {
+    const store: PiiStore = { issue: async () => new Map(), reveal: async () => new Map() };
+    await expect(mask(pii("EMAIL", "a@b.example", null), { store, hmacKey })).rejects.toThrow("a value has no token");
+  });
+
+  it("depends on the key", () => {
+    expect(piiHmac(hmacKey, "EMAIL", "a@b.example")).not.toBe(piiHmac(Buffer.alloc(32, 8), "EMAIL", "a@b.example"));
+  });
+});
+
+describe("a text about several people", () => {
+  const anna = { id: "a", name: "Anna Nowak", email: "anna@klient.example" };
+  const other = { id: "b", name: "Anna Kowalska", phone: "+48 600 100 200" };
+
+  it("hides each of them under their own token, linked to the right person", async () => {
+    const { store, calls } = memoryStore();
+    const [note, first, second] = (await mask([text("Anna Kowalska i Nowak, 600100200, obcy@klient.example", [anna, other]), pii("OSOBA", anna.name, "a"), pii("OSOBA", other.name, "b")], { store, hmacKey })) as string[];
+    expect(note).toMatch(/^\[OSOBA_\w+\] i \[OSOBA_\w+\], \[TELEFON_\w+\], \[EMAIL_\w+\]$/);
+    expect(note.startsWith(`${second} i ${first}, `)).toBe(true);
+    const owners = (kind: string) => calls[0].filter((v) => v.kind === kind).map((v) => v.subject).sort();
+    // A stranger's email goes when either of them is erased.
+    expect(owners("EMAIL")).toEqual(["a", "b"]);
+    expect(kindsOnly(await mask(text("Anna Kowalska i Nowak", anna), { store, hmacKey }))).toBe("[OSOBA] Kowalska i [OSOBA]");
+  });
+
+  it("lets a proposal name any of them and no one else", async () => {
+    const { store } = memoryStore();
+    const [a, b, c] = (await mask([pii("OSOBA", anna.name, "a"), pii("OSOBA", other.name, "b"), pii("OSOBA", "Celina Wrońska", "c")], { store, hmacKey })) as string[];
+    expect(await unmaskFor(`${a} i ${b}`, [anna, other], store)).toEqual({ ok: true, value: "Anna Nowak i Anna Kowalska" });
+    expect(await unmaskFor(`${a} i ${b}`, anna, store)).toEqual({ ok: false, error: "foreign_token" });
+    expect(await unmaskFor(`${a} i ${c}`, [anna, other], store)).toEqual({ ok: false, error: "foreign_token" });
+    expect(await unmaskFor(c, [], store)).toEqual({ ok: false, error: "foreign_token" });
+  });
+});
+
+describe("companies", () => {
+  it("are tokens unless surely a legal entity", async () => {
+    for (const name of ["Ogrody sp. z o.o.", "Ogrody Sp. z o. o.", "Spółka z ograniczoną odpowiedzialnością Ogrody", "Orlen S.A.", "Orlen SA", "Fundacja Las", "Garden GmbH", "Acme Ltd"]) expect([name, isLegalEntity(name)]).toEqual([name, true]);
+    for (const name of ["Jan Kowalski", "Usługi Kowalski", "Kowalski i Nowak s.c.", "Kowalski sp. j.", "Kowalski sp.k.", "Salon Asa", "Vincent"]) expect([name, isLegalEntity(name)]).toEqual([name, false]);
+    expect(isLegalEntity("Kowalski sp. j.", "0000123456")).toBe(true);
+    const out = await mask([company("Usługi Kowalski", "1"), company("Orlen S.A.", "1"), company(null, "1")], { store: memoryStore().store, hmacKey });
+    expect((out as unknown[]).map((v) => (v === null ? null : kindsOnly(v)))).toEqual(["[FIRMA]", "Orlen S.A.", null]);
+  });
+});
+
+describe("unmask", () => {
+  it("turns tokens in arguments back, wherever they stand", async () => {
+    const { store } = memoryStore();
+    const token = (await mask(pii("EMAIL", "jan@x.example", "1"), { store, hmacKey })) as string;
+    expect(await unmask({ q: `do ${token}!`, list: [token], n: 1 }, store)).toEqual({ ok: true, value: { q: "do jan@x.example!", list: ["jan@x.example"], n: 1 } });
+    expect(findTokens(`${token} ${token} [EMAIL_short]`)).toEqual([token]);
+  });
+
+  it("refuses a token it does not know and leaves other text alone", async () => {
+    const { store } = memoryStore();
+    expect(await unmask({ q: "[OSOBA_7F3K2Q]" }, store)).toEqual({ ok: false, error: "unknown_token" });
+    expect(await unmask({ q: "[OSOBA] $& [x]" }, store)).toEqual({ ok: true, value: { q: "[OSOBA] $& [x]" } });
+  });
+});

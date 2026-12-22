@@ -219,7 +219,16 @@ export async function currentValues(conn: Conn, type: FormType, id: string, lock
               .where(eq(deal.id, id));
   const [raw] = (await (lock ? query.for("update") : query)) as Record<string, unknown>[];
   if (!raw) return null;
-  return { raw, form: formValues(type, raw, await activeFields(type)) };
+  return { raw, form: formValues(type, raw, await activeFields(type, conn)) };
+}
+
+/** The columns that differ between two `raw` values of a record, custom ones as `cf:<id>`: its history rows. */
+export function changedFields(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const flat = ({ custom, ...columns }: Record<string, unknown>) => ({ ...columns, ...Object.fromEntries(Object.entries(custom as Record<string, unknown>).map(([id, value]) => [`cf:${id}`, value])) }) as Record<string, unknown>;
+  const [was, now] = [flat(before), flat(after)];
+  return [...new Set([...Object.keys(was), ...Object.keys(now)])]
+    .map((field) => ({ field, before: was[field] ?? null, after: now[field] ?? null }))
+    .filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after));
 }
 
 /** Existing people with the same email or full name, or companies with the same name (case-insensitive): never a silent duplicate. */

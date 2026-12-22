@@ -7,6 +7,7 @@ import { forgetSources } from "@/lib/insights/sources";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
+import { taskOrigin } from "@/lib/task-title";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { addDays } from "@/lib/warsaw";
 
@@ -199,5 +200,14 @@ export async function deleteDoneTasks(tx: Tx, link: TaskLink) {
   if (done.length) await tx.delete(voiceChange).where(inArray(voiceChange.recordId, done.map((t) => t.id)));
 }
 
-/** The reminder email's tasks: open, assigned to the member, due `today` or earlier. */
-export const dueTasks = (userId: string, today: string) => joined(and(eq(task.assigneeId, userId), open, lte(task.dueDate, today))).orderBy(...order);
+/** The reminder email's tasks: open, assigned to the member, due `today` or earlier, with the key or app behind each (017). */
+export const dueTasks = (userId: string, today: string) =>
+  db
+    .select({ ...columns, origin: taskOrigin })
+    .from(task)
+    .leftJoin(user, eq(user.id, task.assigneeId))
+    .leftJoin(person, eq(person.id, task.personId))
+    .leftJoin(company, eq(company.id, task.companyId))
+    .leftJoin(deal, eq(deal.id, task.dealId))
+    .where(and(eq(task.assigneeId, userId), open, lte(task.dueDate, today)))
+    .orderBy(...order);

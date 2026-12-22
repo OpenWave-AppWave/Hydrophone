@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import type { Locale } from "@/lib/locale";
 import { GuardError, resolvePublicHost } from "@/lib/net-guard";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { noticeTitle, type TaskOrigin } from "@/lib/task-title";
 import { taskLink, type TaskRow } from "@/lib/tasks";
 import { warsawHour } from "@/lib/warsaw";
 import { encryptPayload, generateVapidKeys, type VapidKeys, vapidAuthorization } from "./crypto";
@@ -67,7 +68,7 @@ export type SubscriptionInput = z.infer<typeof subscriptionInput>;
 // --- Lock-screen text (SR-006) ---
 
 export type PushNotification = { title: string; body?: string; navigate: string; tag: string; lang: Locale };
-type TaskText = Pick<TaskRow, "id" | "title" | "dueDate" | "dueTime" | "personId" | "companyId" | "dealId">;
+type TaskText = Pick<TaskRow, "id" | "title" | "dueDate" | "dueTime" | "personId" | "companyId" | "dealId"> & { origin?: TaskOrigin | null };
 
 const cut = (title: string) => (title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title);
 const translator = (locale: Locale) => createTranslator({ locale, messages: MESSAGES[locale], namespace: "push" });
@@ -76,7 +77,7 @@ const translator = (locale: Locale) => createTranslator({ locale, messages: MESS
 export function timedMessage(locale: Locale, titles: boolean, row: TaskText, base: string): PushNotification {
   const t = translator(locale);
   const at = t("taskAt", { time: row.dueTime?.slice(0, 5) ?? "" });
-  const text = titles ? { title: at, body: cut(row.title) } : { title: t("genericTitle"), body: at };
+  const text = titles ? { title: at, body: cut(noticeTitle(locale, row)) } : { title: t("genericTitle"), body: at };
   return { ...text, navigate: taskLink(row, base), tag: `task-${row.id}`, lang: locale };
 }
 
@@ -86,7 +87,7 @@ export function summaryMessage(locale: Locale, titles: boolean, rows: TaskText[]
   const today = rows.filter((r) => r.dueDate === day).length;
   const counts = t("summary", { today, overdue: rows.length - today });
   const more = rows.length > MAX_TITLES ? [`+${rows.length - MAX_TITLES}`] : [];
-  const text = titles ? { title: counts, body: [...rows.slice(0, MAX_TITLES).map((r) => cut(r.title)), ...more].join(" · ") } : { title: t("genericTitle"), body: counts };
+  const text = titles ? { title: counts, body: [...rows.slice(0, MAX_TITLES).map((r) => cut(noticeTitle(locale, r))), ...more].join(" · ") } : { title: t("genericTitle"), body: counts };
   return { ...text, navigate: new URL("/", base).toString(), tag: `summary-${day}`, lang: locale };
 }
 

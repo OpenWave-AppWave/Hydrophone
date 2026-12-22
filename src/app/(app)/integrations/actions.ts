@@ -8,6 +8,7 @@ import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
 import { realtimeAvailable } from "@/lib/assistant/realtime-gate";
 import { assistantSchema, assistantSetting, saveAssistantSetting } from "@/lib/assistant/settings";
+import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
@@ -30,6 +31,22 @@ const smtpInput = z.object({
   fromName: line(100),
 });
 export type SmtpInput = z.input<typeof smtpInput>;
+
+/** 017: makes an API key; the answer is the only place the key itself appears. */
+export async function createApiKeyAction(input: KeyInput) {
+  const { user, session } = await requireMember();
+  if (!allow(`api-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const result = await withoutQueryValues(createKey(user.id, session.id, input));
+  revalidatePath("/integrations");
+  return result;
+}
+
+export async function revokeApiKeyAction(id: string) {
+  const { user } = await requireMember();
+  const result = await withoutQueryValues(revokeKey(user.id, id));
+  revalidatePath("/integrations");
+  return result;
+}
 
 /** Logs in to the SMTP server for system mail (password reset links, invites) before saving it. */
 export async function saveSmtpAction(input: SmtpInput) {

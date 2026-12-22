@@ -157,14 +157,21 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
  * or, when the last run sent every note, newly eligible (transcribed, assigned, restored). After a failed run only
  * notes newer than that run count, so a failing provider is not asked again every minute.
  */
-const uncovered = (scopeNotes: SQL) => sql`exists (
+const uncovered = (scopeNotes: SQL, only = sql``) => sql`exists (
   select 1 from note n
   where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done')
-    and (${scopeNotes})
+    and (${scopeNotes}) ${only}
     and not coalesce(a.insight->'sources' ? n.id::text, false)
     and (a.id is null
       or (a.extraction_status = 'failed' and n.created_at > a.recorded_at)
       or (a.extraction_status <> 'failed' and (coalesce((a.insight->>'omitted')::int, 0) = 0 or n.created_at > a.recorded_at))))`;
+// 017 (SR-016): an API key, a connected app or an AI client starts no paid analysis: not with a note of its own, not by
+// creating or linking many deals to a record a member writes about (then only notes on the deal itself count), and not by
+// reopening a deal (then only newer ones do).
+const BY_ORIGIN = "select 1 from voice_change v where v.record_id = d.id and v.origin_kind is not null";
+const BY_MEMBER = sql.raw(`and n.origin_kind is null
+  and (n.deal_id = d.id or not exists (${BY_ORIGIN} and (v.field is null or v.field in ('personId', 'companyId'))))
+  and not exists (${BY_ORIGIN} and v.field = 'closedAt' and v.after is null and v.created_at >= n.created_at)`);
 // Raw SQL (outer aliases `d` for the deal, `a` for its analysis), so it can be correlated in the sweep.
 const DEAL_NOTES = sql.raw(`n.deal_id = d.id or ((n.person_id = d.person_id or n.company_id = d.company_id)
   and n.created_at >= ((date_trunc('day', (d.created_at at time zone 'UTC') at time zone 'Europe/Warsaw') at time zone 'Europe/Warsaw') at time zone 'UTC'))`);
@@ -194,12 +201,12 @@ export async function dueAnalyses(now = new Date()): Promise<string[]> {
     left join note a on a.deal_id = d.id and a.kind = 'analysis'
     cross join lateral (
       select max(n.created_at) as newest from note n
-      where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done') and (${DEAL_NOTES})
+      where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done') and (${DEAL_NOTES}) ${BY_MEMBER}
     ) last
     where (a.extraction_status = 'pending' and a.recorded_at < ${at} - interval '10 minutes')
       or ((a.id is null or a.extraction_status <> 'pending')
         and last.newest between ${at} - interval '7 days' and ${at} - ${sql.raw(`interval '${QUIET_MS / 1000} seconds'`)}
-        and ${uncovered(DEAL_NOTES)})
+        and ${uncovered(DEAL_NOTES, BY_MEMBER)})
     order by last.newest desc nulls last, d.id
     limit ${SWEEP_LIMIT}`);
   return rows.map((r) => r.id);

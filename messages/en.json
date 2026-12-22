@@ -63,7 +63,7 @@
     "sent": "If this address belongs to a Hydrophone account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys you created stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",
@@ -108,6 +108,7 @@
     "newPassword": "New password",
     "repeatPassword": "Repeat new password",
     "passwordHelp": "At least 12 characters. Your other sessions end.",
+    "activeKeys": "{count, plural, one {Your # API key keeps} other {Your # API keys keep}} working. <link>See the keys</link>",
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Your other sessions have ended.",
     "languageHelp": "Applies to the whole interface on all your devices.",
@@ -172,6 +173,45 @@
     "allTasks": "All tasks"
   },
   "integrations": {
+    "api": {
+      "title": "API",
+      "intro": "Lets your other tools read and change CRM data without anyone signing in. <link>API description (OpenAPI)</link>",
+      "empty": "No API keys yet.",
+      "list": "API keys",
+      "expired": "Expired",
+      "created": "Created by {name}, {date}",
+      "expiresOn": "expires {date}",
+      "expiredOn": "expired {date}",
+      "noExpiry": "never expires",
+      "lastUsed": "last used {date}",
+      "neverUsed": "never used",
+      "scopes": {
+        "read": "Read",
+        "pii:read": "Personal data and note text",
+        "write": "Add and change"
+      },
+      "scopeHelp": {
+        "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, and team members' names. Without it they are left out. Company names and the titles of deals and tasks are always sent.",
+        "write": "People, companies, deals, tasks and notes. Never deleting or settings."
+      },
+      "name": "Name",
+      "nameHelp": "Where the key will be used. A record's history shows it as the author of changes.",
+      "access": "What the key may do",
+      "expiry": "Valid for",
+      "days": "{days} days",
+      "never": "No end date",
+      "create": "Create key",
+      "madeTitle": "Key {name} is ready",
+      "madeLabel": "New API key",
+      "warning": "Do not give this key to an AI assistant: it would see real customer data and save changes without your confirm.",
+      "madeOnce": "Copy it now: it will not be shown again. Anyone who has it can use it. The key stops working when its creator loses access or sets a new password from a link.",
+      "revoke": "Revoke",
+      "revokeNamed": "Revoke key {name}",
+      "revokeTitle": "Revoke key {name}?",
+      "revokeBody": "Tools that use it stop working at once. This cannot be undone.",
+      "revokeConfirm": "Revoke key",
+      "revoked": "Key revoked"
+    },
     "title": "Integrations",
     "intro": "Services Hydrophone connects to.",
     "changed": "Changed by {name}, {date}",
@@ -415,14 +455,14 @@
     "temporaryPassword": {
       "action": "Set temporary password",
       "title": "Temporary password for {name}",
-      "body": "All of their sessions end. They must set a new password when they sign in.",
+      "body": "All of their sessions end. They must set a new password when they sign in. API keys they created stop working.",
       "confirm": "Set password",
       "result": "Give this password to {name}. It is shown only now."
     },
     "deactivate": {
       "action": "Deactivate",
       "title": "Deactivate {name}?",
-      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites are revoked. Their data stays.",
+      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites are revoked. API keys they created stop working. Their data stays.",
       "confirm": "Deactivate"
     },
     "reactivate": {
@@ -461,7 +501,9 @@
         "ai_key_saved": "Speech/AI provider key saved",
         "ai_key_removed": "Speech/AI provider key removed",
         "ai_settings_saved": "Speech/AI functions saved",
-        "recording_retention_saved": "Recording retention changed"
+        "recording_retention_saved": "Recording retention changed",
+        "api_key_created": "API key created",
+        "api_key_revoked": "API key revoked"
       },
       "system": "System"
     }
@@ -477,6 +519,8 @@
   "errors": {
     "generic": "Something went wrong. Try again.",
     "invalid_email": "Enter a valid email address.",
+    "key_name_invalid": "Enter a name for the key (up to 60 characters).",
+    "key_missing": "This key no longer exists.",
     "invalid_name": "Enter a name (up to 100 characters, no links).",
     "invalid_locale": "Unsupported language.",
     "password_too_short": "The password needs at least 12 characters.",
@@ -935,12 +979,17 @@
     "deleted": "{name} deleted",
     "timelineDone": "Task done: {title}",
     "noTasks": "No open tasks.",
+    "origin": {
+      "added": "{title}, added by {name}",
+      "changed": "{title}, changed by {name}"
+    },
     "mail": {
       "subject": "{count, plural, one {# task} other {# tasks}} for today",
       "heading": "Your tasks for today",
       "today": "{title} (today)",
       "todayAt": "{title} (today at {time})",
       "overdue": "{title} (overdue since {date})",
+      "more": "{count, plural, one {and # more task} other {and # more tasks}}",
       "button": "Open Hydrophone",
       "fallback": "If the button does not work, open this address:",
       "footer": "You get this email because you have tasks due. Turn it off on your Account page: {url}"

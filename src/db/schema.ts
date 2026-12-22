@@ -53,6 +53,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "registry_key_removed",
   "research_settings_saved",
   "assistant_saved",
+  "api_key_created",
+  "api_key_revoked",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -789,6 +791,44 @@ export const appConnection = pgTable(
     check("app_connection_secrets_check", sql`${table.state} <> 'closed' or num_nonnulls(${table.secretOut}, ${table.secretIn}) = 0`),
     uniqueIndex("app_connection_active_idx").on(table.app).where(sql`state = 'active'`),
   ],
+);
+
+/**
+ * 017: a key for `/api/v1`, or for an AI client (`mcp`): only its SHA-256 is stored. The two kinds share nothing (K20). A
+ * key whose creator is deactivated does not work.
+ */
+export const apiKey = pgTable("api_key", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  scopes: text("scopes").array().notNull(),
+  hash: text("hash").notNull().unique(),
+  last4: text("last4").notNull(),
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at"),
+  lastUsedAt: timestamp("last_used_at"),
+  revokedAt: timestamp("revoked_at"),
+}, (table) => [
+  check("api_key_scopes_check", sql`('read' = any(${table.scopes}) and ${table.scopes} <@ array['read', 'pii:read', 'write']) or ('mcp' = any(${table.scopes}) and ${table.scopes} <@ array['mcp', 'write'])`),
+]);
+
+/**
+ * 017: what already arrived, so that it applies once: a request with an Idempotency-Key (`source_id` the API key) and,
+ * from wave 3, an event of a connected app. Holds the answer, never personal data; kept 90 days, or until the person, deal
+ * or note it is about is deleted (trigger `external_ref_erase`, migration 0025).
+ */
+export const oceanInbox = pgTable(
+  "ocean_inbox",
+  {
+    sourceId: uuid("source_id").notNull(),
+    eventId: text("event_id").notNull(),
+    type: text("type").notNull(),
+    requestHash: text("request_hash").notNull(),
+    status: integer("status").notNull(),
+    result: jsonb("result"),
+    receivedAt: timestamp("received_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.eventId] }), index("ocean_inbox_received_idx").on(table.receivedAt), index("ocean_inbox_result_idx").on(sql`(${table.result}->>'id')`)],
 );
 
 export const LINKED_TYPES = ["person", "deal", "note"] as const;

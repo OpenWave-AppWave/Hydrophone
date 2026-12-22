@@ -63,7 +63,7 @@
     "sent": "Jeśli ten adres należy do konta Hydrophone, link jest w drodze. Działa raz, przez 1 godzinę. Sprawdź też spam.",
     "toSignIn": "Wróć do logowania",
     "resetTitle": "Ustaw nowe hasło",
-    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone.",
+    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Utworzone przez Ciebie klucze API przestaną działać.",
     "newPassword": "Nowe hasło",
     "repeat": "Powtórz nowe hasło",
     "save": "Zapisz i zaloguj",
@@ -108,6 +108,7 @@
     "newPassword": "Nowe hasło",
     "repeatPassword": "Powtórz nowe hasło",
     "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
+    "activeKeys": "{count, plural, one {# klucz API, który masz, będzie działać dalej.} few {# klucze API, które masz, będą działać dalej.} many {# kluczy API, które masz, będzie działać dalej.} other {# klucza API, które masz, będzie działać dalej.}} <link>Zobacz klucze</link>",
     "changePassword": "Zmień hasło",
     "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
     "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
@@ -172,6 +173,45 @@
     "allTasks": "Wszystkie zadania"
   },
   "integrations": {
+    "api": {
+      "title": "API",
+      "intro": "Pozwala innym waszym narzędziom czytać i zmieniać dane CRM bez logowania. <link>Opis API (OpenAPI)</link>",
+      "empty": "Nie ma jeszcze kluczy API.",
+      "list": "Klucze API",
+      "expired": "Wygasł",
+      "created": "Utworzył(a): {name}, {date}",
+      "expiresOn": "wygasa {date}",
+      "expiredOn": "wygasł {date}",
+      "noExpiry": "bez daty końca",
+      "lastUsed": "ostatnio użyty {date}",
+      "neverUsed": "nieużywany",
+      "scopes": {
+        "read": "Odczyt",
+        "pii:read": "Dane osobowe i treść notatek",
+        "write": "Dodawanie i zmiany"
+      },
+      "scopeHelp": {
+        "pii:read": "Imiona i nazwiska, e-maile, telefony, NIP-y, pola własne, notatki i transkrypcje oraz nazwiska członków zespołu. Bez tej zgody są pomijane. Nazwy firm oraz tytuły szans i zadań są wysyłane zawsze.",
+        "write": "Osoby, firmy, szanse, zadania i notatki. Nigdy usuwanie ani ustawienia."
+      },
+      "name": "Nazwa",
+      "nameHelp": "Gdzie klucz będzie używany. Historia rekordu pokazuje ją jako autora zmian.",
+      "access": "Co klucz może robić",
+      "expiry": "Ważny przez",
+      "days": "{days} dni",
+      "never": "Bez daty końca",
+      "create": "Utwórz klucz",
+      "madeTitle": "Klucz „{name}” jest gotowy",
+      "madeLabel": "Nowy klucz API",
+      "warning": "Nie dawaj tego klucza asystentowi AI: zobaczyłby prawdziwe dane klientów i zapisywał zmiany bez Twojego potwierdzenia.",
+      "madeOnce": "Skopiuj go teraz: nie pokażemy go ponownie. Kto go ma, może go użyć. Klucz przestanie działać, gdy jego twórca straci dostęp albo ustawi nowe hasło z linku.",
+      "revoke": "Odwołaj",
+      "revokeNamed": "Odwołaj klucz „{name}”",
+      "revokeTitle": "Odwołać klucz „{name}”?",
+      "revokeBody": "Narzędzia, które go używają, od razu przestaną działać. Tego nie można cofnąć.",
+      "revokeConfirm": "Odwołaj klucz",
+      "revoked": "Klucz odwołany"
+    },
     "title": "Integracje",
     "intro": "Usługi, z którymi łączy się Hydrophone.",
     "changed": "Zmienił(a) {name}, {date}",
@@ -415,14 +455,14 @@
     "temporaryPassword": {
       "action": "Ustaw hasło tymczasowe",
       "title": "Hasło tymczasowe dla {name}",
-      "body": "Wszystkie sesje tej osoby zostaną zakończone. Przy logowaniu będzie musiała ustawić nowe hasło.",
+      "body": "Wszystkie sesje tej osoby zostaną zakończone. Przy logowaniu będzie musiała ustawić nowe hasło. Klucze API, które utworzyła, przestaną działać.",
       "confirm": "Ustaw hasło",
       "result": "Przekaż to hasło osobie {name}. Widać je tylko teraz."
     },
     "deactivate": {
       "action": "Dezaktywuj",
       "title": "Dezaktywować {name}?",
-      "body": "Ta osoba zostanie natychmiast wylogowana i nie zaloguje się, dopóki ktoś jej nie przywróci. Jej otwarte zaproszenia zostaną anulowane. Dane zostają.",
+      "body": "Ta osoba zostanie natychmiast wylogowana i nie zaloguje się, dopóki ktoś jej nie przywróci. Jej otwarte zaproszenia zostaną anulowane. Klucze API, które utworzyła, przestaną działać. Dane zostają.",
       "confirm": "Dezaktywuj"
     },
     "reactivate": {
@@ -461,7 +501,9 @@
         "ai_key_saved": "Zapisano klucz dostawcy mowy/AI",
         "ai_key_removed": "Usunięto klucz dostawcy mowy/AI",
         "ai_settings_saved": "Zapisano funkcje mowy/AI",
-        "recording_retention_saved": "Zmieniono czas przechowywania nagrań"
+        "recording_retention_saved": "Zmieniono czas przechowywania nagrań",
+        "api_key_created": "Utworzono klucz API",
+        "api_key_revoked": "Odwołano klucz API"
       },
       "system": "System"
     }
@@ -477,6 +519,8 @@
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
     "invalid_email": "Podaj poprawny adres e-mail.",
+    "key_name_invalid": "Podaj nazwę klucza (do 60 znaków).",
+    "key_missing": "Tego klucza już nie ma.",
     "invalid_name": "Podaj imię i nazwisko (do 100 znaków, bez linków).",
     "invalid_locale": "Nieobsługiwany język.",
     "password_too_short": "Hasło musi mieć co najmniej 12 znaków.",
@@ -935,12 +979,17 @@
     "deleted": "Usunięto: {name}",
     "timelineDone": "Zrobione zadanie: {title}",
     "noTasks": "Brak otwartych zadań.",
+    "origin": {
+      "added": "{title}, dodane przez: {name}",
+      "changed": "{title}, zmienione przez: {name}"
+    },
     "mail": {
       "subject": "{count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}} na dziś",
       "heading": "Twoje zadania na dziś",
       "today": "{title} (dziś)",
       "todayAt": "{title} (dziś o {time})",
       "overdue": "{title} (zaległe od {date})",
+      "more": "{count, plural, one {i jeszcze # zadanie} few {i jeszcze # zadania} many {i jeszcze # zadań} other {i jeszcze # zadania}}",
       "button": "Otwórz Hydrophone",
       "fallback": "Jeśli przycisk nie działa, otwórz ten adres:",
       "footer": "Dostajesz tę wiadomość, bo masz zadania z terminem. Wyłączysz ją na stronie Konto: {url}"

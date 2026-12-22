@@ -169,6 +169,20 @@
       "when": 1797926458255,
       "tag": "0023_link_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797931213713,
+      "tag": "0024_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797931215830,
+      "tag": "0025_erase_inbox",
+      "breakpoints": true
     }
   ]
 }
