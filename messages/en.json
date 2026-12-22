@@ -502,6 +502,11 @@
         "ai_key_removed": "Speech/AI provider key removed",
         "ai_settings_saved": "Speech/AI functions saved",
         "recording_retention_saved": "Recording retention changed",
+        "live_voice_saved": "Live voice settings changed",
+        "registry_key_saved": "GUS key saved",
+        "registry_key_removed": "GUS key removed",
+        "research_settings_saved": "Company web research changed",
+        "assistant_saved": "Assistant settings changed",
         "api_key_created": "API key created",
         "api_key_revoked": "API key revoked"
       },
