@@ -1,7 +1,7 @@
 import { Mic } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { stageTone } from "@/app/(app)/deals/stage-tone";
-import { changeGroups, changeRenderer } from "@/components/change-entries";
+import { changeGroups, changeRenderer, whoDid } from "@/components/change-entries";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
 import { TimelineEntry, TimelineList, type TimelineMarker } from "@/components/timeline-list";
@@ -60,7 +60,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
             if (entry.kind === "voice_change") return change(entry, when(entry.createdAt));
             const at = entry.createdAt.toISOString();
             if (entry.kind === "stage") {
-              const actor = entry.actorName ?? t("notes.unknownAuthor");
+              const actor = whoDid(t, entry, entry.actorName);
               const to = stageName(entry.toStageId);
               const from = entry.fromStageId && stages.get(entry.fromStageId);
               const toLabel = stages.get(entry.toStageId);
@@ -81,11 +81,11 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                   time={when(entry.createdAt)}
                   marker="success"
                   className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
-                  title={<Sentence text={t("tasks.timelineDone", { title: entry.body ?? "" })} actor={entry.authorName ?? t("notes.unknownAuthor")} />}
+                  title={<Sentence text={t("tasks.timelineDone", { title: entry.body ?? "" })} actor={whoDid(t, entry, entry.authorName)} />}
                 />
               );
             }
-            const author = entry.authorName ?? t("notes.unknownAuthor");
+            const author = whoDid(t, entry, entry.authorName);
             const full = when(entry.createdAt);
             if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;
             return (
@@ -98,7 +98,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                 marker="note"
                 title={
                   <>
-                    <span className="font-medium">{author}</span>
+                    <span className="font-medium [overflow-wrap:anywhere]">{author}</span>
                     {entry.fromVoice && (
                       <span className="ml-2 inline-flex items-center gap-1 text-xs text-text-secondary">
                         <Mic aria-hidden="true" className="size-3" />
@@ -121,7 +121,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
 function Sentence({ text, actor }: { text: string; actor: string }) {
   return (
     <>
-      <span className="font-medium [overflow-wrap:anywhere]">{text}</span> <span className="text-text-secondary">{actor}</span>
+      <span className="font-medium [overflow-wrap:anywhere]">{text}</span> <span className="text-text-secondary [overflow-wrap:anywhere]">{actor}</span>
     </>
   );
 }

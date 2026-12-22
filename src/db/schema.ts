@@ -283,6 +283,13 @@ export const customField = pgTable(
   ],
 );
 
+export const ORIGIN_KINDS = ["api_key", "connection", "mcp"] as const;
+
+/** 017: the API key, connected app or AI client a change came from; the name stays readable after the key is gone. */
+const originColumns = () => ({ originKind: text("origin_kind", { enum: ORIGIN_KINDS }), originId: uuid("origin_id"), originName: text("origin_name") });
+const originCheck = (name: string, table: Record<"originKind" | "originId" | "originName", AnyPgColumn>) =>
+  check(name, sql`num_nonnulls(${table.originKind}, ${table.originId}, ${table.originName}) in (0, 3) and ${inList(table.originKind, ORIGIN_KINDS)} and char_length(${table.originName}) <= 200`);
+
 /**
  * Append-only history of a deal's stage (written with the deal update, gone with the deal). A pipeline move is a row
  * whose stages belong to different pipelines.
@@ -300,8 +307,9 @@ export const dealStageChange = pgTable(
       .references(() => pipelineStage.id, { onDelete: "restrict" }),
     actorId: text("actor_id").references(() => user.id),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    ...originColumns(),
   },
-  (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc())],
+  (table) => [index("deal_stage_change_deal_idx").on(table.dealId, table.createdAt.desc()), originCheck("deal_stage_change_origin_check", table)],
 );
 
 export const NOTE_KINDS = ["note", "task_done", "voice", "analysis"] as const;
@@ -347,9 +355,11 @@ export const note = pgTable(
     noticeVersion: smallint("notice_version"),
     diarization: jsonb("diarization").$type<Diarization>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    ...originColumns(),
   },
   (table) => [
     check("note_kind_check", inList(table.kind, NOTE_KINDS)),
+    originCheck("note_origin_check", table),
     check("note_extraction_status_check", inList(table.extractionStatus, EXTRACTION_STATUSES)),
     index("note_task_idx").on(table.taskId),
     check("note_body_check", sql`${table.kind} in ('voice', 'analysis') or ${table.body} is not null`),
@@ -434,7 +444,7 @@ export const voiceProposal = pgTable(
 );
 
 export const VOICE_RECORD_TYPES = ["person", "company", "deal", "task", "note"] as const;
-export const CHANGE_SOURCES = ["note", "assistant", "inline"] as const;
+export const CHANGE_SOURCES = ["note", "assistant", "inline", "api", "connection", "mcp"] as const;
 export const CONFIRMED_VIA = ["voice", "tap"] as const;
 /** 009: the lists that have saved views. */
 export const VIEW_ENTITIES = ["person", "company", "deal", "task"] as const;
@@ -459,10 +469,13 @@ export const voiceChange = pgTable(
     source: text("source", { enum: CHANGE_SOURCES }).notNull().default("note"),
     conversationId: uuid("conversation_id").references((): AnyPgColumn => assistantConversation.id, { onDelete: "set null" }),
     confirmedVia: text("confirmed_via", { enum: CONFIRMED_VIA }),
+    ...originColumns(),
   },
   (table) => [
     check("voice_change_record_type_check", inList(table.recordType, VOICE_RECORD_TYPES)),
     check("voice_change_source_check", inList(table.source, CHANGE_SOURCES)),
+    originCheck("voice_change_origin_check", table),
+    check("voice_change_source_origin_check", sql`(${table.source} in ('api', 'connection', 'mcp')) = (${table.originKind} is not null)`),
     check("voice_change_confirmed_via_check", inList(table.confirmedVia, CONFIRMED_VIA)),
     check("voice_change_assistant_check", sql`${table.source} = 'assistant' or (${table.conversationId} is null and ${table.confirmedVia} is null)`),
     index("voice_change_record_idx").on(table.recordId, table.createdAt.desc()),

@@ -1,4 +1,4 @@
-import { Mic, Pencil } from "lucide-react";
+import { Mic, Pencil, Plug } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { TimelineEntry } from "@/components/timeline-list";
@@ -7,6 +7,15 @@ import type { FormType } from "@/lib/extraction/context";
 import { valueFormatter } from "@/lib/field-text";
 
 export type ChangeRow = Awaited<ReturnType<typeof voiceChangesFor>>[number];
+type Translate = Awaited<ReturnType<typeof getTranslations<never>>>;
+
+/** Who did it: the member, or the key, app or AI client it came from (017), with the member who confirmed when there is one. */
+export function whoDid(t: Translate, { originKind, originName }: Pick<ChangeRow, "originKind" | "originName">, member: string | null) {
+  if (!originKind) return member ?? t("notes.unknownAuthor");
+  const origin = originKind === "connection" ? originName! : t(`origin.${originKind}`, { name: originName! });
+  return member ? `${origin} · ${member}` : origin;
+}
+
 export type ChangeGroup = { kind: "voice_change"; id: string; createdAt: Date; rows: ChangeRow[] };
 
 // Fields whose changes are shown, by record type (FR-019): voice, assistant and inline ones.
@@ -17,11 +26,11 @@ const FIELD_LABELS: Record<FormType, Record<string, string>> = {
   task: { title: "tasks.fields.title", dueDate: "tasks.fields.dueDate", dueTime: "tasks.fields.dueTime", assigneeId: "tasks.fields.assignee", personId: "views.fields.task.personId", companyId: "views.fields.task.companyId", dealId: "views.fields.task.dealId", doneAt: "views.fields.task.doneAt" },
 };
 
-/** One entry per save or confirm: its rows share the source, the note, the actor and the transaction time. */
+/** One entry per save or confirm: its rows share the source, the note, the actor, the origin and the transaction time. */
 export function changeGroups(rows: ChangeRow[]): ChangeGroup[] {
   const groups = new Map<string, ChangeGroup>();
   for (const row of rows) {
-    const key = `${row.source}:${row.noteId}:${row.actorId}:${row.createdAt.getTime()}`;
+    const key = `${row.source}:${row.noteId}:${row.actorId}:${row.originId}:${row.createdAt.getTime()}`;
     const group = groups.get(key) ?? { kind: "voice_change" as const, id: row.id, createdAt: row.createdAt, rows: [] };
     group.rows.push(row);
     groups.set(key, group);
@@ -43,14 +52,15 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
     const created = entry.rows.some((r) => r.field === null);
     const fields = entry.rows.filter((r) => r.field && (labels[r.field] || r.field.startsWith("cf:")));
     const home = first.notePersonId ? `/people/${first.notePersonId}` : first.noteCompanyId ? `/companies/${first.noteCompanyId}` : first.noteDealId ? `/deals/${first.noteDealId}` : null;
-    // 014: "Changed by the assistant · confirmed by voice/tap" (FR-023); 016: "Edited".
-    const title =
-      first.source === "inline"
+    // 014: "Changed by the assistant · confirmed by voice/tap" (FR-023); 016: "Edited"; 017: "Created" or "Edited" by a key, app or AI client.
+    const title = first.originKind
+      ? t(created ? "origin.created" : "voice.changes.inlineChanged")
+      : first.source === "inline"
         ? t("voice.changes.inlineChanged")
         : first.source === "assistant"
           ? `${t(created ? "voice.changes.assistantCreated" : "voice.changes.assistantChanged")} · ${t(first.confirmedVia === "voice" ? "voice.changes.viaVoice" : "voice.changes.viaTap")}`
           : t(created ? "voice.changes.created" : "voice.changes.changed");
-    const Icon = first.source === "inline" ? Pencil : Mic;
+    const Icon = first.originKind ? Plug : first.source === "inline" ? Pencil : Mic;
     const label = (field: string) => (field.startsWith("cf:") ? (show.label(field) ?? t("fields.deleted")) : t(labels[field]));
     return (
       <TimelineEntry
@@ -70,7 +80,7 @@ export async function changeRenderer(type: FormType, recordId: string, rows: Cha
                 title
               )}
             </span>{" "}
-            <span className="text-text-secondary">{first.actorName ?? t("notes.unknownAuthor")}</span>
+            <span className="text-text-secondary [overflow-wrap:anywhere]">{whoDid(t, first, first.actorName)}</span>
           </>
         }
       >

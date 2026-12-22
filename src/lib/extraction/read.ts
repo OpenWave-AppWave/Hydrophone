@@ -75,6 +75,10 @@ export function voiceChangesFor(recordId: string) {
       // 014: changes the assistant wrote, and how the member confirmed them.
       source: voiceChange.source,
       confirmedVia: voiceChange.confirmedVia,
+      // 017: the key, app or AI client it came from.
+      originKind: voiceChange.originKind,
+      originId: voiceChange.originId,
+      originName: voiceChange.originName,
       notePersonId: note.personId,
       noteCompanyId: note.companyId,
       noteDealId: note.dealId,

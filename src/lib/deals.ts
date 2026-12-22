@@ -5,6 +5,7 @@ import type { DealInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
@@ -141,7 +142,7 @@ export function dealsFor(parent: { personId: string } | { companyId: string }) {
 /** Stage changes with who made them, newest first; names come from `stageLabels()` (archived stages too). */
 export function stageChanges(dealId: string) {
   return db
-    .select({ id: dealStageChange.id, fromStageId: dealStageChange.fromStageId, toStageId: dealStageChange.toStageId, actorId: dealStageChange.actorId, actorName: user.name, createdAt: dealStageChange.createdAt })
+    .select({ id: dealStageChange.id, fromStageId: dealStageChange.fromStageId, toStageId: dealStageChange.toStageId, actorId: dealStageChange.actorId, actorName: user.name, originKind: dealStageChange.originKind, originName: dealStageChange.originName, createdAt: dealStageChange.createdAt })
     .from(dealStageChange)
     .leftJoin(user, eq(user.id, dealStageChange.actorId))
     .where(eq(dealStageChange.dealId, dealId))
@@ -190,7 +191,7 @@ async function saved(work: () => Promise<DealResult>): Promise<DealResult> {
 }
 
 /** `custom`: the form's custom values; without it the stored ones stay untouched. */
-export function createDeal(actorId: string, input: DealInput, conn: Conn = db, custom?: CustomValues) {
+export function createDeal(actor: Actor, input: DealInput, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
       const stage = await lockStage(tx, input.stageId, input.pipelineId);
@@ -199,9 +200,9 @@ export function createDeal(actorId: string, input: DealInput, conn: Conn = db, c
       if (problem) return { ok: false, error: problem };
       const [row] = await tx
         .insert(deal)
-        .values({ ...fields(input), ...closing(stage.kind, input.lostReason), createdById: actorId })
+        .values({ ...fields(input), ...closing(stage.kind, input.lostReason), createdById: memberOf(actor) })
         .returning({ id: deal.id });
-      await tx.insert(dealStageChange).values({ dealId: row.id, fromStageId: null, toStageId: input.stageId, actorId });
+      await tx.insert(dealStageChange).values({ dealId: row.id, fromStageId: null, toStageId: input.stageId, actorId: memberOf(actor), ...originOf(actor) });
       if (custom) await saveCustom(tx, "deal", row.id, custom);
       return { ok: true, id: row.id };
     }),
@@ -212,7 +213,7 @@ export function createDeal(actorId: string, input: DealInput, conn: Conn = db, c
  * Saves the form; a different stage, of this or another pipeline (FR-007), is recorded like a move. `loadedStageId`:
  * the stage the form was opened with, so a save cannot silently revert someone else's move.
  */
-export function updateDeal(id: string, actorId: string, input: DealInput, loadedStageId: string, conn: Conn = db, custom?: CustomValues) {
+export function updateDeal(id: string, actor: Actor, input: DealInput, loadedStageId: string, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<DealResult> => {
       // The stage before the deal, in the order a stage deletion takes them (no deadlock).
@@ -229,7 +230,7 @@ export function updateDeal(id: string, actorId: string, input: DealInput, loaded
         .update(deal)
         .set({ ...fields(input), lostReason: close.lostReason, closedAt: moved ? close.closedAt : current.closedAt, updatedAt: new Date() })
         .where(eq(deal.id, id));
-      if (moved) await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: input.stageId, actorId, createdAt: afterLock });
+      if (moved) await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: input.stageId, actorId: memberOf(actor), ...originOf(actor), createdAt: afterLock });
       if (custom) await saveCustom(tx, "deal", id, custom);
       return { ok: true, id };
     }),
@@ -246,7 +247,7 @@ export type MoveUndo = { from: string; to: string; closedAt: string | null; lost
  * is still active in its pipeline (SR-009), then restore `undo.from` with its old closed date and lost reason. `conn`: an
  * outer transaction (014: one confirm writes several records together); this one becomes a savepoint in it.
  */
-export async function moveDeal(id: string, stageId: string, actorId: string, { lostReason = null, undo, conn = db }: { lostReason?: string | null; undo?: MoveUndo; conn?: Conn } = {}) {
+export async function moveDeal(id: string, stageId: string, actor: Actor, { lostReason = null, undo, conn = db }: { lostReason?: string | null; undo?: MoveUndo; conn?: Conn } = {}) {
   return conn.transaction(async (tx) => {
     const stage = await lockStage(tx, stageId);
     const [current] = await tx.select({ stageId: deal.stageId, pipelineId: deal.pipelineId, closedAt: deal.closedAt, lostReason: deal.lostReason }).from(deal).where(eq(deal.id, id)).for("update");
@@ -260,7 +261,7 @@ export async function moveDeal(id: string, stageId: string, actorId: string, { l
       .update(deal)
       .set({ stageId, ...values, updatedAt: new Date() })
       .where(eq(deal.id, id));
-    await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: stageId, actorId, createdAt: afterLock });
+    await tx.insert(dealStageChange).values({ dealId: id, fromStageId: current.stageId, toStageId: stageId, actorId: memberOf(actor), ...originOf(actor), createdAt: afterLock });
     return { ok: true, undo: replaced } as const;
   });
 }

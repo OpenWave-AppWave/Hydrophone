@@ -2,6 +2,7 @@ import { and, desc, eq, ne, notInArray, sql } from "drizzle-orm";
 import { note, user, voiceChange } from "@/db/schema";
 import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
+import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
 import { deleteAudio } from "@/lib/recordings";
 import { type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
@@ -35,7 +36,7 @@ const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.re
  */
 export function listNotes(parent: NoteParent) {
   return db
-    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, fromVoice, ...voiceColumns })
+    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, originKind: note.originKind, originName: note.originName, fromVoice, ...voiceColumns })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
     .where(and(parentWhere(parent), ne(note.kind, "analysis")))
@@ -43,10 +44,10 @@ export function listNotes(parent: NoteParent) {
 }
 
 /** The new note's id; false when the person, company or deal no longer exists. `conn`: an outer transaction (014). */
-export async function addNote(authorId: string, parent: NoteParent, body: string, conn: Conn = db) {
+export async function addNote(author: Actor, parent: NoteParent, body: string, conn: Conn = db) {
   try {
     // A savepoint, so a missing parent does not abort the caller's transaction.
-    const [row] = await conn.transaction((tx) => tx.insert(note).values({ ...parent, authorId, body }).returning({ id: note.id }));
+    const [row] = await conn.transaction((tx) => tx.insert(note).values({ ...parent, authorId: memberOf(author), ...originOf(author), body }).returning({ id: note.id }));
     return row.id;
   } catch (error) {
     if (isForeignKeyViolation(error)) return false;

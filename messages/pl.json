@@ -778,6 +778,11 @@
     "restored": "Przywrócono notatkę",
     "unknownAuthor": "Nieznany członek zespołu"
   },
+  "origin": {
+    "api_key": "API: {name}",
+    "mcp": "AI: {name}",
+    "created": "Utworzono"
+  },
   "deals": {
     "title": "Szanse",
     "add": "Dodaj szansę",

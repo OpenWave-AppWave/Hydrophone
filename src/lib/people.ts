@@ -4,6 +4,7 @@ import { fullName, type PersonInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import { type Actor, memberOf } from "@/lib/origin";
 import { type Conn, isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
@@ -84,10 +85,10 @@ async function saveError(error: unknown, email: string | null): Promise<SaveResu
 
 // In a savepoint: a refused write leaves the caller's transaction usable. `custom`: the form's custom values; without
 // it the stored ones stay untouched.
-export async function createPerson(actorId: string, input: PersonInput, conn: Conn = db, custom?: CustomValues): Promise<SaveResult> {
+export async function createPerson(actor: Actor, input: PersonInput, conn: Conn = db, custom?: CustomValues): Promise<SaveResult> {
   try {
     const [row] = await conn.transaction(async (tx) => {
-      const rows = await tx.insert(person).values({ ...input, createdById: actorId }).returning({ id: person.id });
+      const rows = await tx.insert(person).values({ ...input, createdById: memberOf(actor) }).returning({ id: person.id });
       if (custom) await saveCustom(tx, "person", rows[0].id, custom);
       return rows;
     });

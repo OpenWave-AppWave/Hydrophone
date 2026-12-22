@@ -4,6 +4,7 @@ import type { TaskInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
+import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
@@ -116,14 +117,14 @@ async function saved(work: () => Promise<TaskResult>): Promise<TaskResult> {
 }
 
 /** `custom`: the form's custom values; without it the stored ones stay untouched. */
-export function createTask(actorId: string, input: TaskInput, conn: Conn = db, custom?: CustomValues) {
+export function createTask(actor: Actor, input: TaskInput, conn: Conn = db, custom?: CustomValues) {
   return saved(() =>
     conn.transaction(async (tx): Promise<TaskResult> => {
       const problem = await assigneeProblem(tx, input.assigneeId, null);
       if (problem) return problem;
       const [row] = await tx
         .insert(task)
-        .values({ ...input, createdById: actorId })
+        .values({ ...input, createdById: memberOf(actor) })
         .returning({ id: task.id });
       if (custom) await saveCustom(tx, "task", row.id, custom);
       return { ok: true, id: row.id };
@@ -149,16 +150,16 @@ export function updateTask(id: string, input: TaskInput, custom?: CustomValues, 
 }
 
 /** Marks an open task done and, when it is linked, adds "Task done" to the record's timeline; false when already done or gone. */
-export function completeTask(id: string, actorId: string, conn: Conn = db) {
+export function completeTask(id: string, actor: Actor, conn: Conn = db) {
   return conn.transaction(async (tx) => {
     const [done] = await tx
       .update(task)
-      .set({ doneAt: new Date(), doneById: actorId, updatedAt: new Date() })
+      .set({ doneAt: new Date(), doneById: memberOf(actor), updatedAt: new Date() })
       .where(and(eq(task.id, id), open))
       .returning({ title: task.title, personId: task.personId, companyId: task.companyId, dealId: task.dealId });
     if (!done) return false;
     const { title, ...link } = done;
-    if (link.personId || link.companyId || link.dealId) await tx.insert(note).values({ ...link, kind: "task_done", taskId: id, body: title, authorId: actorId });
+    if (link.personId || link.companyId || link.dealId) await tx.insert(note).values({ ...link, kind: "task_done", taskId: id, body: title, authorId: memberOf(actor), ...originOf(actor) });
     return true;
   });
 }
