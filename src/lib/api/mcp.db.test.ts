@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { apiKey, company, deal, note, person, piiToken, piiTokenRef, session, task, voiceChange } from "@/db/schema";
+import { apiKey, company, deal, note, oceanProposal, person, piiToken, piiTokenRef, session, task, voiceChange } from "@/db/schema";
 import { createKey } from "@/lib/connect/keys";
 import { cleanupTokens, decodeTokens } from "@/lib/connect/tokens";
 import { db } from "@/lib/db";
@@ -196,6 +196,11 @@ describe("tokens", () => {
     await db.insert(note).values({ personId: p.id, authorId: me, body: `Pani Julia Dawniej${letters} prosi o kontakt` });
     const { raw } = await good("get_timeline", { type: "person", id: p.id });
     expect(raw).not.toContain(`Dawniej${letters}`);
+    // Also as somebody's colleague.
+    const [firm] = await db.insert(company).values({ name: `Zmiana ${t} sp. z o.o.` }).returning({ id: company.id });
+    await db.update(person).set({ companyId: firm.id }).where(eq(person.id, p.id));
+    await db.insert(note).values({ companyId: firm.id, authorId: me, body: `Dzwoniła Dawniej${letters}` });
+    expect((await good("get_timeline", { type: "company", id: firm.id })).raw).not.toContain(`Dawniej${letters}`);
     // The member who wrote it has a token too.
     expect(await db.$count(piiTokenRef, and(inArray(piiTokenRef.token, findTokens(raw)), eq(piiTokenRef.subject, p.id)))).toBeGreaterThan(0);
   });
@@ -208,6 +213,10 @@ describe("tokens", () => {
     const kept = () => db.$count(piiToken, inArray(piiToken.token, [orphan, owned]));
     await cleanupTokens(new Date(Date.now() + 29 * 86_400_000));
     expect(await kept()).toBe(2);
+    const [{ id: waiting }] = await db.insert(oceanProposal).values({ source: "mcp", sourceId: randomUUID(), sourceName: "x", kind: "create_person", params: { values: { name: "Ala", email: orphan } }, expiresAt: new Date(Date.now() + 86_400_000) }).returning({ id: oceanProposal.id });
+    await cleanupTokens(new Date(Date.now() + 31 * 86_400_000));
+    expect(await kept()).toBe(2);
+    await db.delete(oceanProposal).where(eq(oceanProposal.id, waiting));
     await cleanupTokens(new Date(Date.now() + 31 * 86_400_000));
     expect(await kept()).toBe(1);
     expect(await decodeTokens(orphan)).toEqual({ text: orphan, unknown: 1 });

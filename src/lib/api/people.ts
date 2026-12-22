@@ -37,7 +37,7 @@ export async function peopleAround(links: Link[]) {
       ])
     : [[], []];
   // Names their leads were sent with: a deal's title may hold one the person does not have here.
-  const contacts = own.map((p) => p.id);
+  const contacts = [...new Set([...own, ...colleagues].map((p) => p.id))];
   const sentAs = contacts.length ? await db.select({ id: externalRef.localId, name: sql<string | null>`${externalRef.status}->>'name'` }).from(externalRef).where(and(eq(externalRef.localType, "person"), inArray(externalRef.localId, contacts), isNotNull(externalRef.status))) : [];
   // Notes from before a rename still say the earlier one, where the history knows it.
   const earlier = contacts.length ? await db.select({ id: voiceChange.recordId, field: voiceChange.field, before: sql<string>`${voiceChange.before} #>> '{}'` }).from(voiceChange).where(and(eq(voiceChange.recordType, "person"), inArray(voiceChange.recordId, contacts), inArray(voiceChange.field, ["firstName", "lastName"]), isNotNull(voiceChange.before))) : [];
