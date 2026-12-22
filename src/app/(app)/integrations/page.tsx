@@ -9,6 +9,7 @@ import { assistantSetting } from "@/lib/assistant/settings";
 import { CONNECTED_APPS } from "@/db/schema";
 import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
+import { listGrants, oauthPossible } from "@/lib/oauth-grants";
 import { withoutQueryValues } from "@/lib/db";
 import { HISTORY_UNVERIFIED, liveMinutes, liveVoiceSetting, zdrAllowed } from "@/lib/live/settings";
 import { researchStatus } from "@/lib/research/settings";
@@ -31,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, keys, connections, t, tAll, format] = await Promise.all([
+  const [smtp, ai, retention, live, { stt, tts }, research, assistant, realtime, keys, assistants, connections, t, tAll, format] = await Promise.all([
     smtpStatus(),
     providerStatus(),
     recordingRetention(),
@@ -41,6 +42,7 @@ export default async function IntegrationsPage() {
     assistantSetting(),
     realtimeStatus(),
     withoutQueryValues(listKeys()),
+    withoutQueryValues(listGrants()),
     withoutQueryValues(listConnections()),
     getTranslations("integrations"),
     getTranslations(),
@@ -255,7 +257,7 @@ export default async function IntegrationsPage() {
           </p>
         </div>
         <ApiKeys keys={keys} />
-        <McpSection address={new URL("/api/mcp", process.env.BETTER_AUTH_URL).href} />
+        <McpSection signIn={oauthPossible()} assistants={assistants} address={new URL("/api/mcp", process.env.BETTER_AUTH_URL).href} />
       </section>
     </div>
   );

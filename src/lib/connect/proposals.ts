@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ProposalView } from "@/components/proposals/proposal-row";
-import { apiKey, company, deal, note, oceanProposal, person, voiceChange } from "@/db/schema";
+import { apiKey, company, deal, note, oauthGrant, oceanProposal, person, voiceChange } from "@/db/schema";
 import { type Link, peopleAround, recordIds } from "@/lib/api/people";
 import { stamp } from "@/lib/api/read";
 import { linkedRecord } from "@/lib/crm-read";
@@ -11,7 +11,7 @@ import { currentValues, duplicates } from "@/lib/extraction/context";
 import { FIELDS, type Option, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
 import type { NoteParent } from "@/lib/notes";
 import { findTokens, unmask, unmaskFor } from "@/lib/ocean/pii";
-import type { Principal } from "@/lib/ocean/rest";
+import type { McpPrincipal } from "@/lib/ocean/mcp";
 import { type Actor, originOf } from "@/lib/origin";
 import { lockStage } from "@/lib/pipelines";
 import { actorIsActive } from "@/lib/team";
@@ -32,10 +32,12 @@ const TABLES = { person, company, deal };
 const origin = () => new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3003").origin;
 
 /** Keeps a proposal; `values` as the forms hold them, with the client's tokens. */
-export async function propose(key: Principal, kind: ProposalKind, about: About | null, values: Values): Promise<{ ok: true; value: { proposalId: string; url: string } } | { ok: false; code: string }> {
+export async function propose(key: McpPrincipal, kind: ProposalKind, about: About | null, values: Values): Promise<{ ok: true; value: { proposalId: string; url: string } } | { ok: false; code: string }> {
   return db.transaction(async (tx) => {
-    // Locked: a key revoked meanwhile leaves nothing waiting, and two calls cannot both take the last place.
-    const [live] = await tx.select({ id: apiKey.id }).from(apiKey).where(and(eq(apiKey.id, key.id), isNull(apiKey.revokedAt))).for("update");
+    // Locked: a key or a sign-in ended meanwhile leaves nothing waiting, and two calls cannot both take the last place.
+    const [live] = key.signedIn
+      ? await tx.select({ id: oauthGrant.id }).from(oauthGrant).where(and(eq(oauthGrant.id, key.id), isNull(oauthGrant.revokedAt))).for("update")
+      : await tx.select({ id: apiKey.id }).from(apiKey).where(and(eq(apiKey.id, key.id), isNull(apiKey.revokedAt))).for("update");
     if (!live) return { ok: false, code: "key_revoked" };
     if ((await tx.$count(oceanProposal, and(eq(oceanProposal.sourceId, key.id), eq(oceanProposal.state, "pending")))) >= MAX_PENDING) return { ok: false, code: "too_many_pending" };
     let version: string | null = null;
@@ -214,14 +216,12 @@ export async function confirmProposal(memberId: string, input: ConfirmInput): Pr
         if (!now) return { ok: false, error: "proposal_gone" } as const;
         if (update && now.version !== input.version) return { ok: false, error: "record_changed" } as const;
       }
+      const held = chosen && type ? ((await currentValues(tx, type, input.target, true))?.form ?? {}) : null;
       // The second of two members finds it decided.
       const [mine] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.id, row.id), waiting())).for("update");
       if (!mine) return { ok: false, error: "proposal_gone" } as const;
-      if (chosen && type) {
-        // The member sees no values of the one they chose: what it already holds stays, only gaps are filled.
-        const held = (await currentValues(tx, type, input.target, true))?.form ?? {};
-        for (const field of Object.keys(values)) if (held[field]) delete values[field];
-      }
+      // The member sees no values of the one they chose: what it already holds stays, only gaps are filled.
+      if (held) for (const field of Object.keys(values)) if (held[field]) delete values[field];
       const changes: (typeof voiceChange.$inferInsert)[] = [];
       const sink: Sink = {
         record: (recordType, recordId, field, before, after) => changes.push({ recordType, recordId, field, before: before ?? null, after: after ?? null, actorId: memberId, source: "mcp", ...originOf(actor) }),
@@ -249,6 +249,11 @@ export async function dismissProposal(memberId: string, id: string) {
   });
 }
 
-/** Daily (worker): nobody answered for 14 days. */
+/** Daily (worker): nobody answered for 14 days. One that somebody is deciding or deleting right now can wait a day. */
 export const expireProposals = (now = new Date()) =>
-  withoutQueryValues(db.update(oceanProposal).set({ state: "expired", decidedAt: now, params: {} }).where(and(eq(oceanProposal.state, "pending"), lte(oceanProposal.expiresAt, now))));
+  withoutQueryValues(
+    db
+      .update(oceanProposal)
+      .set({ state: "expired", decidedAt: now, params: {} })
+      .where(inArray(oceanProposal.id, db.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.state, "pending"), lte(oceanProposal.expiresAt, now))).for("update", { skipLocked: true }))),
+  );

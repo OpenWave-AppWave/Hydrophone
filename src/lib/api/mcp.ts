@@ -7,6 +7,7 @@ import { STAGE_KINDS } from "@/lib/crm-constants";
 import { dealFacts, dealRows, insightOf, lastNote, openCounts, type Parent, personFacts, TASK_WINDOWS, taskFacts, taskRows } from "@/lib/crm-read";
 import { db, withoutQueryValues } from "@/lib/db";
 import { matching } from "@/lib/extraction/context";
+import { authenticateGrant, oauthPossible, origin } from "@/lib/oauth-grants";
 import { nameSql } from "@/lib/people";
 import { createMcp, defineTool, personal, type Tool } from "@/lib/ocean/mcp";
 import { isLegalEntity, mask, pii, safe, type Subject, text } from "@/lib/ocean/pii";
@@ -320,10 +321,12 @@ export const tools: Tool[] = [
 export const mcp = createMcp({
   name: "hydrophone",
   version: "1",
-  origin: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3003").origin,
+  origin: origin(),
   instructions: "Hydrophone is the CRM of a small sales team: people, companies, deals in pipelines, tasks and a timeline. Dates and times are UTC unless they are plain days.",
   tools: [...tools, ...proposeTools].map((tool) => ({ ...tool, run: (context: never) => withoutQueryValues(tool.run(context)) }) as Tool),
-  authenticate: (request) => withoutQueryValues(authenticateKey(request)),
+  // An assistant signs in, or uses a key.
+  oauth: oauthPossible() ? { metadataUrl: `${origin()}/.well-known/oauth-protected-resource/api/mcp`, origins: ["https://claude.ai", "https://claude.com", "https://chatgpt.com"] } : undefined,
+  authenticate: (request) => withoutQueryValues((async () => (await authenticateKey(request)) ?? (await authenticateGrant(request)))()),
   limit: ({ id }) => (allow(`mcp:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`mcp:${id}`) }),
   pii: tokens,
   onError: (tool, error) => console.error(`mcp: ${tool} failed (${error instanceof Error ? error.name : "unknown"})`),

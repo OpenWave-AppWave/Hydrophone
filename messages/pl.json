@@ -52,7 +52,8 @@
     "submitting": "Logowanie…",
     "invalid": "Nieprawidłowy e-mail lub hasło.",
     "tooMany": "Za dużo prób. Spróbuj ponownie za {seconds} s.",
-    "forgot": "Nie pamiętasz hasła?"
+    "forgot": "Nie pamiętasz hasła?",
+    "forAssistant": "Zaloguj się, żeby połączyć {client}."
   },
   "passwordReset": {
     "title": "Reset hasła",
@@ -63,7 +64,7 @@
     "sent": "Jeśli ten adres należy do konta Hydrophone, link jest w drodze. Działa raz, przez 1 godzinę. Sprawdź też spam.",
     "toSignIn": "Wróć do logowania",
     "resetTitle": "Ustaw nowe hasło",
-    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Utworzone przez Ciebie klucze API przestaną działać.",
+    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Utworzone przez Ciebie klucze API i połączeni przez Ciebie asystenci AI przestaną działać.",
     "newPassword": "Nowe hasło",
     "repeat": "Powtórz nowe hasło",
     "save": "Zapisz i zaloguj",
@@ -108,7 +109,7 @@
     "newPassword": "Nowe hasło",
     "repeatPassword": "Powtórz nowe hasło",
     "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
-    "activeKeys": "{count, plural, one {# klucz API, który masz, będzie działać dalej.} few {# klucze API, które masz, będą działać dalej.} many {# kluczy API, które masz, będzie działać dalej.} other {# klucza API, które masz, będzie działać dalej.}} <link>Zobacz klucze</link>",
+    "workingKeys": "Twoje działające klucze API: {keys}, połączeni asystenci AI: {assistants}. Zmiana hasła ich nie wyłącza. <link>Sprawdź je</link>",
     "changePassword": "Zmień hasło",
     "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
     "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
@@ -321,8 +322,10 @@
         "body": "Asystent, na przykład Claude, może czytać osoby, firmy, szanse, zadania, osie czasu i analizy. Imiona i nazwiska, e-maile, telefony, adresy i NIP-y dostaje jako tokeny, na przykład [OSOBA_7F3K2Q]. Pól własnych i nagrań nie dostaje.",
         "warning": "W wolnym tekście ukrywanie nie jest pełne. Tokeny obejmują Wasz zespół, osoby i firmę, których dotyczy tekst, oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta. Nazwisko kogoś innego, także osoby usuniętej z CRM, może się przedostać.",
         "address": "Adres serwera",
-        "command": "Polecenie dla Claude Code (wstaw swój klucz)",
-        "keyPlaceholder": "TWOJ_KLUCZ"
+        "command": "Polecenie dla Claude Code",
+        "keyPlaceholder": "TWOJ_KLUCZ",
+        "commandKey": "To samo z kluczem, bez logowania (wstaw swój klucz)",
+        "signIn": "Podaj mu adres poniżej: otworzy tę aplikację, a Ty zalogujesz się i wyrazisz zgodę. Klucz nie jest potrzebny."
       },
       "decode": {
         "title": "Odkoduj tokeny",
@@ -332,6 +335,17 @@
         "result": "Z danymi",
         "none": "W tym tekście nie ma tokenów.",
         "unknown": "{count, plural, one {# token nie oznacza} few {# tokeny nie oznaczają} many {# tokenów nie oznacza} other {# tokenu nie oznacza}} już nikogo: dane usunięto albo token ma literówkę."
+      },
+      "assistants": {
+        "title": "Połączeni asystenci",
+        "empty": "Nikt jeszcze nie połączył asystenta przez logowanie.",
+        "named": "{client}, połączenie: {name}",
+        "since": "Połączono {date}",
+        "disconnect": "Odłącz",
+        "disconnectNamed": "Odłącz {client}, połączenie: {name}",
+        "disconnectTitle": "Odłączyć {client}?",
+        "disconnectBody": "Przestanie działać od razu, a jego oczekujące propozycje zostaną zamknięte. Żeby połączyć go ponownie, zaloguj się z poziomu asystenta.",
+        "disconnected": "Asystent odłączony."
       }
     },
     "title": "Integracje",
@@ -632,7 +646,9 @@
         "api_key_created": "Utworzono klucz API",
         "api_key_revoked": "Odwołano klucz API",
         "app_connected": "Połączono aplikację Ocean",
-        "app_disconnected": "Rozłączono aplikację Ocean"
+        "app_disconnected": "Rozłączono aplikację Ocean",
+        "assistant_connected": "Połączono asystenta AI",
+        "assistant_disconnected": "Odłączono asystenta AI"
       },
       "system": "System"
     }
@@ -2277,5 +2293,31 @@
     "mute": "Wycisz",
     "error": "Nie udało się odtworzyć nagrania. Odśwież stronę albo pobierz plik.",
     "seekTo": "Odtwórz od {time}"
+  },
+  "oauth": {
+    "pageTitle": "Połącz asystenta",
+    "title": "Połączyć {client} z Hydrophone?",
+    "signedInAs": "Zalogowano jako {name} ({email}).",
+    "from": "Kto prosi",
+    "returnsTo": "Dokąd wróci",
+    "thisComputer": "Program na tym komputerze",
+    "localWarning": "Każdy program na tym komputerze może podać się za {client}.",
+    "access": "Co może robić",
+    "read": "Odczyt CRM",
+    "readHelp": "Osoby, firmy, szanse, zadania, osie czasu i analizy. Imiona i nazwiska, e-maile, telefony i adresy dostaje jako tokeny; część może się przedostać w notatkach.",
+    "propose": "Proponowanie zmian",
+    "proposeHelp": "Osoby, firmy, szanse, zadania i notatki. Nic się nie zmieni, dopóki ktoś z zespołu tego nie potwierdzi.",
+    "until": "Działa, dopóki ktoś go nie odłączy w Integracjach, Twoje hasło nie zostanie zresetowane albo nie minie 30 dni bez użycia. Nigdy nie rusza ustawień ani zespołu.",
+    "allow": "Połącz",
+    "deny": "Anuluj",
+    "expired": "Ta prośba jest już nieważna. Zacznij od nowa w asystencie.",
+    "tryAgain": "Nie udało się. Spróbuj ponownie za chwilę.",
+    "errorTitle": "Asystent nie został połączony",
+    "unknownClient": "Hydrophone przyjmuje tylko Claude, Claude Code i ChatGPT. Inni asystenci mogą użyć klucza z Integracji.",
+    "wrongAddress": "Asystent poprosił o inny adres. Skopiuj adres serwera z Integracji i dodaj go ponownie.",
+    "startAgain": "Prośba była niepełna albo jest już nieważna. Zacznij od nowa w asystencie.",
+    "home": "Przejdź do Hydrophone",
+    "onlyYours": "Połącz tylko wtedy, gdy łączenie zostało przed chwilą rozpoczęte przez Ciebie w {client}. Jeśli ktoś przysłał Ci ten link, anuluj.",
+    "untilHour": "Działa przez około godzinę. Nigdy nie rusza ustawień ani zespołu."
   }
 }

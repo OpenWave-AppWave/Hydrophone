@@ -253,6 +253,20 @@
       "when": 1797945682154,
       "tag": "0035_recording_erasures",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797959585096,
+      "tag": "0036_oauth",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797961805906,
+      "tag": "0037_proposal_lock_order",
+      "breakpoints": true
     }
   ]
 }

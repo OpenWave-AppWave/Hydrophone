@@ -226,15 +226,23 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
 
 ## Asystenci AI (MCP)
 
-Utwórz klucz **dla asystenta AI** w **Integracje → API i MCP** i podłącz asystenta do `/api/mcp`. Claude Code:
+Podaj asystentowi adres `https://<twój adres>/api/mcp`. Claude, Claude Code i ChatGPT otworzą Hydrophone, gdzie się
+logujesz i wyrażasz zgodę. W Claude Code:
 
 ```sh
-claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
+claude mcp add --transport http hydrophone https://crm.example.com/api/mcp
 ```
 
-- Klucz z **Proponowaniem zmian** może też zaproponować osobę, firmę, szansę, zadanie, notatkę albo zmianę rekordu.
+Potem wpisz w Claude Code `/mcp` i wybierz logowanie. Twój adres musi być publiczny i używać https.
+
+- Pytanie pojawia się przy każdym łączeniu. Proponowanie zmian jest wyłączone, dopóki go nie zaznaczysz.
+- **Integracje → Połączeni asystenci** pokazuje wszystkich. Każdy członek zespołu może odłączyć dowolnego, od razu. Reset
+  hasła albo dezaktywacja członka odłącza jego asystentów.
+- Inni asystenci używają klucza: utwórz klucz **dla asystenta AI** w **Integracje → API i MCP** i wysyłaj go jako
+  `Authorization: Bearer ocn_hydrophone_…`.
+- Asystent, któremu na to pozwolisz, może też zaproponować osobę, firmę, szansę, zadanie, notatkę albo zmianę rekordu.
   Propozycja czeka w **Do potwierdzenia**, gdzie ktoś z zespołu ją poprawia, zatwierdza albo odrzuca. Historia pokazuje
-  oboje. Po 14 dniach bez odpowiedzi albo po odwołaniu klucza propozycja wygasa.
+  oboje. Po 14 dniach bez odpowiedzi albo po odłączeniu asystenta lub odwołaniu klucza propozycja wygasa.
 - Asystent czyta osoby, firmy, szanse, zadania, osie czasu, zapisane analizy i skrót przed spotkaniem. Nie dostaje pól
   własnych, odpowiedzi z formularzy ani nagrań audio, a transkrypcję przysłaną z innej aplikacji dopiero wtedy, gdy ktoś z
   zespołu pozwoli AI ją czytać.
@@ -243,7 +251,7 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   tokeny.
 - W wolnym tekście ukrywanie nie jest pełne: nazwisko kogoś, z kim tekst nie jest powiązany, albo osoby
   usuniętej może się przedostać.
-- Ten klucz nie otwiera REST API, a klucz API nie otwiera MCP. Nie dawaj asystentowi klucza API: zobaczy prawdziwe dane.
+- Ani logowanie, ani ten klucz nie otwiera REST API, a klucz API nie otwiera MCP. Nie dawaj asystentowi klucza API: zobaczy prawdziwe dane.
 
 ## Polecenia
 
