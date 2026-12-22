@@ -13,6 +13,7 @@ import { BUILT_IN, type Filter, type Sort, type ViewConfig } from "@/lib/views/c
 import { fieldCatalog } from "@/lib/views/fields";
 import { resolveView, viewList } from "@/lib/views/resolve";
 import { createView, deleteView, getVisibleView, listViews, MAX_PERSONAL, restoreView, setDefaultView, updateView } from "@/lib/views/store";
+import { forged } from "@/test/forge";
 import { type Sales, sales } from "@/test/sales";
 
 const t = randomBytes(4).toString("hex");
@@ -246,7 +247,7 @@ describe("saved views (US2–US4, SR-003)", () => {
     expect(await db.$count(savedViewDefault, eq(savedViewDefault.viewId, id))).toBe(0);
     expect((await resolveView("company", {}, other)).base).toBeNull();
 
-    expect(await restoreView(actor, `${removed.token.slice(0, -4)}AAAA`)).toEqual({ ok: false, error: "view_not_found" });
+    expect(await restoreView(actor, forged(removed.token))).toEqual({ ok: false, error: "view_not_found" });
     expect(await restoreView(actor, removed.token)).toEqual({ ok: true, id, entity: "company" });
     expect(await restoreView(actor, removed.token)).toEqual({ ok: false, error: "view_not_found" });
     const [row] = await db.select().from(savedView).where(eq(savedView.id, id));

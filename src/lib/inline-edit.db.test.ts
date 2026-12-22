@@ -14,6 +14,7 @@ import { addStage, createPipeline, deleteStage } from "@/lib/pipelines";
 import { encryptSecret } from "@/lib/secrets";
 import { createTask } from "@/lib/tasks";
 import { createMember, deactivateMember } from "@/lib/team";
+import { forged } from "@/test/forge";
 import { type Sales, sales } from "@/test/sales";
 
 vi.stubEnv("ENCRYPTION_KEYS", process.env.ENCRYPTION_KEYS ?? `k1:${Buffer.alloc(32, 7).toString("base64")}`);
@@ -288,7 +289,7 @@ describe("undoField", () => {
 
     const { id, undo } = await saved();
     expect(await undoField(other, undo)).toEqual({ ok: false, error: "invalid" });
-    expect(await undoField(me, `${undo.slice(0, -2)}AA`)).toEqual({ ok: false, error: "invalid" });
+    expect(await undoField(me, forged(undo))).toEqual({ ok: false, error: "invalid" });
     expect(await undoField(me, encryptSecret("{}", "deal:undo"))).toEqual({ ok: false, error: "invalid" });
     expect(await undoField(me, undo, Date.now() + UNDO_MS + 1)).toEqual({ ok: false, error: "expired" });
     expect(await undoField(me, undo, Date.now() - 60_000)).toEqual({ ok: false, error: "expired" });
