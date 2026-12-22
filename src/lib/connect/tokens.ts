@@ -1,4 +1,4 @@
-import { and, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { company, person, piiToken, piiTokenRef } from "@/db/schema";
 import { db, withoutQueryValues } from "@/lib/db";
 import { findTokens, type Kind, newToken, piiHmac, type PiiStore, type PiiValue } from "@/lib/ocean/pii";
@@ -78,6 +78,14 @@ export async function eraseTokens(tx: Tx, values: [Kind, string | null][]) {
   const hmacs = derivedKeys("pii_token").flatMap((key) => values.flatMap(([kind, value]) => (value?.trim() ? [piiHmac(key, kind, value)] : [])));
   if (hmacs.length) await tx.delete(piiToken).where(inArray(piiToken.valueHmac, hmacs));
 }
+
+const ORPHAN_DAYS = 30;
+/**
+ * Daily (worker): a value found in a record nobody is linked to belongs to no one whose deletion would take its token, so
+ * it goes after a while. Longer than a proposal waits; an answer that needs it again makes a new one.
+ */
+export const cleanupTokens = (now = new Date()) =>
+  db.delete(piiToken).where(and(lt(piiToken.createdAt, new Date(now.getTime() - ORPHAN_DAYS * 86_400_000)), notExists(db.select({ one: sql`1` }).from(piiTokenRef).where(eq(piiTokenRef.token, piiToken.token)))));
 
 /** For a signed-in member only (SR-010): the text with the values back, and how many tokens stand for nobody any more. */
 export async function decodeTokens(text: string): Promise<{ text: string; unknown: number }> {

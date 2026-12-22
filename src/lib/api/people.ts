@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
-import { company, deal, externalRef, person, user } from "@/db/schema";
+import { company, deal, externalRef, person, user, voiceChange } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { company as companyName, isLegalEntity, pii, safe, type Subject } from "@/lib/ocean/pii";
@@ -39,6 +39,8 @@ export async function peopleAround(links: Link[]) {
   // Names their leads were sent with: a deal's title may hold one the person does not have here.
   const contacts = own.map((p) => p.id);
   const sentAs = contacts.length ? await db.select({ id: externalRef.localId, name: sql<string | null>`${externalRef.status}->>'name'` }).from(externalRef).where(and(eq(externalRef.localType, "person"), inArray(externalRef.localId, contacts), isNotNull(externalRef.status))) : [];
+  // Notes from before a rename still say the earlier one, where the history knows it.
+  const earlier = contacts.length ? await db.select({ id: voiceChange.recordId, field: voiceChange.field, before: sql<string>`${voiceChange.before} #>> '{}'` }).from(voiceChange).where(and(eq(voiceChange.recordType, "person"), inArray(voiceChange.recordId, contacts), inArray(voiceChange.field, ["firstName", "lastName"]), isNotNull(voiceChange.before))) : [];
   const members: Subject[] = (await db.select({ id: user.id, name: user.name }).from(user).orderBy(desc(user.createdAt)).limit(MAX_PEOPLE)).map((m) => ({ id: `member:${m.id}`, name: m.name }));
 
   const people = new Map([...own, ...colleagues].map((p) => [p.id, p]));
@@ -48,7 +50,9 @@ export async function peopleAround(links: Link[]) {
 
   const personSubject = (id: string): Subject[] => {
     const p = people.get(id);
-    return p ? [{ id, name: fullName(p), email: p.email, phone: p.phone }, ...sentAs.flatMap((s) => (s.id === id && s.name && s.name !== fullName(p) ? [{ id, name: s.name }] : []))] : [];
+    if (!p) return [];
+    const others = [...sentAs.filter((s) => s.id === id).map((s) => s.name), ...earlier.filter((c) => c.id === id).map((c) => fullName(c.field === "lastName" ? { firstName: p.firstName, lastName: c.before } : { firstName: c.before, lastName: p.lastName }))];
+    return [{ id, name: fullName(p), email: p.email, phone: p.phone }, ...[...new Set(others)].flatMap((name) => (name && name !== fullName(p) ? [{ id, name }] : []))];
   };
   const companySubject = (id: string): Subject[] => {
     const c = companies.get(id);
