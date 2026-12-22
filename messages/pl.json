@@ -530,6 +530,11 @@
         "ai_key_removed": "Usunięto klucz dostawcy mowy/AI",
         "ai_settings_saved": "Zapisano funkcje mowy/AI",
         "recording_retention_saved": "Zmieniono czas przechowywania nagrań",
+        "live_voice_saved": "Zmieniono ustawienia głosu na żywo",
+        "registry_key_saved": "Zapisano klucz GUS",
+        "registry_key_removed": "Usunięto klucz GUS",
+        "research_settings_saved": "Zmieniono wyszukiwanie firm w sieci",
+        "assistant_saved": "Zmieniono ustawienia asystenta",
         "api_key_created": "Utworzono klucz API",
         "api_key_revoked": "Odwołano klucz API"
       },
