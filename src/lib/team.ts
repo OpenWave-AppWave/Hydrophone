@@ -6,6 +6,7 @@ import { z } from "zod";
 import { account, accountEvent, apiKey, connectionCode, invite, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { Locale } from "@/lib/locale";
+import { normalized } from "@/lib/ocean/normalized";
 import { revokeGrantsOf } from "@/lib/oauth-grants";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
@@ -30,9 +31,11 @@ export const memberName = z
   .string()
   .trim()
   .min(1)
-  .max(100)
+  // Ends here: the rules below read the whole name.
+  .max(100, { abort: true })
   .regex(/^[^\p{Cc}]+$/u)
-  .refine((name) => !/https?:|www\.|:\/\/|\.(?:com|net|org|io|pl|xyz|top|ru)\b/i.test(name));
+  // Mail programs also make links of other full stops ("evil。com") and of IP addresses.
+  .refine((name) => !/https?:|www\.|:\/\/|\.(?:com|net|org|io|pl|xyz|top|ru)\b|\d{1,3}(?:\.\d{1,3}){3}/i.test(normalized(name, "NFKC").replace(/[\u3002\uff61]/g, ".")));
 
 export const isUniqueViolation = (error: unknown): boolean =>
   typeof error === "object" &&
