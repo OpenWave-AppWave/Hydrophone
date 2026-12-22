@@ -3,15 +3,15 @@
  * the same on the client and the server: lower case, no punctuation or diacritics, filler words removed, then the whole
  * remainder must equal one phrase. Anything else is a normal turn.
  */
+// Relative, as in realtime.ts: drizzle-kit reads this file through the schema.
+import { normalized } from "../ocean/normalized";
+
 type Locale = "pl" | "en";
 type Answer = "yes" | "no" | "undo";
 
 /** Lower case, letters and digits only (apostrophes dropped: "don't" → "dont"), no diacritics, single spaces. */
 export function normalise(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/ł/g, "l")
-    .normalize("NFD")
+  return normalized(text.toLowerCase().replace(/ł/g, "l"), "NFD")
     .replace(/\p{M}/gu, "")
     .replace(/['’]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")

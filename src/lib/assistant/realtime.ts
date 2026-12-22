@@ -2,6 +2,7 @@ import { z } from "zod";
 // Relative: the schema imports this module and drizzle-kit does not resolve the `@/` alias.
 import { assistantEvent } from "./events";
 import { normalise } from "./match";
+import { normalized } from "../ocean/normalized";
 
 /**
  * 015 (FR-002, FR-011, FR-014, FR-023, SR-004): the realtime engine's constants and pure helpers, shared by web and the
@@ -109,7 +110,7 @@ export const relayAnswers = {
 } satisfies Record<RelayOpName, z.ZodType>;
 export type RelayAnswer<K extends RelayOpName> = z.infer<(typeof relayAnswers)[K]>;
 
-const words = (text: string) => normalise(text.normalize("NFC")).split(" ").filter(Boolean);
+const words = (text: string) => normalise(normalized(text)).split(" ").filter(Boolean);
 
 /**
  * FR-014: the spoken read-back matches the template when the word sequences are equal or differ by at most one word in

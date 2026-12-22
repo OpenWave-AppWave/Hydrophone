@@ -4,6 +4,7 @@ import en from "../../messages/en.json";
 import pl from "../../messages/pl.json";
 import { task } from "@/db/schema";
 import type { Locale } from "@/lib/locale";
+import { normalized } from "@/lib/ocean/normalized";
 
 const MESSAGES = { pl, en } as const;
 /** As long as a push shows (push/send.ts), so the origin at the end is never cut off. */
@@ -18,9 +19,7 @@ export const taskOrigin = sql<TaskOrigin | null>`(select json_build_object('id',
 const ADDRESS = /(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+|\d{1,3}(?:\.\d{1,3}){3}\S*|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?:[/:?#]\S*)?/giu;
 /** One line without control, invisible or direction characters, and without anything a client would make a link of. */
 function plain(text: string, max: number) {
-  const line = text
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-    .normalize("NFKC")
+  const line = normalized(text.replace(/\p{Default_Ignorable_Code_Point}/gu, ""), "NFKC")
     .replace(/[\p{C}\s]+/gu, " ")
     .trim()
     .replaceAll("\u3002", ".")
