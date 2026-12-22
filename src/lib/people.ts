@@ -1,12 +1,13 @@
 import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
-import { company, person, voiceChange } from "@/db/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { company, deal, externalRef, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { type Actor, memberOf } from "@/lib/origin";
-import { type Conn, isForeignKeyViolation, isUniqueViolation } from "@/lib/team";
+import { type Conn, isForeignKeyViolation, isUniqueViolation, type Tx } from "@/lib/team";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
@@ -112,10 +113,54 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
   }
 }
 
+/** What stands in a deal's title where a deleted person's name was; both languages see it. */
+const ERASED_NAME = "Usunięta osoba";
+/** 017: what the links of a sent lead keep until its person goes: the name on the person's, the title on the deal's. */
+export type SentAs = { name?: string; title?: string };
+
+/** `title` without `names` as whole words, the longest first. */
+function without(title: string, names: (string | null | undefined)[]) {
+  const words = names.filter((n): n is string => Boolean(n && n.length > 1)).sort((a, b) => b.length - a.length);
+  if (!words.length) return title;
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  return title.replace(whole, ERASED_NAME).replaceAll(`${ERASED_NAME} ${ERASED_NAME}`, ERASED_NAME).slice(0, 200);
+}
+
+/**
+ * K25: a deal another app sent is named after its person, so their name leaves its title with them: the name they have
+ * here and the one they were sent with, which may differ. Called before the person goes, while the links still know.
+ */
+async function forgetInTitles(tx: Tx, personId: string, held: { firstName: string; lastName: string | null }) {
+  const sent = alias(externalRef, "sent_deal");
+  const links = await tx
+    .select({ dealId: deal.id, title: deal.title, as: sql<SentAs | null>`${externalRef.status}`, sentDeal: sql<SentAs | null>`${sent.status}` })
+    .from(externalRef)
+    .innerJoin(sent, and(eq(sent.connectionId, externalRef.connectionId), eq(sent.remoteId, externalRef.remoteId), eq(sent.localType, "deal")))
+    .innerJoin(deal, eq(deal.id, sent.localId))
+    .where(and(eq(externalRef.localType, "person"), eq(externalRef.localId, personId)))
+    .orderBy(deal.id)
+    .for("no key update", { of: deal });
+  for (const { dealId, title, as, sentDeal } of links) {
+    const [first, ...rest] = (as?.name ?? "").split(" ");
+    let next = without(title, [fullName(held), held.lastName, held.lastName?.split(" ").at(-1), as?.name, rest.join(" "), rest.at(-1)]);
+    if (next === title && title === sentDeal?.title) {
+      // As it came, so what looks like their first name is theirs. A name cut off at the limit, or of one letter, is not
+      // found at all: then the whole title goes. A title a member gave loses full and last names only.
+      next = without(title, [held.firstName, first]);
+      if (next === title && (title.length >= 199 || [held.firstName, first].some((n) => n?.length === 1))) next = ERASED_NAME;
+    }
+    if (next !== title) await tx.update(deal).set({ title: next, updatedAt: new Date() }).where(eq(deal.id, dealId));
+    await tx.delete(voiceChange).where(and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")));
+    await tx.update(externalRef).set({ status: null }).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId)));
+  }
+}
+
 /** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. */
 export function deletePerson(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
+    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
+    if (held) await forgetInTitles(tx, id, held);
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.

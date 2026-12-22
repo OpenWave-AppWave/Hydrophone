@@ -275,7 +275,7 @@
         "propose": "Propose changes"
       },
       "scopeHelp": {
-        "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, and team members' names. Without it they are left out. Company names and the titles of deals and tasks are always sent.",
+        "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, team members' names, and deal titles, which may hold names. Without it they are left out. Company names and task titles are always sent.",
         "write": "People, companies, deals, tasks and notes. Never deleting or settings.",
         "propose": "Nothing changes until somebody on the team approves it."
       },
@@ -802,7 +802,7 @@
     "openExisting": "Open {name}",
     "delete": "Delete person",
     "deleteTitle": "Delete {name}?",
-    "deleteBody": "This deletes the person and all their notes. It cannot be undone.",
+    "deleteBody": "This deletes the person and all their notes. Their name written in the notes of other records stays. It cannot be undone.",
     "deleted": "{name} deleted"
   },
   "companies": {
@@ -966,7 +966,9 @@
       "ad": "Ad",
       "form": "Form",
       "platform": "Platform",
-      "company": "Company given in the form",
+      "company": "Company given",
+      "amount": "Amount in the source app",
+      "writer": "Given details (not as in the CRM)",
       "createdAt": "Filled in"
     },
     "delete": "Delete entry",

@@ -64,6 +64,8 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
 **Other Ocean apps**
 - Connect with your team's MailOcean and ADTsunami: a one-time code made in one app, pasted in the other. Either side can
   test and end the connection.
+- A lead sent from there becomes a person, a deal and a timeline entry at once, with the email or the form answers.
+  People are matched by email; what you already know about them is never overwritten.
 
 **API and AI assistants**
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end
@@ -198,8 +200,8 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
 ```
 
 - `GET /api/v1/openapi.json` describes every route (no key needed).
-- A key without access to personal data gets answers without names, contact details, custom fields and note text.
-  Company names and the titles of deals and tasks are always sent.
+- A key without access to personal data gets answers without names, deal titles, contact details, custom fields and note text.
+  Company names and task titles are always sent.
 - Amounts are whole numbers in the currency's smallest unit (`amountMinor`), dates are ISO in UTC, lists continue with
   `nextCursor`.
 - `POST` needs an `Idempotency-Key` header: the same request sent again applies once. `PATCH` needs the `version` you

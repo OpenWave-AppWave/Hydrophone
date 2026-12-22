@@ -4,6 +4,8 @@ import { CONNECTION_HEADER, CONTRACT_VERSION, errorBody, type EventReply, parseE
 import { deliveryFrom, readBody, verify } from "@/lib/ocean/signature";
 import { allow, clientIp, secondsLeft } from "@/lib/rate-limit";
 import { acceptPairing, closeConnection, incoming } from "./connections";
+import { receive } from "./inbox";
+import { dealOptions, receiveLead } from "./receive";
 
 // 017: what the other Ocean apps send. Outside the proxy: each request proves itself here, with a pairing code or a signature.
 
@@ -40,7 +42,8 @@ export const pairRoute = guarded("ocean-pair", 10, async (request) => {
 
 export const eventRoute = guarded("ocean-events", 600, async (request) => {
   const id = z.uuid().safeParse(request.headers.get(CONNECTION_HEADER));
-  const connection = id.success ? await incoming(id.data.toLowerCase()) : null;
+  const connectionId = id.data?.toLowerCase() ?? "";
+  const connection = id.success ? await incoming(connectionId) : null;
   if (!connection) return refuse(401, "unauthorized");
   if (connection.state === "closed") return refuse(410, "closed");
   const bytes = await readBody(request);
@@ -54,8 +57,19 @@ export const eventRoute = guarded("ocean-events", 600, async (request) => {
   if (parsed.type === "connection.verify") return reply("applied", { app: "hydrophone", contractVersion: CONTRACT_VERSION, baseUrl: connection.baseUrl });
   if (connection.state !== "active") return refuse(401, "unauthorized");
   if (parsed.type === "connection.closed") {
-    await db.transaction((tx) => closeConnection(tx, (id.data as string).toLowerCase(), null));
+    await db.transaction((tx) => closeConnection(tx, connectionId, null));
     return reply("applied", {});
   }
-  return reply("ignored", null);
+  if (parsed.type === "options.get") return reply("applied", parsed.event.data.kind === "deals" ? await dealOptions() : { kind: "campaigns", accepts: false, campaigns: [] });
+  if (parsed.type === "record.send") {
+    // Two apps may share an address, so the limit above is not one app's own.
+    if (!allow(`ocean-leads:${connectionId}`, 120, 60_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(`ocean-leads:${connectionId}`)) });
+    const { event } = parsed;
+    const done = await receive(connectionId, event.id, parsed.type, (tx) => receiveLead(tx, { id: connectionId, app: connection.app, baseUrl: connection.baseUrl }, event.data, event.actor?.name ?? null, event.occurredAt));
+    if (!done) return refuse(410, "closed");
+    return done.reply.ok ? reply(done.repeated ? "duplicate" : "applied", done.reply.value) : refuse(done.reply.status, done.reply.code);
+  }
+  // Not yet here: the sender keeps these and tries again, so nothing is lost meanwhile.
+  if (parsed.type === "record.erased" || parsed.type === "recording.send") return refuse(503, "not_ready");
+  return refuse(422, "unsupported");
 });
