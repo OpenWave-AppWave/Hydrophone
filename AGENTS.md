@@ -88,6 +88,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   be wrapped in `pii()`, `text()` or `company()`; a text is masked for the people around the record it was written about
   (`people.ts`), never the screen that shows it. Tokens and their deletion: `src/lib/connect/tokens.ts` and the trigger
   `pii_token_erase`. `mcp.db.test.ts` calls every tool and looks for personal values; a new tool must be added there.
+- What a password check allows is written under a lock on the member's row and only if the password and the session are
+  still the ones that were checked (`confirmSignIn`, `stillTheirs` in `team.ts`). Lock order everywhere: member, grants,
+  keys, proposals by id; a record before its proposals.
 - `src/lib/oauth.ts` (better-auth's OAuth library: three known clients, the list of open `/api/auth` routes, everything else
   is 404) and `oauth-grants.ts` (whose token it is, ending a sign-in, daily cleanup): assistants that sign in, only for
   `/api/mcp`. Kept the same as in ADTsunami: shared changes go there first. `better-auth`, `@better-auth/mcp` and

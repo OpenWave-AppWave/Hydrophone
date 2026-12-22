@@ -4,9 +4,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { accountEvent, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import {
-  recordSignIn,
   acceptInvite,
   changeOwnPassword,
+  confirmSignIn,
   createInvite,
   createMember,
   deactivateMember,
@@ -143,21 +143,25 @@ describe("member language", () => {
   const localeOf = async (id: string) => (await db.select({ locale: user.locale }).from(user).where(eq(user.id, id)))[0].locale;
 
   it("an invite keeps the invite page's language; a sign-in fills it only while unset", async () => {
-    const actor = await member("lang-actor");
+    const pass = password();
+    const made = await createMember(email("lang-actor"), "lang-actor", pass);
+    if (!made.ok) throw new Error(made.error);
+    const actor = made.userId;
+    const signedIn = async (userId: string, locale: "pl" | "en") => expect(await confirmSignIn({ id: "", userId }, pass, locale)).toBe(true);
     const polka = `Polka ${randomBytes(3).toString("hex")}`;
     const created = await createInvite(actor, email("lang"));
     if (!created.ok) throw new Error(created.error);
-    expect(await acceptInvite(created.token, polka, password(), "pl")).toMatchObject({ ok: true });
+    expect(await acceptInvite(created.token, polka, pass, "pl")).toMatchObject({ ok: true });
     const [invited] = await db.select({ id: user.id }).from(user).where(eq(user.name, polka));
     expect(await localeOf(invited.id)).toBe("pl");
 
     // A CLI member has no language until the first sign-in, which takes the request's; later ones never change it.
     expect(await localeOf(actor)).toBeNull();
-    await recordSignIn(actor, "pl");
+    await signedIn(actor, "pl");
     expect(await localeOf(actor)).toBe("pl");
-    await recordSignIn(actor, "en");
+    await signedIn(actor, "en");
     expect(await localeOf(actor)).toBe("pl");
-    await recordSignIn(invited.id, "en");
+    await signedIn(invited.id, "en");
     expect(await localeOf(invited.id)).toBe("pl");
   });
 });
