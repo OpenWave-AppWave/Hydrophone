@@ -10,6 +10,7 @@ import type { Received } from "../lib/received";
 import type { ViewConfig } from "../lib/views/config";
 
 export * from "./auth-schema";
+export * from "./oauth-schema";
 
 export const invite = pgTable(
   "invite",
@@ -55,6 +56,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "assistant_saved",
   "api_key_created",
   "api_key_revoked",
+  "assistant_connected",
+  "assistant_disconnected",
   "app_connected",
   "app_disconnected",
 ] as const;

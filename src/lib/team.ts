@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, connectionCode, invite, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, connectionCode, invite, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { Locale } from "@/lib/locale";
+import { revokeGrantsOf } from "@/lib/oauth-grants";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
 
@@ -205,18 +206,39 @@ export async function findOpenReset(token: string) {
   return found ?? null;
 }
 
+const waitingOf = (sourceIds: string[]) => and(inArray(oceanProposal.sourceId, sourceIds), eq(oceanProposal.source, "mcp"), eq(oceanProposal.state, "pending"));
+/** In the order of ids, as the deletion of a record locks them (migration 0037). */
+const lockProposalsOf = (tx: Tx, sourceIds: string[]) => tx.select({ id: oceanProposal.id }).from(oceanProposal).where(waitingOf(sourceIds)).orderBy(oceanProposal.id).for("update");
+
+/** 017: what these AI clients proposed waits no longer. For a revoked key the trigger `ocean_proposal_key_revoked` does it. */
+export async function closeProposalsOf(tx: Tx, sourceIds: string[]) {
+  await lockProposalsOf(tx, sourceIds);
+  await tx.update(oceanProposal).set({ state: "expired", params: {}, decidedAt: new Date(), errorCode: "key_revoked" }).where(waitingOf(sourceIds));
+}
+
 /**
- * 017: revokes every API key a member made and their codes for connecting an app (K26). A connection stays: it belongs to
- * the team. Also when someone else had to restore their access: whoever got into the
- * account could have made a key that outlives the sessions.
+ * Ends the sessions of a member, but the one they keep. Their assistants' grants are locked first: deleting a session also
+ * writes to the tokens it gave out, and disconnecting an assistant locks the grant before its tokens.
+ */
+async function endSessionsOf(tx: Tx, memberId: string, keepToken?: string) {
+  await tx.select({ id: oauthGrant.id }).from(oauthGrant).where(eq(oauthGrant.userId, memberId)).orderBy(oauthGrant.id).for("update");
+  await tx.delete(session).where(and(eq(session.userId, memberId), keepToken === undefined ? undefined : ne(session.token, keepToken)));
+}
+
+/**
+ * 017: revokes every API key a member made and their codes for connecting an app (K26), and disconnects the AI assistants
+ * they signed in. A connection stays: it belongs to the team. Also when someone else had to restore their access: whoever
+ * got into the account could have made a key that outlives the sessions.
  */
 async function revokeKeysOf(tx: Tx, memberId: string, actorId: string) {
   await tx.delete(connectionCode).where(eq(connectionCode.createdById, memberId));
-  const keys = await tx
-    .update(apiKey)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt)))
-    .returning({ name: apiKey.name, last4: apiKey.last4 });
+  // Everything both steps below change, locked at once: one after the other they would not keep the order of ids.
+  const grants = await tx.select({ id: oauthGrant.id }).from(oauthGrant).where(and(eq(oauthGrant.userId, memberId), isNull(oauthGrant.revokedAt))).orderBy(oauthGrant.id).for("update");
+  const mine = and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt));
+  const working = await tx.select({ id: apiKey.id }).from(apiKey).where(mine).orderBy(apiKey.id).for("update");
+  await lockProposalsOf(tx, [...grants, ...working].map((source) => source.id));
+  await revokeGrantsOf(tx, memberId, actorId);
+  const keys = await tx.update(apiKey).set({ revokedAt: new Date() }).where(mine).returning({ name: apiKey.name, last4: apiKey.last4 });
   if (keys.length) await tx.insert(accountEvent).values(keys.map((k) => ({ type: "api_key_revoked" as const, actorId, detail: `${k.name} …${k.last4}` })));
 }
 
@@ -232,7 +254,7 @@ export async function resetPassword(token: string, password: string, ip = "cli")
     if (!member || member.deactivatedAt) return { ok: false, error: "reset_invalid" };
     await setCredentialPassword(tx, link.userId, password);
     await tx.update(user).set({ mustChangePassword: false }).where(eq(user.id, link.userId));
-    await tx.delete(session).where(eq(session.userId, link.userId));
+    await endSessionsOf(tx, link.userId);
     await tx.insert(accountEvent).values({ type: "password_reset", actorId: link.userId, targetUserId: link.userId, detail: ip });
     await revokeKeysOf(tx, link.userId, link.userId);
     return { ok: true, email: member.email };
@@ -252,7 +274,7 @@ export async function setTemporaryPassword(actorId: string, targetId: string): P
     if (target.deactivatedAt) return { ok: false, error: "inactive" };
     await setCredentialPassword(tx, targetId, password);
     await tx.update(user).set({ mustChangePassword: true }).where(eq(user.id, targetId));
-    await tx.delete(session).where(eq(session.userId, targetId));
+    await endSessionsOf(tx, targetId);
     await tx.insert(accountEvent).values({ type: "temporary_password_set", actorId, targetUserId: targetId });
     await revokeKeysOf(tx, targetId, actorId);
     return { ok: true, password };
@@ -271,7 +293,7 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
       .where(and(eq(user.id, targetId), isNull(user.deactivatedAt)))
       .returning({ id: user.id });
     if (!target) return { ok: false, error: "not_found" };
-    await tx.delete(session).where(eq(session.userId, targetId));
+    await endSessionsOf(tx, targetId);
     // A link requested before the deactivation must not work again after a reactivation.
     await tx.delete(passwordReset).where(eq(passwordReset.userId, targetId));
     const revoked = await tx
@@ -319,7 +341,7 @@ export async function changeOwnPassword(userId: string, keepSessionToken: string
   if (!hash || !(await verifyPassword({ hash, password: current }))) return { ok: false, error: "wrong_password" };
   await db.transaction(async (tx) => {
     await setCredentialPassword(tx, userId, next);
-    await tx.delete(session).where(and(eq(session.userId, userId), ne(session.token, keepSessionToken)));
+    await endSessionsOf(tx, userId, keepSessionToken);
     await tx.insert(accountEvent).values({ type: "password_changed", actorId: userId, targetUserId: userId });
   });
   return { ok: true };
@@ -332,7 +354,7 @@ export async function replaceTemporaryPassword(userId: string, keepSessionToken:
   await db.transaction(async (tx) => {
     await setCredentialPassword(tx, userId, next);
     await tx.update(user).set({ mustChangePassword: false }).where(eq(user.id, userId));
-    await tx.delete(session).where(and(eq(session.userId, userId), ne(session.token, keepSessionToken)));
+    await endSessionsOf(tx, userId, keepSessionToken);
     await tx.insert(accountEvent).values({ type: "password_changed", actorId: userId, targetUserId: userId, detail: "temporary_replaced" });
   });
   return { ok: true };

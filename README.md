@@ -220,16 +220,23 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
 
 ## AI assistants (MCP)
 
-Create a key **for an AI assistant** in **Integrations → API and MCP** and connect the assistant to `/api/mcp`. Claude
-Code:
+Give your assistant the address `https://<your address>/api/mcp`. Claude, Claude Code and ChatGPT open Hydrophone, where
+you sign in and allow the connection. In Claude Code:
 
 ```sh
-claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
+claude mcp add --transport http hydrophone https://crm.example.com/api/mcp
 ```
 
-- A key with **Propose changes** can also propose a person, company, deal, task or note, or a change of a record. The
+Then run `/mcp` in Claude Code and choose to sign in. Your address must be public and use https.
+
+- You are asked every time an assistant connects. Proposing changes is off until you tick it.
+- **Integrations → Connected assistants** lists them all; any member can disconnect any of them, at once. Resetting a
+  member's password or deactivating them disconnects theirs.
+- Other assistants use a key: create one **for an AI assistant** in **Integrations → API and MCP** and send it as
+  `Authorization: Bearer ocn_hydrophone_…`.
+- An assistant that may propose changes can propose a person, company, deal, task or note, or a change of a record. The
   proposal waits in **To confirm**, where a member corrects, confirms or dismisses it. The history names both. After 14
-  days without an answer, or when the key is revoked, it expires.
+  days without an answer, or when the assistant is disconnected or its key is revoked, it expires.
 - The assistant reads people, companies, deals, tasks, timelines, stored analyses and a brief before a meeting. It
   gets no custom fields, form answers or audio, and a transcript sent by another app only once a member allowed AI to read
   it.
@@ -238,7 +245,7 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   their tokens.
 - Hiding is not complete in free text: a name of somebody the text is not linked to, or of a deleted
   person, can get through.
-- This key does not open the REST API, and an API key does not open MCP. Never give an API key to an assistant: it would
+- Neither the sign-in nor this key opens the REST API, and an API key does not open MCP. Never give an API key to an assistant: it would
   see real data.
 
 ## Commands

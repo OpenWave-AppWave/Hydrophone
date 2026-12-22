@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { company, deal, dealStageChange, note, person, pipelineStage, task, voiceChange, voiceProposal } from "@/db/schema";
+import { company, deal, dealStageChange, note, oceanProposal, person, pipelineStage, task, voiceChange, voiceProposal } from "@/db/schema";
 import { createCompany, updateCompany } from "@/lib/companies";
 import { type CompanyInput, companyInput, dealInput, noteInput, type PersonInput, personInput, taskInput } from "@/lib/crm-input";
 import type { CustomEntity } from "@/lib/crm-constants";
@@ -383,6 +383,9 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
         .where(eq(table.id, id));
       if (stage) await tx.insert(dealStageChange).values({ dealId: id, fromStageId: stage, toStageId: values.stageId as string, actorId });
     }
+    // What AI clients proposed about them goes too: locked in the order of ids, as everything that ends a proposal does.
+    const gone = [...deals, ...people, ...companies];
+    if (gone.length) await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(inArray(oceanProposal.subjectId, gone)).orderBy(oceanProposal.id).for("update");
     // Created records, the dependent ones first (a new deal's summary note before the deal).
     const order: ChangeType[] = ["note", "task", "deal", "person", "company"];
     for (const type of order) {

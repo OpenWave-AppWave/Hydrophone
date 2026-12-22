@@ -52,7 +52,8 @@
     "submitting": "Signing in…",
     "invalid": "Invalid email or password.",
     "tooMany": "Too many attempts. Try again in {seconds} s.",
-    "forgot": "Forgot your password?"
+    "forgot": "Forgot your password?",
+    "forAssistant": "Sign in to connect {client}."
   },
   "passwordReset": {
     "title": "Reset password",
@@ -63,7 +64,7 @@
     "sent": "If this address belongs to a Hydrophone account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys you created stop working.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys you created and AI assistants you connected stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",
@@ -108,7 +109,7 @@
     "newPassword": "New password",
     "repeatPassword": "Repeat new password",
     "passwordHelp": "At least 12 characters. Your other sessions end.",
-    "activeKeys": "{count, plural, one {Your # API key keeps} other {Your # API keys keep}} working. <link>See the keys</link>",
+    "workingKeys": "You made {keys, plural, one {# working API key} other {# working API keys}} and connected {assistants, plural, one {# AI assistant} other {# AI assistants}}. Changing your password does not stop them. <link>Check them</link>",
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Your other sessions have ended.",
     "languageHelp": "Applies to the whole interface on all your devices.",
@@ -321,8 +322,10 @@
         "body": "An assistant such as Claude can read people, companies, deals, tasks, timelines and analyses. It gets names, emails, phone numbers, addresses and NIPs as tokens, for example [OSOBA_7F3K2Q]. It gets no custom fields and no recordings.",
         "warning": "Hiding is not complete in free text. Tokens cover your team, the people and the company a text is about, and anything that looks like an email, phone number, address, PESEL or account number. Somebody else's name, also of a person deleted from the CRM, can get through.",
         "address": "Server address",
-        "command": "Command for Claude Code (put your key in)",
-        "keyPlaceholder": "YOUR_KEY"
+        "command": "Command for Claude Code",
+        "keyPlaceholder": "YOUR_KEY",
+        "commandKey": "The same with a key, without signing in (put your key in)",
+        "signIn": "Give it the address below: it opens this app, where you sign in and allow it. No key is needed."
       },
       "decode": {
         "title": "Decode tokens",
@@ -332,6 +335,17 @@
         "result": "With the data",
         "none": "There are no tokens in this text.",
         "unknown": "{count, plural, one {# token no longer stands} other {# tokens no longer stand}} for anyone: the data was deleted or the token has a typo."
+      },
+      "assistants": {
+        "title": "Connected assistants",
+        "empty": "No one has connected an assistant by signing in yet.",
+        "named": "{client}, connected by {name}",
+        "since": "Connected {date}",
+        "disconnect": "Disconnect",
+        "disconnectNamed": "Disconnect {client} of {name}",
+        "disconnectTitle": "Disconnect {client} of {name}?",
+        "disconnectBody": "It stops working at once, and its proposals that wait are closed. To connect it again, sign in from the assistant.",
+        "disconnected": "Assistant disconnected."
       }
     },
     "title": "Integrations",
@@ -632,7 +646,9 @@
         "api_key_created": "API key created",
         "api_key_revoked": "API key revoked",
         "app_connected": "Ocean app connected",
-        "app_disconnected": "Ocean app disconnected"
+        "app_disconnected": "Ocean app disconnected",
+        "assistant_connected": "AI assistant connected",
+        "assistant_disconnected": "AI assistant disconnected"
       },
       "system": "System"
     }
@@ -2277,5 +2293,31 @@
     "mute": "Mute",
     "error": "The recording could not be played. Reload the page or download the file.",
     "seekTo": "Play from {time}"
+  },
+  "oauth": {
+    "pageTitle": "Connect an assistant",
+    "title": "Connect {client} to Hydrophone?",
+    "signedInAs": "You are signed in as {name} ({email}).",
+    "from": "Who asks",
+    "returnsTo": "Where it goes back to",
+    "thisComputer": "A program on this computer",
+    "localWarning": "Any program on this computer can call itself {client}.",
+    "access": "What it may do",
+    "read": "Read the CRM",
+    "readHelp": "People, companies, deals, tasks, timelines and analyses. Names, emails, phones and addresses reach it as tokens; some may get through inside notes.",
+    "propose": "Propose changes",
+    "proposeHelp": "People, companies, deals, tasks and notes. Nothing changes until someone from the team confirms it.",
+    "until": "It works until someone disconnects it in Integrations, your password is reset, or it is not used for 30 days. It never touches settings or the team.",
+    "allow": "Connect",
+    "deny": "Cancel",
+    "expired": "This request is no longer valid. Start again from the assistant.",
+    "tryAgain": "That did not work. Try again in a moment.",
+    "errorTitle": "The assistant was not connected",
+    "unknownClient": "Hydrophone accepts only Claude, Claude Code and ChatGPT. Other assistants can use a key from Integrations.",
+    "wrongAddress": "The assistant asked for another address. Copy the server address from Integrations and add it again.",
+    "startAgain": "The request was incomplete or is no longer valid. Start again from the assistant.",
+    "home": "Go to Hydrophone",
+    "onlyYours": "Connect only if you started this yourself in {client} just now. If someone sent you this link, cancel.",
+    "untilHour": "It works for about an hour. It never touches settings or the team."
   }
 }

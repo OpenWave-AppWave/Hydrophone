@@ -88,6 +88,11 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   be wrapped in `pii()`, `text()` or `company()`; a text is masked for the people around the record it was written about
   (`people.ts`), never the screen that shows it. Tokens and their deletion: `src/lib/connect/tokens.ts` and the trigger
   `pii_token_erase`. `mcp.db.test.ts` calls every tool and looks for personal values; a new tool must be added there.
+- `src/lib/oauth.ts` (better-auth's OAuth library: three known clients, the list of open `/api/auth` routes, everything else
+  is 404) and `oauth-grants.ts` (whose token it is, ending a sign-in, daily cleanup): assistants that sign in, only for
+  `/api/mcp`. Kept the same as in ADTsunami: shared changes go there first. `better-auth`, `@better-auth/mcp` and
+  `@better-auth/cimd` always have the same exact version; `src/db/oauth-schema.ts` follows their schema. A new browser
+  call to `/api/auth` goes into `SIGN_IN_ROUTES`. `OAUTH_TEST_URL` belongs in `compose.dev.yaml` only.
 - `src/lib/api/mcp-propose.ts` and `src/lib/connect/proposals.ts`: what AI clients propose (`ocean_proposal`), confirmed on
   `/confirm` through `applyOne` (`extraction/apply.ts`). A propose tool never sees what a token stands for and no refusal
   may depend on it (K24); problems with values are shown to the member only.

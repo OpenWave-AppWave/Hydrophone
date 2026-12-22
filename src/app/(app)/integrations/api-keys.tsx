@@ -35,6 +35,7 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
   const t = useTranslations("integrations.api");
   const tErrors = useTranslations("errors");
   const format = useFormatter();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("api");
   const [extra, setExtra] = useState<(typeof EXTRA)["api"][number][]>([]);
@@ -66,7 +67,18 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
                   {k.lastUsedAt ? t("lastUsed", { date: format.dateTime(k.lastUsedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("neverUsed")}
                 </p>
               </div>
-              <RevokeKey id={k.id} name={k.name} onRevoked={() => made?.key.endsWith(k.last4) && setMade(null)} />
+              <ConfirmEnd
+                label={t("revoke")}
+                ariaLabel={t("revokeNamed", { name: k.name })}
+                title={t("revokeTitle", { name: k.name })}
+                body={t("revokeBody")}
+                confirm={t("revokeConfirm")}
+                onConfirm={async () => {
+                  const result = await revokeApiKeyAction(k.id);
+                  if (result.ok && made?.key.endsWith(k.last4)) setMade(null);
+                  toast(result.ok ? { title: t("revoked") } : { variant: "error", title: tErrors(result.error) });
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -149,37 +161,33 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
   );
 }
 
-function RevokeKey({ id, name, onRevoked }: { id: string; name: string; onRevoked: () => void }) {
-  const t = useTranslations();
-  const toast = useToast();
+/** A button that ends something for good, after a question. */
+export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }: { label: string; ariaLabel: string; title: string; body: string; confirm: string; onConfirm: () => Promise<void> }) {
+  const t = useTranslations("common");
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="ghost" className={`text-destructive ${TAP}`} aria-label={t("integrations.api.revokeNamed", { name })}>
-          {t("integrations.api.revoke")}
+        <Button type="button" variant="ghost" className={`text-destructive ${TAP}`} aria-label={ariaLabel}>
+          {label}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">{t("integrations.api.revokeTitle", { name })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("integrations.api.revokeBody")}</AlertDialogDescription>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={pending}
             onClick={(event) => {
               event.preventDefault();
-              startTransition(async () => {
-                const result = await revokeApiKeyAction(id);
-                if (result.ok) onRevoked();
-                toast(result.ok ? { title: t("integrations.api.revoked") } : { variant: "error", title: t(`errors.${result.error}`) });
-              });
+              startTransition(onConfirm);
             }}
           >
-            {t("integrations.api.revokeConfirm")}
+            {confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

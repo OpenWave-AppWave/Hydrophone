@@ -9,7 +9,7 @@ const PUBLIC_PATHS = [
   /^\/reset-password\/[^/]+$/,
   /^\/invite\/[^/]+$/,
   /^\/offline$/,
-  /^\/api\/auth\//,
+  /^\/oauth\/error$/,
   /^\/api\/health$/,
   // 015: the relay's signed internal route (no session; the route checks the signature itself, SR-001).
   /^\/api\/assistant\/[0-9a-f-]{36}\/relay$/,
@@ -88,7 +88,8 @@ export const config = {
   // Only real static files skip the proxy; everything else is checked. The service worker and the manifest are public
   // files an installed app loads signed out; sw.js gets its own policy from next.config.ts. The voice note upload skips
   // it too, as does the recording upload (012): the proxy would buffer the whole body before any check; the routes
-  // check the member and size themselves. api/v1/ and api/mcp (017) likewise check the key, the limit and the size.
+  // check the member and size themselves. api/v1/ and api/mcp (017) likewise check the key, the limit and the size. .well-known/oauth-*:
+  // public documents for an AI assistant that signs in; api/auth/ limits the body and the routes itself (oauth.ts).
   // The live voice worklet (011) is a static script the page's AudioWorklet loads; a redirect would fail as a MIME mismatch.
-  matcher: ["/((?!_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|icon-[\\w-]+\\.png$|robots\\.txt$|sw\\.js$|audio-worklet\\.js$|manifest\\.webmanifest$|api/voice-notes$|api/recordings$|api/v1/|api/mcp$).*)"],
+  matcher: ["/((?!_next/|\\.well-known/oauth-|api/auth/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|icon-[\\w-]+\\.png$|robots\\.txt$|sw\\.js$|audio-worklet\\.js$|manifest\\.webmanifest$|api/voice-notes$|api/recordings$|api/v1/|api/mcp$).*)"],
 };

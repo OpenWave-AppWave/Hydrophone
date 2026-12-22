@@ -73,7 +73,7 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
       await expect(page.getByRole("row").getByRole("textbox", { name: "Miasto" })).toBeVisible();
     });
     const signedOut = await browser.newPage();
-    for (const path of ["/sign-in", "/forgot-password"]) await check(signedOut, path);
+    for (const path of ["/sign-in", "/forgot-password", "/oauth/error"]) await check(signedOut, path);
     await signedOut.close();
     expect(wide).toEqual([]);
   } finally {

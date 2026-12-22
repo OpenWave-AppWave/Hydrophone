@@ -29,8 +29,8 @@ test("an API key is shown once, writes under its own name and can be revoked", a
   await page.goto(`/people/${id}`);
   await expect(page.getByRole("region", { name: "Timeline" })).toContainText(`Created API: ERP ${t}`);
   await page.goto("/account");
-  await expect(page.getByText("Your 1 API key keeps working.")).toBeVisible();
-  await page.getByRole("link", { name: "See the keys" }).click();
+  await expect(page.getByText("You made 1 working API key and connected 0 AI assistants.")).toBeVisible();
+  await page.getByRole("link", { name: "Check them" }).click();
   await expect(row).toContainText("last used");
   // The key is not shown again.
   await expect(card.getByLabel("New API key")).toHaveCount(0);

@@ -5,6 +5,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { PageHeader } from "@/components/page-header";
 import { activeKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
+import { workingGrants } from "@/lib/oauth-grants";
 import { requireMember } from "@/lib/session";
 import { publicPushKey } from "@/lib/push/send";
 import { LeadTimeSelect, PasswordForm, PreferenceToggle, ProfileForm, PushDevice } from "./account-forms";
@@ -15,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
-  const [publicKey, keys] = await Promise.all([publicPushKey(), withoutQueryValues(activeKeys(user.id))]);
+  const [publicKey, keys, assistants] = await Promise.all([publicPushKey(), withoutQueryValues(activeKeys(user.id)), withoutQueryValues(workingGrants(user.id))]);
   return (
     <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("account.title")} />
@@ -30,9 +31,9 @@ export default async function AccountPage() {
           {t("account.passwordTitle")}
         </h2>
         <PasswordForm />
-        {keys > 0 && (
+        {keys + assistants > 0 && (
           <p className="text-sm text-text-secondary">
-            {t.rich("account.activeKeys", { count: keys, link: (chunks) => <Link href="/integrations#api-title" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link> })}
+            {t.rich("account.workingKeys", { keys, assistants, link: (chunks) => <Link href="/integrations#api-title" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link> })}
           </p>
         )}
       </section>

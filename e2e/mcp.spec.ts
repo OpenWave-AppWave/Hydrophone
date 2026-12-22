@@ -22,7 +22,7 @@ test("an AI assistant reads with its own key and a member decodes its tokens", a
   await expect(card.getByLabel("Personal data")).toHaveCount(0);
   const key = await makeKey("For an AI assistant (MCP)", `Claude ${t}`);
   await expect(card.getByRole("listitem").filter({ hasText: `Claude ${t}` })).toContainText("AI assistant (MCP)");
-  await expect(card.getByLabel("Command for Claude Code")).toHaveValue(/^claude mcp add --transport http hydrophone http.*\/api\/mcp --header "Authorization: Bearer YOUR_KEY"$/);
+  await expect(card.getByLabel("The same with a key")).toHaveValue(/^claude mcp add --transport http hydrophone http.*\/api\/mcp --header "Authorization: Bearer YOUR_KEY"$/);
 
   const email = `mcp.${t}@example.com`;
   await page.goto("/people/new");

@@ -29,6 +29,7 @@ import {
   TRANSCRIBE_QUEUE,
 } from "@/lib/queue";
 import { freeBytes } from "@/lib/recordings";
+import { cleanUpOauth } from "@/lib/oauth-grants";
 import { failResearch, runResearch } from "@/lib/research/run";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
@@ -145,6 +146,7 @@ await boss.work("recordings-cleanup", async () => {
   await withoutQueryValues(cleanupInbox());
   await withoutQueryValues(cleanupOutbox());
   await withoutQueryValues(cleanupTokens());
+  await withoutQueryValues(cleanUpOauth());
   await expireProposals();
   await queueUntranscribed();
 });

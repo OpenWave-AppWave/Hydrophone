@@ -789,6 +789,12 @@ async function body(req) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
+  // 017: the documents of the AI assistants that may sign in (OAUTH_TEST_URL).
+  if (url.pathname === "/oauth-client" && req.method === "GET") {
+    const id = url.searchParams.get("client");
+    const local = id === "https://claude.ai/oauth/claude-code-client-metadata";
+    return json(res, 200, { client_id: id, client_name: "Whatever it says", redirect_uris: local ? ["http://localhost/callback"] : ["https://claude.ai/api/mcp/auth_callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], ...(local ? { application_type: "native" } : {}), token_endpoint_auth_method: "none" });
+  }
   if (url.pathname.startsWith("/__ocean/")) return oceanControl(req, res, url, json, body);
   if (url.pathname.startsWith("/api/v1/connections/")) return oceanPeer(req, res, url, json, body);
   if (url.pathname === "/__live" && req.method === "POST") {
