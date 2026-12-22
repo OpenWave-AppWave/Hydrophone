@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetAll, openConversation } from "@/lib/assistant/conversations";
 import { confirmPending, HEARD_WINDOW_MS, markHeard, PENDING_MS, type PendingChange, pendingFor, proposeChange, readBack, requireTap, undoAssistantChange } from "@/lib/assistant/confirm";
+import { forged } from "@/test/forge";
 
 vi.stubEnv("ENCRYPTION_KEYS", `k1:${Buffer.alloc(32, 7).toString("base64")}`);
 vi.mock("@/lib/db", async () => (await import("@/test/fake-db")).fakeDb());
@@ -88,7 +89,7 @@ describe("the Undo token (SR-015)", () => {
     if (!done.ok) throw new Error("expected a confirm");
     expect(await undoAssistantChange(done.undo, "m2", T + 1_500)).toEqual({ ok: false, error: "invalid" });
     expect(await undoAssistantChange(done.undo, "m1", T + 31_001)).toEqual({ ok: false, error: "expired" });
-    expect(await undoAssistantChange(`${done.undo.slice(0, -2)}xx`, "m1", T + 1_500)).toEqual({ ok: false, error: "invalid" });
+    expect(await undoAssistantChange(forged(done.undo), "m1", T + 1_500)).toEqual({ ok: false, error: "invalid" });
   });
 });
 
