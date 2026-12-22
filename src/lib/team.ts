@@ -3,7 +3,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, invite, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, connectionCode, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { Locale } from "@/lib/locale";
 import { allow } from "@/lib/rate-limit";
@@ -206,10 +206,12 @@ export async function findOpenReset(token: string) {
 }
 
 /**
- * 017: revokes every API key a member made. Also when someone else had to restore their access: whoever got into the
+ * 017: revokes every API key a member made and their codes for connecting an app (K26). A connection stays: it belongs to
+ * the team. Also when someone else had to restore their access: whoever got into the
  * account could have made a key that outlives the sessions.
  */
 async function revokeKeysOf(tx: Tx, memberId: string, actorId: string) {
+  await tx.delete(connectionCode).where(eq(connectionCode.createdById, memberId));
   const keys = await tx
     .update(apiKey)
     .set({ revokedAt: new Date() })

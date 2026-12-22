@@ -55,6 +55,10 @@ services:
       VAT_API_URL: http://fake-ai:3006/vat
       KRS_API_URL: http://fake-ai:3006/krs
       GUS_API_URL: http://fake-ai:3006/gus/wsBIR/UslugaBIRzewnPubl.svc
+      # 017: the other Ocean app (e2e/fake-ai/ocean.mjs) may be reached over http, and calls us back at this address.
+      # Overridden in the command's environment to connect real apps on this machine.
+      OCEAN_TEST_HOSTS: ${OCEAN_TEST_HOSTS:-fake-ai}
+      OCEAN_TEST_BASE_URL: ${OCEAN_TEST_BASE_URL:-http://web:3000}
     depends_on:
       db:
         condition: service_healthy

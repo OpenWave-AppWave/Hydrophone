@@ -194,6 +194,67 @@
     "allTasks": "Wszystkie zadania"
   },
   "integrations": {
+    "ocean": {
+      "title": "Aplikacje Ocean",
+      "intro": "Połącz Hydrophone z innymi aplikacjami Ocean Twojego zespołu. Nic nie przychodzi samo: osoba trafia tutaj dopiero, gdy ktoś ją wyśle.",
+      "about": {
+        "mailocean": "Kampanie mailowe. Osoby, które odpowiedzą, trafią do CRM jednym kliknięciem.",
+        "adtsunami": "Reklamy. Leady z formularzy trafią do CRM jednym kliknięciem, razem z odpowiedziami."
+      },
+      "connected": "Połączono",
+      "trouble": "Połączono, ostatnia próba nieudana",
+      "off": "Niepołączone",
+      "since": "Połączył(a): {name}, {date}",
+      "lastSuccess": "ostatni kontakt {date}",
+      "lastError": "Ostatnia próba {date}: {error}",
+      "test": "Testuj",
+      "testNamed": "Testuj połączenie z {name}",
+      "tested": "{name} odpowiada.",
+      "disconnect": "Rozłącz",
+      "disconnectNamed": "Rozłącz {name}",
+      "disconnectTitle": "Rozłączyć {name}?",
+      "disconnectBody": "Aplikacje od razu przestaną się ze sobą komunikować. To, co już wysłano, zostaje. Do ponownego połączenia potrzebny jest nowy kod.",
+      "disconnected": "{name}: rozłączono.",
+      "disconnectedAlone": "{name}: rozłączono tutaj, ale nie udało się powiadomić drugiej aplikacji. Rozłącz Hydrophone także tam.",
+      "give": "Utwórz kod i wklej go w {name}, w Integracje → Aplikacje Ocean.",
+      "make": "Utwórz kod połączenia",
+      "makeAgain": "Utwórz nowy kod",
+      "address": "Adres Hydrophone",
+      "addressNamed": "Adres Hydrophone dla {name}",
+      "code": "Kod połączenia",
+      "codeNamed": "Kod połączenia dla {name}",
+      "codeUntil": "Działa raz, tylko dla {address}, do {time}. Po połączeniu odśwież stronę, żeby zobaczyć tu {name}.",
+      "haveCode": "Mam kod z {name}",
+      "theirAddress": "Adres {name}",
+      "theirAddressHelp": "Tak jak widzisz go w przeglądarce, np. https://aplikacja.przyklad.pl. Kod utworzony tutaj zadziała tylko dla tego adresu.",
+      "theirCode": "Kod połączenia",
+      "connect": "Połącz",
+      "connectNamed": "Połącz {name}",
+      "connectedNow": "{name}: połączono.",
+      "errors": {
+        "own_address": "Hydrophone musi mieć publiczny adres https, zanim połączą się z nim inne aplikacje. Poproś osobę, która prowadzi serwer, o ustawienie BETTER_AUTH_URL.",
+        "already_connected": "Te aplikacje są już połączone. Najpierw rozłącz je po obu stronach.",
+        "code_invalid": "Ten kod jest błędny, został już użyty albo wygasł. Utwórz nowy w drugiej aplikacji.",
+        "wrong_app": "Ten adres albo kod należy do innej aplikacji Ocean.",
+        "version_mismatch": "Druga aplikacja ma wersję, która nie porozumie się z tą. Zaktualizuj obie.",
+        "invalid_address": "Podaj adres aplikacji w postaci https://crm.przyklad.pl, bez niczego na końcu.",
+        "address_not_allowed": "Ten adres nie jest publiczny, więc Hydrophone się z nim nie połączy.",
+        "host_not_found": "Pod tym adresem nie ma serwera. Sprawdź pisownię.",
+        "verify_failed": "Druga aplikacja nie mogła połączyć się z Hydrophone, żeby sprawdzić połączenie. Czy adres Hydrophone jest publiczny?",
+        "not_ocean": "Pod tym adresem nie ma aplikacji Ocean albo jest w starszej wersji.",
+        "connection_failed": "Druga aplikacja nie odpowiada. Spróbuj ponownie za chwilę.",
+        "timeout": "Druga aplikacja odpowiada zbyt długo. Spróbuj ponownie za chwilę.",
+        "tls_error": "Certyfikat bezpieczeństwa drugiej aplikacji jest nieprawidłowy.",
+        "redirected": "Ten adres prowadzi gdzie indziej. Podaj ostateczny adres aplikacji.",
+        "too_large": "Druga aplikacja przysłała nieoczekiwaną odpowiedź.",
+        "bad_reply": "Druga aplikacja przysłała nieoczekiwaną odpowiedź.",
+        "unauthorized": "Druga aplikacja nie rozpoznaje tego połączenia. Rozłącz je po obu stronach i połącz od nowa.",
+        "interrupted": "Ktoś inny łączył tę aplikację w tej samej chwili. Odśwież stronę.",
+        "closed_there": "Druga aplikacja rozłączyła się, więc połączenie jest zamknięte także tutaj.",
+        "busy": "Te aplikacje właśnie się łączą, może z drugiej strony. Poczekaj minutę, a potem użyj kodu tylko po jednej stronie.",
+        "wrong_address": "Kod wklejono pod innym adresem niż podany przy jego tworzeniu. Sprawdź adresy po obu stronach: ktoś może się podszywać pod aplikację. Ten kod już nie działa."
+      }
+    },
     "api": {
       "title": "API i MCP",
       "intro": "Pozwala innym waszym narzędziom i asystentom AI pracować na danych CRM bez logowania. <link>Opis API (OpenAPI)</link>",
@@ -557,7 +618,9 @@
         "research_settings_saved": "Zmieniono wyszukiwanie firm w sieci",
         "assistant_saved": "Zmieniono ustawienia asystenta",
         "api_key_created": "Utworzono klucz API",
-        "api_key_revoked": "Odwołano klucz API"
+        "api_key_revoked": "Odwołano klucz API",
+        "app_connected": "Połączono aplikację Ocean",
+        "app_disconnected": "Rozłączono aplikację Ocean"
       },
       "system": "System"
     }

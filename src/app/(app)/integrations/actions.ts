@@ -8,6 +8,7 @@ import { removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
 import { type TestResult, testFunction } from "@/lib/ai/test";
 import { realtimeAvailable } from "@/lib/assistant/realtime-gate";
 import { assistantSchema, assistantSetting, saveAssistantSetting } from "@/lib/assistant/settings";
+import { connect, createCode, disconnect, testConnection } from "@/lib/connect/connections";
 import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
@@ -47,6 +48,35 @@ export async function revokeApiKeyAction(id: string) {
   const result = await withoutQueryValues(revokeKey(user.id, id));
   revalidatePath("/integrations");
   return result;
+}
+
+/** 017: a one-time code for another Ocean app; the answer is the only place the code itself appears. */
+export async function createConnectionCodeAction(app: string, address: string) {
+  const { user, session } = await requireMember();
+  if (!allow(`ocean-code:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = z.object({ app: z.string(), address: z.string().max(300) }).safeParse({ app, address });
+  if (!parsed.success) return { ok: false, error: "invalid_address" } as const;
+  return withoutQueryValues(createCode(user.id, session.id, parsed.data.app, parsed.data.address));
+}
+
+/** Connects with the address and code another Ocean app gave; waits for it. */
+export async function connectAppAction(app: string, address: string, code: string) {
+  const { user, session } = await requireMember();
+  if (!allow(`ocean-connect:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = z.object({ app: z.string(), address: z.string().max(300), code: z.string().max(300) }).safeParse({ app, address, code });
+  if (!parsed.success) return { ok: false, error: "code_invalid" } as const;
+  return withoutQueryValues(connect(user.id, session.id, parsed.data.app, parsed.data.address, parsed.data.code));
+}
+
+export async function testAppConnectionAction(id: string) {
+  const { user } = await requireMember();
+  if (!allow(`ocean-connect:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  return withoutQueryValues(testConnection(id));
+}
+
+export async function disconnectAppAction(id: string) {
+  const { user } = await requireMember();
+  return withoutQueryValues(disconnect(user.id, id));
 }
 
 const MAX_DECODE = 20_000;

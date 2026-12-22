@@ -194,6 +194,67 @@
     "allTasks": "All tasks"
   },
   "integrations": {
+    "ocean": {
+      "title": "Ocean apps",
+      "intro": "Connect Hydrophone with your team's other Ocean apps. Nothing arrives by itself: a person comes here only when someone sends them.",
+      "about": {
+        "mailocean": "Email outreach. People who reply reach the CRM with one click.",
+        "adtsunami": "Ads. Leads from forms reach the CRM with one click, with their answers."
+      },
+      "connected": "Connected",
+      "trouble": "Connected, last attempt failed",
+      "off": "Not connected",
+      "since": "Connected by {name}, {date}",
+      "lastSuccess": "last contact {date}",
+      "lastError": "Last attempt {date}: {error}",
+      "test": "Test",
+      "testNamed": "Test the connection with {name}",
+      "tested": "{name} answers.",
+      "disconnect": "Disconnect",
+      "disconnectNamed": "Disconnect {name}",
+      "disconnectTitle": "Disconnect {name}?",
+      "disconnectBody": "The two apps stop talking to each other at once. Nothing already sent is deleted. To connect again you need a new code.",
+      "disconnected": "{name} disconnected.",
+      "disconnectedAlone": "{name} disconnected here, but it could not be told. Disconnect Hydrophone there too.",
+      "give": "Create a code and paste it in {name}, under Integrations → Ocean apps.",
+      "make": "Create connection code",
+      "makeAgain": "Create a new code",
+      "address": "Hydrophone's address",
+      "addressNamed": "Hydrophone's address for {name}",
+      "code": "Connection code",
+      "codeNamed": "Connection code for {name}",
+      "codeUntil": "Works once, only for {address}, until {time}. After connecting, refresh this page to see {name} here.",
+      "haveCode": "I have a code from {name}",
+      "theirAddress": "Address of {name}",
+      "theirAddressHelp": "As you see it in the browser, for example https://app.example.com. A code created here works only for this address.",
+      "theirCode": "Connection code",
+      "connect": "Connect",
+      "connectNamed": "Connect {name}",
+      "connectedNow": "{name} connected.",
+      "errors": {
+        "own_address": "Hydrophone needs a public https address before other apps can connect to it. Ask whoever runs the server to set BETTER_AUTH_URL.",
+        "already_connected": "These apps are already connected. Disconnect them on both sides first.",
+        "code_invalid": "This code is wrong, was already used or has expired. Create a new one in the other app.",
+        "wrong_app": "This address or code belongs to a different Ocean app.",
+        "version_mismatch": "The other app runs a version that cannot talk to this one. Update both apps.",
+        "invalid_address": "Enter the app's address like https://crm.example.com, without anything after it.",
+        "address_not_allowed": "This address is not public, so Hydrophone will not connect to it.",
+        "host_not_found": "There is no server at this address. Check the spelling.",
+        "verify_failed": "The other app could not reach Hydrophone to check the connection. Is Hydrophone's address public?",
+        "not_ocean": "There is no Ocean app at this address, or it is an older version.",
+        "connection_failed": "The other app does not answer. Try again in a moment.",
+        "timeout": "The other app took too long to answer. Try again in a moment.",
+        "tls_error": "The other app's security certificate is not valid.",
+        "redirected": "This address leads somewhere else. Enter the app's final address.",
+        "too_large": "The other app sent an unexpected answer.",
+        "bad_reply": "The other app sent an unexpected answer.",
+        "unauthorized": "The other app does not recognise this connection. Disconnect on both sides and connect again.",
+        "interrupted": "Someone else connected this app at the same moment. Refresh the page.",
+        "closed_there": "The other app has disconnected, so the connection is closed here too.",
+        "busy": "These apps are being connected at this moment, perhaps from the other side. Wait a minute, then use a code on one side only.",
+        "wrong_address": "The code was used with another address than the one given when it was created. Check the addresses on both sides: someone may be pretending to be the app. This code no longer works."
+      }
+    },
     "api": {
       "title": "API and MCP",
       "intro": "Lets your other tools and AI assistants work with CRM data without anyone signing in. <link>API description (OpenAPI)</link>",
@@ -557,7 +618,9 @@
         "research_settings_saved": "Company web research changed",
         "assistant_saved": "Assistant settings changed",
         "api_key_created": "API key created",
-        "api_key_revoked": "API key revoked"
+        "api_key_revoked": "API key revoked",
+        "app_connected": "Ocean app connected",
+        "app_disconnected": "Ocean app disconnected"
       },
       "system": "System"
     }
