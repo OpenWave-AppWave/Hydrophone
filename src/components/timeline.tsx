@@ -4,6 +4,7 @@ import { stageTone } from "@/app/(app)/deals/stage-tone";
 import { changeGroups, changeRenderer, whoDid } from "@/components/change-entries";
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
+import { ReceivedEntry } from "@/components/received-entry";
 import { TimelineEntry, TimelineList, type TimelineMarker } from "@/components/timeline-list";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
@@ -85,6 +86,7 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
                 />
               );
             }
+            if (entry.received) return <ReceivedEntry key={entry.id} id={entry.id} createdAt={entry.createdAt} time={when(entry.createdAt)} app={entry.originName!} received={entry.received} body={entry.body} />;
             const author = whoDid(t, entry, entry.authorName);
             const full = when(entry.createdAt);
             if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;

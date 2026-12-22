@@ -1,5 +1,5 @@
-import { and, desc, eq, ne, notInArray, sql } from "drizzle-orm";
-import { note, user, voiceChange } from "@/db/schema";
+import { and, desc, eq, ne, notInArray, or, sql } from "drizzle-orm";
+import { note, RECEIVED_KINDS, user, voiceChange } from "@/db/schema";
 import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
@@ -32,14 +32,15 @@ const fromVoice = sql<boolean>`exists (select 1 from voice_change vc where vc.re
 
 /**
  * Newest first, with the author's name (kept for deactivated members); never the record's analysis (012), which has its
- * own section. shortcut: every note at once; page it once timelines grow long.
+ * own section. A deal's list also holds the entries that came with it (017), which belong to its person.
+ * shortcut: every note at once; page it once timelines grow long.
  */
 export function listNotes(parent: NoteParent) {
   return db
-    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, originKind: note.originKind, originName: note.originName, fromVoice, ...voiceColumns })
+    .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, originKind: note.originKind, originName: note.originName, received: note.received, fromVoice, ...voiceColumns })
     .from(note)
     .leftJoin(user, eq(user.id, note.authorId))
-    .where(and(parentWhere(parent), ne(note.kind, "analysis")))
+    .where(and("dealId" in parent ? or(parentWhere(parent), sql`${note.received}->>'dealId' = ${parent.dealId}`) : parentWhere(parent), ne(note.kind, "analysis")))
     .orderBy(desc(note.createdAt), desc(note.id));
 }
 
@@ -73,13 +74,14 @@ export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) =>
 
 /**
  * Returns the deleted row so it can be restored by Undo, and the analyses that cited it (cleared here, FR-008: the
- * caller queues them); null when it was already gone. Voice notes: `deleteVoiceNote`; analyses are never deleted here.
+ * caller queues them); null when it was already gone. Voice notes: `deleteVoiceNote`; received entries: `deleteReceived`;
+ * analyses are never deleted here.
  */
 export async function deleteNote(id: string): Promise<{ row: typeof note.$inferSelect; purged: Subject[] } | null> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .delete(note)
-      .where(and(eq(note.id, id), notInArray(note.kind, ["voice", "analysis"])))
+      .where(and(eq(note.id, id), notInArray(note.kind, ["voice", "analysis", ...RECEIVED_KINDS])))
       .returning();
     if (!row) return null;
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));

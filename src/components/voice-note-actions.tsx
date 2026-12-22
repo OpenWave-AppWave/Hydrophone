@@ -17,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { deleteReceivedAction } from "@/app/(app)/notes/actions";
 import { deleteVoiceNoteAction, retryTranscriptionAction } from "@/app/(app)/voice/actions";
 import { rerunExtractionAction } from "@/app/(app)/voice/proposals-actions";
 
@@ -69,22 +70,22 @@ export function RerunExtraction({ id, first = false }: { id: string; first?: boo
   );
 }
 
-/** Deleting a voice note deletes its recording at once, so it is confirmed instead of offering Undo. */
-export function DeleteVoiceNote({ id, label }: { id: string; label: string }) {
+/** Deletes a voice note (with its recording) or an entry a connected app sent (017): confirmed, because there is no Undo. */
+export function DeleteEntry({ kind, id, label }: { kind: "voice" | "received"; id: string; label: string }) {
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={t("voice.delete")} className="shrink-0 text-text-secondary max-md:size-11">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={t(`${kind}.delete`)} className="shrink-0 text-text-secondary max-md:size-11">
           <Trash2 aria-hidden="true" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("voice.deleteTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("voice.deleteBody")}</AlertDialogDescription>
+          <AlertDialogTitle>{t(`${kind}.deleteTitle`)}</AlertDialogTitle>
+          <AlertDialogDescription>{t(`${kind}.deleteBody`)}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
@@ -94,12 +95,12 @@ export function DeleteVoiceNote({ id, label }: { id: string; label: string }) {
             onClick={(event) => {
               event.preventDefault();
               startTransition(async () => {
-                const result = await deleteVoiceNoteAction(id);
-                toast(result.ok ? { title: t("voice.deleted") } : { variant: "error", title: t(`errors.${result.error}`) });
+                const result = await (kind === "voice" ? deleteVoiceNoteAction : deleteReceivedAction)(id);
+                toast(result.ok ? { title: t(`${kind}.deleted`) } : { variant: "error", title: t(`errors.${result.error}`) });
               });
             }}
           >
-            {t("voice.delete")}
+            {t(`${kind}.delete`)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

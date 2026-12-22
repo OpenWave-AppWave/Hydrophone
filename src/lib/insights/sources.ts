@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, ne, or, type SQL, sql } from "drizzle-orm";
-import { company, deal, note, person, pipeline, pipelineStage, task, voiceProposal } from "@/db/schema";
+import { AI_NOTE_KINDS, company, deal, note, person, pipeline, pipelineStage, task, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { fullName } from "@/lib/crm-input";
 import { db } from "@/lib/db";
@@ -59,7 +59,8 @@ export function pickSources<T extends { text: string }>(newestFirst: T[], budget
 }
 
 // A note an analysis may read: typed, task done, or a transcribed voice note with text (FR-002).
-const ELIGIBLE = and(inArray(note.kind, ["note", "task_done", "voice"]), sql`coalesce(${note.body}, '') <> ''`, or(ne(note.kind, "voice"), eq(note.transcriptStatus, "done")));
+const AI_KINDS = sql.raw(AI_NOTE_KINDS.map((k) => `'${k}'`).join(", "));
+const ELIGIBLE = and(inArray(note.kind, AI_NOTE_KINDS), sql`coalesce(${note.body}, '') <> ''`, or(ne(note.kind, "voice"), eq(note.transcriptStatus, "done")));
 
 /** The notes in an analysis's scope: a deal's own, and its contact's and company's from its creation day on; a person's own and their deals'. */
 async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; tasks: SQL } | null> {
@@ -158,7 +159,7 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
  */
 const uncovered = (scopeNotes: SQL) => sql`exists (
   select 1 from note n
-  where n.kind in ('note', 'task_done', 'voice') and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done')
+  where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done')
     and (${scopeNotes})
     and not coalesce(a.insight->'sources' ? n.id::text, false)
     and (a.id is null
@@ -193,7 +194,7 @@ export async function dueAnalyses(now = new Date()): Promise<string[]> {
     left join note a on a.deal_id = d.id and a.kind = 'analysis'
     cross join lateral (
       select max(n.created_at) as newest from note n
-      where n.kind in ('note', 'task_done', 'voice') and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done') and (${DEAL_NOTES})
+      where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done') and (${DEAL_NOTES})
     ) last
     where (a.extraction_status = 'pending' and a.recorded_at < ${at} - interval '10 minutes')
       or ((a.id is null or a.extraction_status <> 'pending')

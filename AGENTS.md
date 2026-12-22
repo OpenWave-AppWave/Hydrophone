@@ -67,6 +67,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   queue; the browser side is `components/recorder/conversation-*.tsx`, `notice-dialog.tsx`, `upload-recording.tsx`.
 - `src/lib/crm-read.ts`: the CRM read queries for callers that are not pages (search, record facts, lists, timeline,
   stored analysis): plain data with ids. The assistant's read tools add refs and cards on top.
+- `src/lib/received.ts`: entries a connected app sent (017; note kinds `email` and `ad_lead`, facts in `note.received`),
+  on the person and on the deal they came with. `external_ref` links records to another app's; a trigger turns the link
+  of a deleted person, deal or note into a marker. Rendered by `components/received-entry.tsx`.
 - `src/lib/assistant`: the voice assistant (014), shared with 015: the tool allow-list (`tools.ts`, `define.ts`,
   `reads.ts`, `briefs.ts`, `nav.ts`, `changes.ts`, refs in `refs.ts`), the pending change and its confirmation
   (`confirm.ts`, the only writer), the in-memory conversation store (`conversations.ts`; shortcut: single web container,
@@ -137,6 +140,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Single-field saves go through `saveFieldAction` (`src/app/(app)/inline/actions.ts`); a new inline-editable field is
   an entry in `UNITS` (`src/lib/inline-edit.ts`), never a new action. The task page is a read view; its form is
   `/tasks/[id]/edit`.
+- A query that picks notes for a language model uses `AI_NOTE_KINDS` (`src/db/schema.ts`), never "all but some kinds":
+  received entries are written by strangers and never reach a model.
 - AI-proposed CRM changes are never written without the member confirming a preview; the note and transcript are saved
   at once.
 - Registry hosts (MF VAT list, KRS, GUS) are fixed constants; test overrides (`VAT_API_URL`, `KRS_API_URL`,
