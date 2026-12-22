@@ -116,6 +116,9 @@ describe("a lead", () => {
     expect(personId).toBe(known.id);
     expect(await personRow(known.id)).toMatchObject({ firstName: "Maria", lastName: "Prawdziwa", phone: null, title: null });
     expect((await entriesOf(known.id))[0].received).toMatchObject({ writer: "Oszust Obcy, +48 666 666 666" });
+    // The right first name is not enough.
+    await sent(lead({ person: { name: "Maria Obca", email: `maria.${n}@klient.example`, phone: "+48 666 666 666", company: null, title: null } }));
+    expect(await personRow(known.id)).toMatchObject({ lastName: "Prawdziwa", phone: null });
   });
 
   it("goes only where the window offers: an open stage; anything else is a final refusal", async () => {
@@ -256,13 +259,18 @@ describe("after a deletion", () => {
       await deletePerson(personId);
       expect(await db.$count(voiceChange, and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")))).toBe(0);
       const after = await dealRow(dealId);
-      expect(after.updatedAt.getTime()).toBeGreaterThan(version.getTime());
+      if (after.title !== (renamed ?? title)) expect(after.updatedAt.getTime()).toBeGreaterThan(version.getTime());
+      expect((await db.select({ status: externalRef.status }).from(externalRef).where(eq(externalRef.localId, dealId))).map((r) => r.status)).toEqual([null]);
       return [after.title, shown];
     };
     expect(await titleAfter({ firstName: "Anna", lastName: `Kowalska${n}` }, `Ania Nowak${n}`, `Ania Nowak${n} – Ogrody`)).toEqual(["Usunięta osoba – Ogrody", expect.stringMatching(/^[# ]+ – Ogrody$/)]);
     expect((await titleAfter({ firstName: "Jan", lastName: "Li" }, "Jan Li", "Jan Li: Klient Janina, Li"))[0]).toBe("Usunięta osoba: Klient Janina, Usunięta osoba");
-    expect((await titleAfter({ firstName: "Ewa", lastName: null }, "Ewa", "Lead z firmy"))[0]).toBe("Usunięta osoba");
-    expect((await titleAfter({ firstName: "Iga", lastName: null }, "Iga", "Iga: ogrody", "Wdrożenie 2027 dla Iga"))[0]).toBe("Wdrożenie 2027 dla Usunięta osoba");
+    expect((await titleAfter({ firstName: "Ewa", lastName: null }, "Ewa", "Ewa – Ogrody"))[0]).toBe("Usunięta osoba – Ogrody");
+    // One letter, or cut off at the limit: not to be found, so the whole title goes.
+    expect((await titleAfter({ firstName: "X", lastName: null }, "X", "X – Ogrody"))[0]).toBe("Usunięta osoba");
+    // Titles without the name stay as they are, and so does another person's first name in a title a member gave.
+    expect((await titleAfter({ firstName: "Ewa", lastName: "Zielna" }, "Ewa Zielna", "Acme Sp. z o.o.", "Acme Sp. z o.o."))[0]).toBe("Acme Sp. z o.o.");
+    expect((await titleAfter({ firstName: "Jan", lastName: "Kowalski" }, "Jan Kowalski", "Jan Kowalski – Ogrody", "Jan Nowak – wdrożenie"))[0]).toBe("Jan Nowak – wdrożenie");
   });
 
   it("a deal of the person nobody sent keeps its title", async () => {

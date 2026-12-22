@@ -115,8 +115,16 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
 
 /** What stands in a deal's title where a deleted person's name was; both languages see it. */
 const ERASED_NAME = "Usunięta osoba";
-/** 017: what a link of a sent lead keeps for as long as its record lives: the name on the person, the title on the deal. */
+/** 017: what the links of a sent lead keep until its person goes: the name on the person's, the title on the deal's. */
 export type SentAs = { name?: string; title?: string };
+
+/** `title` without `names` as whole words, the longest first. */
+function without(title: string, names: (string | null | undefined)[]) {
+  const words = names.filter((n): n is string => Boolean(n && n.length > 1)).sort((a, b) => b.length - a.length);
+  if (!words.length) return title;
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  return title.replace(whole, ERASED_NAME).replaceAll(`${ERASED_NAME} ${ERASED_NAME}`, ERASED_NAME).slice(0, 200);
+}
 
 /**
  * K25: a deal another app sent is named after its person, so their name leaves its title with them: the name they have
@@ -129,16 +137,21 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
     .from(externalRef)
     .innerJoin(sent, and(eq(sent.connectionId, externalRef.connectionId), eq(sent.remoteId, externalRef.remoteId), eq(sent.localType, "deal")))
     .innerJoin(deal, eq(deal.id, sent.localId))
-    .where(and(eq(externalRef.localType, "person"), eq(externalRef.localId, personId)));
+    .where(and(eq(externalRef.localType, "person"), eq(externalRef.localId, personId)))
+    .orderBy(deal.id)
+    .for("no key update", { of: deal });
   for (const { dealId, title, as, sentDeal } of links) {
-    const received = as?.name ?? "";
-    const names = [fullName(held), held.lastName, held.firstName, received, ...received.split(" ")].filter((n): n is string => Boolean(n && n.length > 1)).sort((a, b) => b.length - a.length);
-    const whole = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-    const cleaned = title.replace(whole, ERASED_NAME).replaceAll(`${ERASED_NAME} ${ERASED_NAME}`, ERASED_NAME).slice(0, 200);
-    // Not found in the title as it came: it may still be their name, written in another way. A title a member gave stays.
-    const next = cleaned === title && title === sentDeal?.title ? ERASED_NAME : cleaned;
+    const [first, ...rest] = (as?.name ?? "").split(" ");
+    let next = without(title, [fullName(held), held.lastName, as?.name, rest.join(" ")]);
+    if (next === title && title === sentDeal?.title) {
+      // As it came, so what looks like their first name is theirs. A name cut off at the limit, or of one letter, is not
+      // found at all: then the whole title goes. A title a member gave loses full and last names only.
+      next = without(title, [held.firstName, first]);
+      if (next === title && (title.length >= 199 || [held.firstName, first].some((n) => n?.length === 1))) next = ERASED_NAME;
+    }
     if (next !== title) await tx.update(deal).set({ title: next, updatedAt: new Date() }).where(eq(deal.id, dealId));
     await tx.delete(voiceChange).where(and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")));
+    await tx.update(externalRef).set({ status: null }).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId)));
   }
 }
 

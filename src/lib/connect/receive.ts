@@ -51,7 +51,8 @@ function personOf({ person: given }: Lead): PersonInput | null {
 }
 
 /** Whether the lead gives the name the person has here: an address can be shared, or typed in by a stranger. */
-const sameName = (given: PersonInput, held: { firstName: string | null }) => given.firstName.toLowerCase() === held.firstName?.toLowerCase();
+const sameName = (given: PersonInput, held: { firstName: string | null; lastName: string | null }) =>
+  given.firstName.toLowerCase() === held.firstName?.toLowerCase() && (!given.lastName || !held.lastName || given.lastName.toLowerCase() === held.lastName.toLowerCase());
 
 /** False: the person was deleted a moment ago. */
 async function fillGaps(tx: Tx, id: string, given: PersonInput, actor: Actor): Promise<boolean> {
@@ -144,7 +145,7 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
 
   const url = leadsThere(data.url, from.baseUrl) ? data.url : null;
   // Matched by address, but under another name: a member has to see who wrote (and that the phone was not taken over).
-  const [there] = who.created ? [] : await tx.select({ firstName: person.firstName }).from(person).where(eq(person.id, who.id));
+  const [there] = who.created ? [] : await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, who.id));
   const writer = there && !sameName(given, there) ? [name, given.phone].filter(Boolean).join(", ") : null;
   const common = { dealId: what.id, sentBy: oneLine(sentBy) || null, company, amount, writer };
   const entry: ReceivedEmail | ReceivedAdLead | null =
