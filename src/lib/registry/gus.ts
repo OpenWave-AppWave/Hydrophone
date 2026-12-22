@@ -22,15 +22,23 @@ const escapeXml = (text: string) => text.replace(/[<>&"']/g, (c) => `&#${c.charC
 
 /** The `…Result` text of a SOAP answer, taken from its MTOM multipart body, unescaped once. */
 export function soapResult(body: string, operation: string): string | null {
-  const envelope = /<(?:\w+:)?Envelope[\s\S]*<\/(?:\w+:)?Envelope>/.exec(body)?.[0];
-  if (!envelope) return null;
-  const result = new RegExp(`<(?:\\w+:)?${operation}Result(?:\\s[^>]*)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${operation}Result>)`).exec(envelope);
-  return result ? unescapeXml(result[1] ?? "") : null;
+  // Opening tags by pattern, what follows by position: a pattern over both is tried again from every opening tag.
+  const from = body.search(/<(?:\w+:)?Envelope[\s>]/);
+  const to = body.lastIndexOf("Envelope>");
+  if (from < 0 || to <= from) return null;
+  const envelope = body.slice(from, to);
+  const open = new RegExp(`<(?:\\w+:)?${operation}Result(?:\\s[^<>]*)?/?>`).exec(envelope);
+  if (!open) return null;
+  if (open[0].endsWith("/>")) return "";
+  const rest = envelope.slice(open.index + open[0].length);
+  const close = rest.search(new RegExp(`</(?:\\w+:)?${operation}Result>`));
+  return close < 0 ? null : unescapeXml(rest.slice(0, close));
 }
 
 /** Each `<dane>` element of a report as its flat child elements (entities decoded). */
 export function readDane(xml: string): Record<string, string>[] {
-  return [...xml.matchAll(/<dane>([\s\S]*?)<\/dane>/g)].map(([, inner]) =>
+  const parts = xml.split("<dane>").slice(1).flatMap((part) => (part.includes("</dane>") ? [part.slice(0, part.indexOf("</dane>"))] : []));
+  return parts.map((inner) =>
     Object.fromEntries([...inner.matchAll(/<(\w+)>([^<]*)<\/\1>/g)].map(([, name, value]) => [name, unescapeXml(value).trim()])),
   );
 }

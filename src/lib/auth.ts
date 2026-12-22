@@ -36,7 +36,11 @@ const isSignIn = (ctx: { path?: string }) => ctx.path === "/sign-in/email";
 const signInGuard = {
   id: "sign-in-guard",
   onRequest: async (request: Request) => {
-    const path = new URL(request.url).pathname.replace(/\/+$/, "").replace(/^\/api\/auth(?=\/)/, "");
+    const { pathname } = new URL(request.url);
+    // Not `/\/+$/`: on an address of slashes alone that takes half a second, and anyone can send one.
+    let end = pathname.length;
+    while (pathname[end - 1] === "/") end -= 1;
+    const path = pathname.slice(0, end).replace(/^\/api\/auth(?=\/)/, "");
     if (path.startsWith("/callback/") || path.startsWith("/reset-password/")) return { response: new Response("Not Found", { status: 404 }) };
   },
   hooks: {

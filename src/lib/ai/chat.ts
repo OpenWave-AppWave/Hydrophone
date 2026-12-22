@@ -29,11 +29,17 @@ function replyError(error: { code?: number | string | null; message?: string | n
   return error ? errorCode(Number.isInteger(status) && status >= 400 ? status : 502, error.message ?? "") : "bad_response";
 }
 
+/** Without a Markdown fence around it. By its ends, not by a pattern: one with `\s*` at the end is slow on long gaps. */
+export function unfenced(content: string) {
+  const text = content.trim();
+  return text.slice(/^```(?:json)?/.exec(text)?.[0].length ?? 0, text.length > 3 && text.endsWith("```") ? -3 : undefined).trim();
+}
+
 /** The model's text as JSON checked against `schema`; models sometimes wrap it in a Markdown fence. */
 function parseAnswer<T>(content: string, schema: z.ZodType<T>) {
   let value: unknown;
   try {
-    value = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    value = JSON.parse(unfenced(content));
   } catch {
     return { success: false, issues: "The answer is not valid JSON." } as const;
   }
