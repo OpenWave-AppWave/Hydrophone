@@ -144,7 +144,8 @@ export async function taskFacts(id: string) {
   return { ...rest, time: t.time?.slice(0, 5) ?? null, about: await linkedRecord({ personId, companyId, dealId }) };
 }
 
-async function linkedRecord(t: { personId: string | null; companyId: string | null; dealId: string | null }): Promise<Linked | null> {
+/** The record something is linked to, with its name. */
+export async function linkedRecord(t: { personId: string | null; companyId: string | null; dealId: string | null }): Promise<Linked | null> {
   if (t.dealId) {
     const [d] = await db.select({ title: deal.title }).from(deal).where(eq(deal.id, t.dealId));
     return d ? { type: "deal", id: t.dealId, label: d.title } : null;

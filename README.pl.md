@@ -67,7 +67,8 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę
   końca i tylko taki dostęp, jaki mu dasz. Historia pokazuje, który klucz zrobił zmianę. Niczego nie da się tak usunąć.
 - Serwer MCP dla Claude i innych asystentów AI: czytają CRM, a zamiast nazwisk i danych kontaktowych dostają tokeny,
-  które każdy z zespołu odkoduje w aplikacji.
+  które każdy z zespołu odkoduje w aplikacji. Mogą proponować zmiany; nic się nie zapisze, dopóki ktoś nie zatwierdzi
+  propozycji w **Do potwierdzenia**.
 
 **Zespół i aplikacja**
 - Logowanie e-mailem i hasłem, zaproszenia, reset hasła e-mailem, hasła tymczasowe, dezaktywacja i dziennik zdarzeń.
@@ -219,6 +220,9 @@ Utwórz klucz **dla asystenta AI** w **Integracje → API i MCP** i podłącz as
 claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
 ```
 
+- Klucz z **Proponowaniem zmian** może też zaproponować osobę, firmę, szansę, zadanie, notatkę albo zmianę rekordu.
+  Propozycja czeka w **Do potwierdzenia**, gdzie ktoś z zespołu ją poprawia, zatwierdza albo odrzuca. Historia pokazuje
+  oboje. Po 14 dniach bez odpowiedzi albo po odwołaniu klucza propozycja wygasa.
 - Asystent czyta osoby, firmy, szanse, zadania, osie czasu, zapisane analizy i skrót przed spotkaniem. Nie dostaje pól
   własnych, odpowiedzi z formularzy ani nagrań.
 - Imiona i nazwiska, e-maile, telefony, adresy i numery firm przychodzą jako tokeny, np. `[OSOBA_7F3K2Q]`. Ta sama

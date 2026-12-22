@@ -39,7 +39,7 @@ describe("/api/v1", () => {
   // folders take from the app is listed by name.
   it("reaches only the listed functions of the app", () => {
     const ALLOWED: Record<string, string[]> = {
-      "@/db/schema": ["accountEvent", "apiKey", "company", "customField", "deal", "dealStageChange", "NOTE_KINDS", "note", "oceanInbox", "ORIGIN_KINDS", "person", "pipelineStage", "piiToken", "piiTokenRef", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
+      "@/db/schema": ["accountEvent", "apiKey", "company", "customField", "deal", "dealStageChange", "NOTE_KINDS", "note", "oceanInbox", "oceanProposal", "ORIGIN_KINDS", "person", "pipelineStage", "piiToken", "piiTokenRef", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
       "@/lib/db": ["db", "withoutQueryValues"],
       "@/lib/team": ["actorIsActive"],
       // Fingerprint keys, and the tokens' own values (AAD `pii_token:…`), never another stored secret.
@@ -49,10 +49,13 @@ describe("/api/v1", () => {
       "@/lib/crm-constants": ["CURRENCIES", "CUSTOM_ENTITIES", "CUSTOM_TYPES", "MAX_AMOUNT_MINOR", "MAX_FIELDS", "STAGE_KINDS"],
       "@/lib/crm-input": ["companyInput", "dealInput", "fullName", "MAX", "nip", "noteInput", "personInput", "taskInput"],
       "@/lib/custom-fields": ["activeFields", "checkCustom", "customFormValues"],
-      "@/lib/extraction/context": ["changedFields", "currentValues", "matching"],
+      "@/lib/extraction/context": ["changedFields", "currentValues", "duplicates", "matching"],
+      "@/lib/extraction/schema": ["FIELDS", "TARGET_TYPE"],
+      // Only from proposals.ts, after a member confirmed.
+      "@/lib/extraction/apply": ["applyOne"],
       "@/lib/companies": ["createCompany", "nipTaken", "updateCompany"],
       "@/lib/people": ["createPerson", "nameSql", "updatePerson"],
-      "@/lib/crm-read": ["dealFacts", "dealRows", "insightOf", "lastNote", "openCounts", "personFacts", "TASK_WINDOWS", "taskFacts", "taskRows"],
+      "@/lib/crm-read": ["dealFacts", "dealRows", "insightOf", "lastNote", "linkedRecord", "openCounts", "personFacts", "TASK_WINDOWS", "taskFacts", "taskRows"],
       "@/lib/deals": ["createDeal", "updateDeal"],
       "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
       "@/lib/notes": ["addNote"],
