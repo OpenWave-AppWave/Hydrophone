@@ -236,7 +236,8 @@ claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --hea
   Propozycja czeka w **Do potwierdzenia**, gdzie ktoś z zespołu ją poprawia, zatwierdza albo odrzuca. Historia pokazuje
   oboje. Po 14 dniach bez odpowiedzi albo po odwołaniu klucza propozycja wygasa.
 - Asystent czyta osoby, firmy, szanse, zadania, osie czasu, zapisane analizy i skrót przed spotkaniem. Nie dostaje pól
-  własnych, odpowiedzi z formularzy ani nagrań.
+  własnych, odpowiedzi z formularzy ani nagrań audio, a transkrypcję przysłaną z innej aplikacji dopiero wtedy, gdy ktoś z
+  zespołu pozwoli AI ją czytać.
 - Imiona i nazwiska, e-maile, telefony, adresy i numery firm przychodzą jako tokeny, np. `[OSOBA_7F3K2Q]`. Ta sama
   wartość ma zawsze ten sam token. Odkodujesz je w **Odkoduj tokeny** na tej samej stronie; usunięcie osoby usuwa jej
   tokeny.
