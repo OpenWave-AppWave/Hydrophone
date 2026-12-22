@@ -778,6 +778,11 @@
     "restored": "Note restored",
     "unknownAuthor": "Unknown member"
   },
+  "origin": {
+    "api_key": "API: {name}",
+    "mcp": "AI: {name}",
+    "created": "Created"
+  },
   "deals": {
     "title": "Deals",
     "add": "Add deal",

@@ -132,6 +132,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Every outbound connection to a user-supplied host goes through `resolvePublicHost` (`net-guard.ts`).
 - Server Actions that wait on the network are listed in `LONG_ACTIONS` (`src/app/api/run/registry.ts`) and called from
   the browser with `runLong("<name>", …)`: Next.js runs Server Actions one at a time per tab.
+- A CRM change is made by an `Actor` (`src/lib/origin.ts`): a member's id, or an origin (API key, connected app, AI
+  client) with the confirming member if there is one. History shows the origin; a key's creator is never the author.
 - Single-field saves go through `saveFieldAction` (`src/app/(app)/inline/actions.ts`); a new inline-editable field is
   an entry in `UNITS` (`src/lib/inline-edit.ts`), never a new action. The task page is a read view; its form is
   `/tasks/[id]/edit`.

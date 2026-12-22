@@ -5,6 +5,7 @@ import type { CompanyInput } from "@/lib/crm-input";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import { type Actor, memberOf } from "@/lib/origin";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles } from "@/lib/notes";
@@ -80,15 +81,15 @@ export async function companyName(id: string) {
 }
 
 /** `custom`: the form's custom values; without it the stored ones stay untouched. */
-export async function createCompany(actorId: string, input: CompanyInput, conn: Conn = db, custom?: CustomValues): Promise<string> {
+export async function createCompany(actor: Actor, input: CompanyInput, conn: Conn = db, custom?: CustomValues): Promise<string> {
   if (custom) {
     return conn.transaction(async (tx) => {
-      const id = await createCompany(actorId, input, tx);
+      const id = await createCompany(actor, input, tx);
       await saveCustom(tx, "company", id, custom);
       return id;
     });
   }
-  const [row] = await conn.insert(company).values({ ...input, createdById: actorId }).returning({ id: company.id });
+  const [row] = await conn.insert(company).values({ ...input, createdById: memberOf(actor) }).returning({ id: company.id });
   return row.id;
 }
 
