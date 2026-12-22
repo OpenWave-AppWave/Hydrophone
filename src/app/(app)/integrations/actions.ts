@@ -9,6 +9,7 @@ import { type TestResult, testFunction } from "@/lib/ai/test";
 import { realtimeAvailable } from "@/lib/assistant/realtime-gate";
 import { assistantSchema, assistantSetting, saveAssistantSetting } from "@/lib/assistant/settings";
 import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
+import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
 import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
@@ -46,6 +47,16 @@ export async function revokeApiKeyAction(id: string) {
   const result = await withoutQueryValues(revokeKey(user.id, id));
   revalidatePath("/integrations");
   return result;
+}
+
+const MAX_DECODE = 20_000;
+/** 017 (FR-037): shows a member what the tokens in an AI client's text stand for; nothing is stored. */
+export async function decodeTokensAction(text: string) {
+  const { user } = await requireMember();
+  if (!allow(`decode:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = z.string().max(MAX_DECODE).safeParse(text);
+  if (!parsed.success) return { ok: false, error: "text_too_long" } as const;
+  return { ok: true, ...(await withoutQueryValues(decodeTokens(parsed.data))) } as const;
 }
 
 /** Logs in to the SMTP server for system mail (password reset links, invites) before saving it. */

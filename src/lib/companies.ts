@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, ilike, isNull, ne, or, type SQL, sql } from 
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { company, person, type RegistrySource, voiceChange } from "@/db/schema";
 import type { CompanyInput } from "@/lib/crm-input";
+import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
@@ -173,7 +174,8 @@ export async function writeRegistry(conn: Conn, id: string, nip: string, { facts
 export function deleteCompany(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ companyId: id }, async (tx) => {
     await deleteDoneTasks(tx, { companyId: id });
-    const rows = await tx.delete(company).where(eq(company.id, id)).returning({ id: company.id });
+    const rows = await tx.delete(company).where(eq(company.id, id)).returning({ name: company.name, legalName: company.legalName, phone: company.phone, address: company.registeredAddress, nip: company.nip, regon: company.regon });
+    for (const c of rows) await eraseTokens(tx, [["FIRMA", c.name], ["OSOBA", c.legalName], ["TELEFON", c.phone], ["ADRES", c.address], ["ID", c.nip], ["ID", c.regon]]);
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;
   }, purged);

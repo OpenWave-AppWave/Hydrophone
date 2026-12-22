@@ -5,7 +5,7 @@ test("an API key is shown once, writes under its own name and can be revoked", a
   const t = tag();
   await signIn(page, createMember("apikeys"));
   await page.goto("/integrations");
-  const card = page.getByRole("region", { name: "API", exact: true });
+  const card = page.getByRole("region", { name: "API and MCP", exact: true });
   await card.getByLabel("Name").fill(`ERP ${t}`);
   await card.getByLabel("Add and change").check();
   await card.getByRole("button", { name: "Create key" }).click();
@@ -49,7 +49,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await signIn(page, createMember("apicard"));
     await page.goto("/integrations");
-    const card = page.getByRole("region", { name: "API", exact: true });
+    const card = page.getByRole("region", { name: "API and MCP", exact: true });
     await card.getByLabel("Name").fill("bardzodlugaetykietabezspacji".repeat(3).slice(0, 60));
     await card.getByRole("button", { name: "Create key" }).click();
     await expect(card.getByLabel("New API key")).toBeVisible();

@@ -39,26 +39,27 @@ describe("/api/v1", () => {
   // folders take from the app is listed by name.
   it("reaches only the listed functions of the app", () => {
     const ALLOWED: Record<string, string[]> = {
-      "@/db/schema": ["accountEvent", "apiKey", "company", "customField", "deal", "dealStageChange", "NOTE_KINDS", "note", "oceanInbox", "ORIGIN_KINDS", "person", "pipelineStage", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
+      "@/db/schema": ["accountEvent", "apiKey", "company", "customField", "deal", "dealStageChange", "NOTE_KINDS", "note", "oceanInbox", "ORIGIN_KINDS", "person", "pipelineStage", "piiToken", "piiTokenRef", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
       "@/lib/db": ["db", "withoutQueryValues"],
       "@/lib/team": ["actorIsActive"],
-      // Only keys for fingerprints, never a stored secret.
-      "@/lib/secrets": ["derivedKeys"],
+      // Fingerprint keys, and the tokens' own values (AAD `pii_token:…`), never another stored secret.
+      "@/lib/secrets": ["decryptSecret", "derivedKeys", "encryptSecret"],
       "@/lib/rate-limit": ["allow", "secondsLeft"],
       "@/lib/origin": ["originOf"],
       "@/lib/crm-constants": ["CURRENCIES", "CUSTOM_ENTITIES", "CUSTOM_TYPES", "MAX_AMOUNT_MINOR", "MAX_FIELDS", "STAGE_KINDS"],
-      "@/lib/crm-input": ["companyInput", "dealInput", "MAX", "nip", "noteInput", "personInput", "taskInput"],
+      "@/lib/crm-input": ["companyInput", "dealInput", "fullName", "MAX", "nip", "noteInput", "personInput", "taskInput"],
       "@/lib/custom-fields": ["activeFields", "checkCustom", "customFormValues"],
-      "@/lib/extraction/context": ["changedFields", "currentValues"],
+      "@/lib/extraction/context": ["changedFields", "currentValues", "matching"],
       "@/lib/companies": ["createCompany", "nipTaken", "updateCompany"],
-      "@/lib/people": ["createPerson", "updatePerson"],
+      "@/lib/people": ["createPerson", "nameSql", "updatePerson"],
+      "@/lib/crm-read": ["dealFacts", "dealRows", "insightOf", "lastNote", "openCounts", "personFacts", "TASK_WINDOWS", "taskFacts", "taskRows"],
       "@/lib/deals": ["createDeal", "updateDeal"],
       "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
       "@/lib/notes": ["addNote"],
       "@/lib/pipelines": ["activePipelines", "defaultStage", "lockStage"],
     };
     const OWN = /^(\.\.?\/|@\/lib\/(ocean|connect|api)\/|zod$|drizzle-orm|node:crypto$)/;
-    const files = globSync(["src/lib/api/*.ts", "src/lib/connect/*.ts", "src/app/api/v1/**/*.ts"]).filter((f) => !f.endsWith(".test.ts"));
+    const files = globSync(["src/lib/api/*.ts", "src/lib/connect/*.ts", "src/app/api/v1/**/*.ts", "src/app/api/mcp/*.ts"]).filter((f) => !f.endsWith(".test.ts"));
     expect(files.length).toBeGreaterThan(4);
     const unexpected: string[] = [];
     for (const file of files) {

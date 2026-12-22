@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import { company, person, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
+import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
@@ -115,7 +116,8 @@ export async function updatePerson(id: string, input: PersonInput, conn: Conn = 
 export function deletePerson(id: string, purged?: Subject[]) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
-    const rows = await tx.delete(person).where(eq(person.id, id)).returning({ id: person.id });
+    const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
+    for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     return rows.length > 0;

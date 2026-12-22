@@ -1,22 +1,22 @@
-import { and, arrayContains, desc, eq, gt, isNull, not, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, apiKey, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
-import { bearerKey, createApiKey, hashApiKey } from "@/lib/ocean/api-key";
+import { bearerKey, createApiKey, hashApiKey, isKeyFor, SCOPES } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Result } from "@/lib/team";
 
 /**
- * 017 (FR-026, FR-027): API keys. Every key reads; the rest is added on top. A key for an AI client (scope `mcp`) is a
- * separate kind (K20): it never opens the REST API, where the assistant would see real data and write without a member.
+ * 017 (FR-026, FR-027): keys of two kinds that share nothing (K20, `isKeyFor`): for a tool (`read`, with `pii:read` and
+ * `write` on top) and for an AI client (`mcp`, with `write` to propose). The library's REST and MCP servers refuse each
+ * other's: through REST an assistant would see real data and write without a member.
  */
-export const KEY_SCOPES = ["read", "pii:read", "write"] as const;
 export const KEY_DAYS = [30, 90, 365] as const;
 const USED_EVERY_MS = 60_000;
 
 const keyInput = z.object({
   name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u),
-  scopes: z.array(z.enum(KEY_SCOPES)).refine((list) => list.includes("read") && new Set(list).size === list.length),
+  scopes: z.array(z.enum(SCOPES)).refine((list) => new Set(list).size === list.length && (isKeyFor("api", list) || isKeyFor("mcp", list))),
   /** Null: never expires. */
   days: z.union(KEY_DAYS.map((d) => z.literal(d))).nullable(),
 });
@@ -70,7 +70,7 @@ export type KeyRow = Awaited<ReturnType<typeof listKeys>>[number];
 /** How many keys the member made still work: changing one's own password leaves them (contract K16). */
 export const activeKeys = (memberId: string, now = new Date()) => db.$count(apiKey, and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
 
-/** The API key a request carries, if it works right now: not revoked, not expired, its creator still an active member, not a key for AI. */
+/** The key a request carries, of either kind, if it works right now: not revoked, not expired, its creator still an active member. */
 export async function authenticateKey(request: Request, now = new Date()): Promise<Principal | null> {
   const key = bearerKey(request.headers, "hydrophone");
   if (!key) return null;
@@ -78,7 +78,7 @@ export async function authenticateKey(request: Request, now = new Date()): Promi
     .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, lastUsedAt: apiKey.lastUsedAt })
     .from(apiKey)
     .innerJoin(user, and(eq(user.id, apiKey.createdById), isNull(user.deactivatedAt)))
-    .where(and(eq(apiKey.hash, hashApiKey(key)), not(arrayContains(apiKey.scopes, ["mcp"])), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
+    .where(and(eq(apiKey.hash, hashApiKey(key)), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
   if (!row) return null;
   // Once a minute is enough to tell a used key from a forgotten one.
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > USED_EVERY_MS) await db.update(apiKey).set({ lastUsedAt: now }).where(eq(apiKey.id, row.id));

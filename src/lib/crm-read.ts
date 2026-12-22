@@ -116,7 +116,7 @@ export async function companyFacts(id: string) {
 /** A deal with the stages it can move to: the active ones of its pipeline. */
 export async function dealFacts(id: string) {
   const [d] = await db
-    .select({ title: deal.title, pipelineId: deal.pipelineId, pipeline: pipeline.name, stageId: deal.stageId, stage: pipelineStage.name, kind: pipelineStage.kind, amountMinor: deal.amountMinor, currency: deal.currency, expectedClose: deal.expectedClose, owner: user.name, companyId: deal.companyId, company: company.name, personId: deal.personId, firstName: person.firstName, lastName: person.lastName })
+    .select({ title: deal.title, pipelineId: deal.pipelineId, pipeline: pipeline.name, stageId: deal.stageId, stage: pipelineStage.name, kind: pipelineStage.kind, amountMinor: deal.amountMinor, currency: deal.currency, expectedClose: deal.expectedClose, lostReason: deal.lostReason, ownerId: deal.ownerId, owner: user.name, companyId: deal.companyId, company: company.name, personId: deal.personId, firstName: person.firstName, lastName: person.lastName })
     .from(deal)
     .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
     .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
@@ -135,7 +135,7 @@ export async function dealFacts(id: string) {
 
 export async function taskFacts(id: string) {
   const [t] = await db
-    .select({ title: task.title, due: task.dueDate, time: task.dueTime, doneAt: task.doneAt, assignee: user.name, personId: task.personId, companyId: task.companyId, dealId: task.dealId })
+    .select({ title: task.title, due: task.dueDate, time: task.dueTime, doneAt: task.doneAt, assigneeId: task.assigneeId, assignee: user.name, personId: task.personId, companyId: task.companyId, dealId: task.dealId })
     .from(task)
     .leftJoin(user, eq(user.id, task.assigneeId))
     .where(eq(task.id, id));
@@ -167,7 +167,7 @@ export async function dealRows(where: SQL | undefined, order: "close" | "recent"
   const [rows, sums] = await withoutQueryValues(
     Promise.all([
       db
-        .select({ id: deal.id, title: deal.title, stage: pipelineStage.name, amountMinor: deal.amountMinor, currency: deal.currency, expectedClose: deal.expectedClose })
+        .select({ id: deal.id, title: deal.title, stage: pipelineStage.name, amountMinor: deal.amountMinor, currency: deal.currency, expectedClose: deal.expectedClose, personId: deal.personId, companyId: deal.companyId })
         .from(deal)
         .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
         .where(where)
@@ -193,12 +193,13 @@ export async function dealRows(where: SQL | undefined, order: "close" | "recent"
 export const TASK_WINDOWS = ["today", "tomorrow", "this_week", "overdue", "all_open"] as const;
 export type TaskWindow = (typeof TASK_WINDOWS)[number];
 
-/** Open tasks of a member or linked to a record, due in a window (Warsaw days), by due date. */
-export async function taskRows(of: { assigneeId: string } | { about: Parent }, window: TaskWindow, now: Date, limit = LIMIT) {
+/** Open tasks, of a member or linked to a record when given, due in a window (Warsaw days), by due date. */
+export async function taskRows(of: { assigneeId?: string; about?: Parent }, window: TaskWindow, now: Date, limit = LIMIT) {
   const [from, to] = window === "overdue" ? [null, addDays(warsawToday(now), -1)] : window === "all_open" ? [null, null] : dayWindow(window, now);
   const where = and(
     isNull(task.doneAt),
-    "about" in of ? eq(task[parentColumn[of.about.type]], of.about.id) : eq(task.assigneeId, of.assigneeId),
+    of.about && eq(task[parentColumn[of.about.type]], of.about.id),
+    of.assigneeId ? eq(task.assigneeId, of.assigneeId) : undefined,
     from ? gte(task.dueDate, from) : undefined,
     to ? lte(task.dueDate, to) : undefined,
   );
@@ -206,8 +207,9 @@ export async function taskRows(of: { assigneeId: string } | { about: Parent }, w
   const [rows, [{ count }]] = await withoutQueryValues(
     Promise.all([
       db
-        .select({ id: task.id, title: task.title, due: task.dueDate, time: task.dueTime, about })
+        .select({ id: task.id, title: task.title, due: task.dueDate, time: task.dueTime, about, personId: task.personId, companyId: task.companyId, dealId: task.dealId, assigneeId: task.assigneeId, assignee: user.name })
         .from(task)
+        .leftJoin(user, eq(user.id, task.assigneeId))
         .leftJoin(deal, eq(deal.id, task.dealId))
         .leftJoin(company, eq(company.id, task.companyId))
         .leftJoin(person, eq(person.id, task.personId))
@@ -266,7 +268,7 @@ export function quietDeals(ownerId: string, now: Date, days: number, limit = 5) 
 // --- stored AI output and company facts ---
 
 /** The 012 analysis as stored: status, date, summary, next steps and risks (≤ 1 500 characters), never transcripts. */
-export async function insightOf(subject: { type: "deal" | "person"; id: string }) {
+export async function insightOf(subject: { type: "deal" | "person"; id: string }, texts?: "whole") {
   const [row] = await db
     .select({ status: note.extractionStatus, insight: note.insight })
     .from(note)
@@ -274,8 +276,9 @@ export async function insightOf(subject: { type: "deal" | "person"; id: string }
   if (!row) return null;
   const insight = readInsight(row.insight);
   let budget = 1_500;
-  const take = (texts: string[]) =>
-    texts.slice(0, LIMIT).flatMap((t) => {
+  const take = (list: string[]) =>
+    // MCP masks whole texts and cuts them after: half a phone number would not be recognised.
+    texts === "whole" ? list : list.slice(0, LIMIT).flatMap((t) => {
       const text = cut(t, Math.min(TEXT, budget));
       budget -= text.length;
       return budget > 0 ? [text] : [];

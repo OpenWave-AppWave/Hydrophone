@@ -163,52 +163,77 @@ export const entryOut = z.object({
   text: piiField(text),
 });
 
+type Received = (typeof note.$inferSelect)["received"];
+/** A timeline entry with the record it was written about, whose people its text may name. */
+export type Entry = {
+  id: string;
+  stamp: string;
+  kind: (typeof ENTRY_KINDS)[number];
+  createdAt: Date;
+  authorId: string | null;
+  authorName: string | null;
+  originKind: (typeof ORIGIN_KINDS)[number] | null;
+  originName: string | null;
+  body: string | null;
+  received: Received;
+  fromStageId: string | null;
+  toStageId: string | null;
+  personId: string | null;
+  companyId: string | null;
+  dealId: string | null;
+};
+export const originOut = (r: Pick<Entry, "originKind" | "originName">) => (r.originKind ? { kind: r.originKind, name: r.originName! } : null);
+export const isExternal = (kind: string) => (RECEIVED_KINDS as readonly string[]).includes(kind);
+
 /** Notes, voice transcripts, done tasks, received entries and a deal's stage changes, newest first; null: no such record. */
-export async function timeline(type: "person" | "company" | "deal", recordId: string, query: { limit: number; cursor?: string }) {
+export async function timeline<T>(type: "person" | "company" | "deal", recordId: string, query: { limit: number; cursor?: string }, view: (entry: Entry) => T) {
   const table = { person, company, deal }[type];
   if (!(await db.$count(table, eq(table.id, recordId)))) return null;
   const parent = type === "person" ? eq(note.personId, recordId) : type === "company" ? eq(note.companyId, recordId) : sql`(${note.dealId} = ${recordId} or ${note.received}->>'dealId' = ${recordId})`;
-  const origin = (r: { originKind: (typeof ORIGIN_KINDS)[number] | null; originName: string | null }) => (r.originKind ? { kind: r.originKind, name: r.originName! } : null);
   return paged(
     query,
-    async (after, limit) => {
+    async (after, limit): Promise<Entry[]> => {
       const [notes, moves] = await Promise.all([
         db
-          .select({ id: note.id, stamp: stamp(note.createdAt), kind: note.kind, createdAt: note.createdAt, authorId: note.authorId, originKind: note.originKind, originName: note.originName, body: note.body, received: note.received })
+          .select({ id: note.id, stamp: stamp(note.createdAt), kind: note.kind, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, personId: note.personId, companyId: note.companyId, dealId: note.dealId, originKind: note.originKind, originName: note.originName, body: note.body, received: note.received })
           .from(note)
+          .leftJoin(user, eq(user.id, note.authorId))
           .where(all(parent, ne(note.kind, "analysis"), past(note.createdAt, note.id, after, "desc")))
           .orderBy(desc(note.createdAt), desc(note.id))
           .limit(limit),
         type !== "deal"
           ? []
           : db
-              .select({ id: dealStageChange.id, stamp: stamp(dealStageChange.createdAt), createdAt: dealStageChange.createdAt, authorId: dealStageChange.actorId, originKind: dealStageChange.originKind, originName: dealStageChange.originName, fromStageId: dealStageChange.fromStageId, toStageId: dealStageChange.toStageId })
+              .select({ id: dealStageChange.id, stamp: stamp(dealStageChange.createdAt), createdAt: dealStageChange.createdAt, authorId: dealStageChange.actorId, authorName: user.name, originKind: dealStageChange.originKind, originName: dealStageChange.originName, fromStageId: dealStageChange.fromStageId, toStageId: dealStageChange.toStageId })
               .from(dealStageChange)
+              .leftJoin(user, eq(user.id, dealStageChange.actorId))
               .where(all(eq(dealStageChange.dealId, recordId), past(dealStageChange.createdAt, dealStageChange.id, after, "desc")))
               .orderBy(desc(dealStageChange.createdAt), desc(dealStageChange.id))
               .limit(limit),
       ]);
       const entries = [
         ...notes.map((n) => ({ ...n, kind: n.kind as (typeof ENTRY_KINDS)[number], fromStageId: null, toStageId: null })),
-        ...moves.map((m) => ({ ...m, kind: "stage" as const, body: null, received: null })),
+        ...moves.map((m) => ({ ...m, kind: "stage" as const, body: null, received: null, personId: null, companyId: null, dealId: recordId })),
       ];
       return entries.sort((a, b) => (a.stamp === b.stamp ? (a.id < b.id ? 1 : -1) : a.stamp < b.stamp ? 1 : -1)).slice(0, limit);
     },
-    (e): z.output<typeof entryOut> => ({
-      id: e.id,
-      kind: e.kind,
-      at: e.createdAt.toISOString(),
-      authorId: e.authorId,
-      origin: origin(e),
-      external: (RECEIVED_KINDS as readonly string[]).includes(e.kind),
-      fromStageId: e.fromStageId,
-      toStageId: e.toStageId,
-      subject: e.received?.type === "email" ? e.received.subject : null,
-      from: e.received?.type === "email" ? e.received.from : null,
-      text: e.received?.type === "ad_lead" ? e.received.answers.map((a) => `${a.question}: ${a.answer}`).join("\n") : e.body,
-    }),
+    view,
   );
 }
+
+export const entryView = (e: Entry): z.output<typeof entryOut> => ({
+  id: e.id,
+  kind: e.kind,
+  at: e.createdAt.toISOString(),
+  authorId: e.authorId,
+  origin: originOut(e),
+  external: isExternal(e.kind),
+  fromStageId: e.fromStageId,
+  toStageId: e.toStageId,
+  subject: e.received?.type === "email" ? e.received.subject : null,
+  from: e.received?.type === "email" ? e.received.from : null,
+  text: e.received?.type === "ad_lead" ? e.received.answers.map((a) => `${a.question}: ${a.answer}`).join("\n") : e.body,
+});
 
 // ---- Reference data
 

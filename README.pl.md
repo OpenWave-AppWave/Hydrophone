@@ -63,9 +63,11 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   kosztu na rozmowę). Przy każdej awarii tryb szybki przechodzi na standardowy.
 - Transkrypcje rozmów z asystentem nie są zapisywane. Zostają tylko liczniki użycia i historia zmian.
 
-**API**
+**API i asystenci AI**
 - REST API dla innych waszych narzędzi: osoby, firmy, szanse, zadania, notatki i osie czasu. Każdy klucz ma nazwę, datę
   końca i tylko taki dostęp, jaki mu dasz. Historia pokazuje, który klucz zrobił zmianę. Niczego nie da się tak usunąć.
+- Serwer MCP dla Claude i innych asystentów AI: czytają CRM, a zamiast nazwisk i danych kontaktowych dostają tokeny,
+  które każdy z zespołu odkoduje w aplikacji.
 
 **Zespół i aplikacja**
 - Logowanie e-mailem i hasłem, zaproszenia, reset hasła e-mailem, hasła tymczasowe, dezaktywacja i dziennik zdarzeń.
@@ -190,7 +192,7 @@ pnpm cli create-member --email ty@example.org --name "Imię Nazwisko"
 
 ## API
 
-Klucz tworzysz w **Integracje → API**; widać go tylko raz. Każde zapytanie go zawiera:
+Klucz tworzysz w **Integracje → API i MCP**; widać go tylko raz. Każde zapytanie go zawiera:
 
 ```sh
 curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/v1/deals?state=open"
@@ -208,6 +210,23 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   takim rekordem znika bez nowej `version`.
 - Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego
   odwołują jego klucze.
+
+## Asystenci AI (MCP)
+
+Utwórz klucz **dla asystenta AI** w **Integracje → API i MCP** i podłącz asystenta do `/api/mcp`. Claude Code:
+
+```sh
+claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
+```
+
+- Asystent czyta osoby, firmy, szanse, zadania, osie czasu, zapisane analizy i skrót przed spotkaniem. Nie dostaje pól
+  własnych, odpowiedzi z formularzy ani nagrań.
+- Imiona i nazwiska, e-maile, telefony, adresy i numery firm przychodzą jako tokeny, np. `[OSOBA_7F3K2Q]`. Ta sama
+  wartość ma zawsze ten sam token. Odkodujesz je w **Odkoduj tokeny** na tej samej stronie; usunięcie osoby usuwa jej
+  tokeny.
+- W wolnym tekście ukrywanie nie jest pełne: nazwisko kogoś, z kim tekst nie jest powiązany, albo osoby
+  usuniętej może się przedostać.
+- Ten klucz nie otwiera REST API, a klucz API nie otwiera MCP. Nie dawaj asystentowi klucza API: zobaczy prawdziwe dane.
 
 ## Polecenia
 

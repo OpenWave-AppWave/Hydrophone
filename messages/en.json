@@ -174,8 +174,8 @@
   },
   "integrations": {
     "api": {
-      "title": "API",
-      "intro": "Lets your other tools read and change CRM data without anyone signing in. <link>API description (OpenAPI)</link>",
+      "title": "API and MCP",
+      "intro": "Lets your other tools and AI assistants work with CRM data without anyone signing in. <link>API description (OpenAPI)</link>",
       "empty": "No API keys yet.",
       "list": "API keys",
       "expired": "Expired",
@@ -188,11 +188,14 @@
       "scopes": {
         "read": "Read",
         "pii:read": "Personal data and note text",
-        "write": "Add and change"
+        "write": "Add and change",
+        "mcp": "AI assistant (MCP)",
+        "propose": "Propose changes"
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, and team members' names. Without it they are left out. Company names and the titles of deals and tasks are always sent.",
-        "write": "People, companies, deals, tasks and notes. Never deleting or settings."
+        "write": "People, companies, deals, tasks and notes. Never deleting or settings.",
+        "propose": "Nothing changes until somebody on the team approves it."
       },
       "name": "Name",
       "nameHelp": "Where the key will be used. A record's history shows it as the author of changes.",
@@ -203,14 +206,39 @@
       "create": "Create key",
       "madeTitle": "Key {name} is ready",
       "madeLabel": "New API key",
-      "warning": "Do not give this key to an AI assistant: it would see real customer data and save changes without your confirm.",
       "madeOnce": "Copy it now: it will not be shown again. Anyone who has it can use it. The key stops working when its creator loses access or sets a new password from a link.",
       "revoke": "Revoke",
       "revokeNamed": "Revoke key {name}",
       "revokeTitle": "Revoke key {name}?",
       "revokeBody": "Tools that use it stop working at once. This cannot be undone.",
       "revokeConfirm": "Revoke key",
-      "revoked": "Key revoked"
+      "revoked": "Key revoked",
+      "kind": "Who the key is for",
+      "kinds": {
+        "api": "For a tool (API)",
+        "mcp": "For an AI assistant (MCP)"
+      },
+      "kindHelp": {
+        "api": "For Zapier, Make or a script. Do not give it to an AI assistant: with this key it sees people's real data and saves changes without your confirm.",
+        "mcp": "For Claude and other assistants. It opens only their server, where tokens stand in for personal data."
+      },
+      "mcp": {
+        "title": "AI assistants (MCP)",
+        "body": "An assistant such as Claude can read people, companies, deals, tasks, timelines and analyses. It gets names, emails, phone numbers, addresses and NIPs as tokens, for example [OSOBA_7F3K2Q]. It gets no custom fields and no recordings.",
+        "warning": "Hiding is not complete in free text. Tokens cover your team, the people and the company a text is about, and anything that looks like an email, phone number, address, PESEL or account number. Somebody else's name, also of a person deleted from the CRM, can get through.",
+        "address": "Server address",
+        "command": "Command for Claude Code (put your key in)",
+        "keyPlaceholder": "YOUR_KEY"
+      },
+      "decode": {
+        "title": "Decode tokens",
+        "help": "Paste a text from the assistant. Names and contact data appear only here.",
+        "label": "Text with tokens",
+        "submit": "Decode",
+        "result": "With the data",
+        "none": "There are no tokens in this text.",
+        "unknown": "{count, plural, one {# token no longer stands} other {# tokens no longer stand}} for anyone: the data was deleted or the token has a typo."
+      }
     },
     "title": "Integrations",
     "intro": "Services Hydrophone connects to.",
@@ -519,6 +547,7 @@
   "errors": {
     "generic": "Something went wrong. Try again.",
     "invalid_email": "Enter a valid email address.",
+    "text_too_long": "This text is too long (up to 20,000 characters).",
     "key_name_invalid": "Enter a name for the key (up to 60 characters).",
     "key_missing": "This key no longer exists.",
     "invalid_name": "Enter a name (up to 100 characters, no links).",

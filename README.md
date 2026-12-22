@@ -61,9 +61,11 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   a per-conversation cost cap). Fast mode falls back to Standard on any failure.
 - Conversation transcripts are not stored. Only usage counters and the change history remain.
 
-**API**
+**API and AI assistants**
 - REST API for your other tools: people, companies, deals, tasks, notes and timelines. Each key has a name, an end
   date and only the access you give it. The history names the key that made a change. Nothing can be deleted this way.
+- MCP server for Claude and other AI assistants: they read the CRM with people's names and contact details replaced by
+  tokens, which any member can decode in the app.
 
 **Team and app**
 - Sign-in with email and password, invites, password reset by email, temporary passwords, deactivation and an audit
@@ -184,7 +186,7 @@ pnpm cli create-member --email you@example.org --name "Your Name"
 
 ## API
 
-Create a key in **Integrations → API**; it is shown once. Every request carries it:
+Create a key in **Integrations → API and MCP**; it is shown once. Every request carries it:
 
 ```sh
 curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/v1/deals?state=open"
@@ -202,6 +204,25 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   disappears without a new `version`.
 - A key can make 120 requests a minute. Deactivating a member, resetting their password by email or giving them a
   temporary one revokes their keys.
+
+## AI assistants (MCP)
+
+Create a key **for an AI assistant** in **Integrations → API and MCP** and connect the assistant to `/api/mcp`. Claude
+Code:
+
+```sh
+claude mcp add --transport http hydrophone https://crm.example.com/api/mcp --header "Authorization: Bearer ocn_hydrophone_…"
+```
+
+- The assistant reads people, companies, deals, tasks, timelines, stored analyses and a brief before a meeting. It
+  gets no custom fields, form answers or recordings.
+- Names, emails, phone numbers, addresses and company numbers arrive as tokens such as `[OSOBA_7F3K2Q]`. The same value
+  always has the same token. A member decodes them in **Decode tokens** on the same page; deleting a person deletes
+  their tokens.
+- Hiding is not complete in free text: a name of somebody the text is not linked to, or of a deleted
+  person, can get through.
+- This key does not open the REST API, and an API key does not open MCP. Never give an API key to an assistant: it would
+  see real data.
 
 ## Commands
 
