@@ -119,3 +119,8 @@ describe("gusLookup", () => {
     expect(calls[0].body).toContain("a&#60;b&#62;&#38;c");
   });
 });
+
+it("a self-closed result is an empty one, whichever way it is written", () => {
+  for (const tag of ["<ZalogujResult/>", "<ns:ZalogujResult />", "<ZalogujResult></ZalogujResult>"]) expect(soapResult(`<s:Envelope xmlns:s="x"><s:Body>${tag}</s:Body></s:Envelope>`, "Zaloguj")).toBe("");
+  expect(soapResult("<s:Envelope><s:Body></s:Body></s:Envelope>", "Zaloguj")).toBeNull();
+});

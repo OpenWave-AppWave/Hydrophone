@@ -27,7 +27,7 @@ export function soapResult(body: string, operation: string): string | null {
   const to = body.lastIndexOf("Envelope>");
   if (from < 0 || to <= from) return null;
   const envelope = body.slice(from, to);
-  const open = new RegExp(`<(?:\\w+:)?${operation}Result(?:\\s[^<>]*)?>`).exec(envelope);
+  const open = new RegExp(`<(?:\\w+:)?${operation}Result(?:\\s[^<>]*)?/?>`).exec(envelope);
   if (!open) return null;
   if (open[0].endsWith("/>")) return "";
   const rest = envelope.slice(open.index + open[0].length);

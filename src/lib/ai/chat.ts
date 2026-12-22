@@ -32,7 +32,7 @@ function replyError(error: { code?: number | string | null; message?: string | n
 /** Without a Markdown fence around it. By its ends, not by a pattern: one with `\s*` at the end is slow on long gaps. */
 export function unfenced(content: string) {
   const text = content.trim();
-  return text.slice(/^```(?:json)?/.exec(text)?.[0].length ?? 0, text.length > 3 && text.endsWith("```") ? -3 : undefined);
+  return text.slice(/^```(?:json)?/.exec(text)?.[0].length ?? 0, text.length > 3 && text.endsWith("```") ? -3 : undefined).trim();
 }
 
 /** The model's text as JSON checked against `schema`; models sometimes wrap it in a Markdown fence. */
