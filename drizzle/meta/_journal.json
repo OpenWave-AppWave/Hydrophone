@@ -239,6 +239,20 @@
       "when": 1797943539456,
       "tag": "0033_ocean_outbox_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797945680274,
+      "tag": "0034_received_recordings",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797945682154,
+      "tag": "0035_recording_erasures",
+      "breakpoints": true
     }
   ]
 }

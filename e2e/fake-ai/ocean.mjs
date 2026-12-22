@@ -1,12 +1,12 @@
 // Another Ocean app (017): plays MailOcean or ADTsunami, with its own signing so that a mistake in the app's library
 // cannot hide. POST /__ocean/expect { app, code } takes that code from Hydrophone; POST /__ocean/join { app, code }
 // connects with a code Hydrophone made; POST /__ocean/emit { type, data, id?, actor? } sends a signed event and answers
-// what came back; GET /__ocean/events lists the events received.
+// what came back; GET /__ocean/events lists the events received; POST /__ocean/file { id, base64 } has a recording to fetch.
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 const APP_URL = "http://web:3000";
 const OWN_URL = "http://fake-ai:3006";
-const state = { expected: null, connection: null, events: [] };
+const state = { expected: null, connection: null, events: [], files: new Map() };
 
 const newSecret = () => `whsec_${randomBytes(32).toString("base64")}`;
 const mac = (secret, id, at, text) => `v1,${createHmac("sha256", Buffer.from(secret.slice(6), "base64")).update(`${id}.${at}.${text}`).digest("base64")}`;
@@ -44,6 +44,12 @@ export async function oceanPeer(req, res, url, json, body) {
   const [id, at] = [req.headers["webhook-id"], req.headers["webhook-timestamp"]];
   if (!connection || req.headers["ocean-connection"] !== connection.id || req.headers["webhook-signature"] !== mac(connection.secretIn, id, at, text)) return refuse(401, "unauthorized");
   const event = JSON.parse(text);
+  if (url.pathname.endsWith("/files")) {
+    const file = state.files.get(event.recordingId);
+    if (!file || event.file !== "recording") return refuse(404, "not_found");
+    res.writeHead(200, { "Content-Type": "application/octet-stream" });
+    return res.end(file.subarray(event.offset, event.offset + 16 * 1024 * 1024));
+  }
   state.events.push(event);
   if (event.type === "connection.verify") return json(res, 200, { status: "applied", result: { app: connection.app, contractVersion: 1, baseUrl: connection.address } });
   if (event.type === "connection.closed") state.connection = null;
@@ -54,6 +60,10 @@ export async function oceanPeer(req, res, url, json, body) {
 export async function oceanControl(req, res, url, json, body) {
   if (req.method === "GET") return json(res, 200, state.events);
   const input = JSON.parse(await body(req));
+  if (url.pathname === "/__ocean/file") {
+    state.files.set(input.id, Buffer.from(input.base64, "base64"));
+    return json(res, 200, {});
+  }
   if (url.pathname === "/__ocean/expect") {
     state.expected = input;
     return json(res, 200, { address: OWN_URL });

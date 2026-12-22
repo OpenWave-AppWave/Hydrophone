@@ -30,19 +30,18 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
         <>
           <ul aria-label={t("title")} className="grid grid-cols-1 gap-4">
             {items.map((p) => {
-              const href = "person" in p ? `/people/${p.person.id}` : p.href;
               return (
                 // The version in the key: after a change of the record the card starts again from what is there now.
-                <li key={"person" in p ? p.id : `${p.id}:${p.version}`} data-waiting={p.id} className="surface-panel grid grid-cols-1 gap-3 rounded-lg p-5 max-sm:p-4">
+                <li key={"what" in p ? p.id : `${p.id}:${p.version}`} data-waiting={p.id} className="surface-panel grid grid-cols-1 gap-3 rounded-lg p-5 max-sm:p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-text-secondary">
-                    <p className="[overflow-wrap:anywhere]">{t("person" in p ? "erasure.from" : "from", { name: "person" in p ? p.app : p.client, date: format.dateTime(p.createdAt, { dateStyle: "medium", timeStyle: "short" }) })}</p>
-                    {href && (
-                      <Link href={href} className="font-medium text-brand-ink underline-offset-4 hover:underline max-md:py-3">
+                    <p className="[overflow-wrap:anywhere]">{t("what" in p ? "erasure.from" : "from", { name: "what" in p ? p.app : p.client, date: format.dateTime(p.createdAt, { dateStyle: "medium", timeStyle: "short" }) })}</p>
+                    {p.href && (
+                      <Link href={p.href} className="font-medium text-brand-ink underline-offset-4 hover:underline max-md:py-3">
                         {t("open")}
                       </Link>
                     )}
                   </div>
-                  {"person" in p ? <ErasureCard item={p} /> : <ProposalCard item={{ id: p.id, gone: p.gone, moved: p.moved, version: p.version, proposal: p.proposal }} stages={stages} />}
+                  {"what" in p ? <ErasureCard item={p} /> : <ProposalCard item={{ id: p.id, gone: p.gone, moved: p.moved, version: p.version, proposal: p.proposal }} stages={stages} />}
                 </li>
               );
             })}

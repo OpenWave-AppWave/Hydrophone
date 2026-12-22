@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import en from "../messages/en.json" with { type: "json" };
 import { createMember, expect, choose, hitHeight, signIn, sql, tag, test, wcagViolations } from "./fixtures";
 
@@ -139,6 +141,72 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
   expect(sql(`select title from deal where id = '${body.result.deal.id}'`).trim()).toBe("Odpowiedź: Usunięta osoba");
   expect(sql(`select state from ocean_proposal where subject_id = '${other.person.id}'`).trim()).toBe("rejected");
   expect(sql("select count(*) from ocean_outbox where type = 'record.erased'").trim()).toBe("0");
+});
+
+// 017 (US9): a call and a video from ADTsunami, fetched by the worker and played on the person's page.
+test("recordings sent by ADTsunami play next to their transcript", async ({ page }) => {
+  test.setTimeout(240_000);
+  const n = tag();
+  sql("delete from note where kind = 'recording'; delete from external_ref; delete from app_connection; delete from connection_code; delete from ocean_proposal");
+  await signIn(page, createMember("oceanrec"));
+  await page.goto("/integrations#ocean");
+  const app = page.getByRole("region", { name: "ADTsunami", exact: true });
+  await app.getByLabel(named(t.theirAddress, "ADTsunami")).fill("http://fake-ai:3006");
+  await app.getByRole("button", { name: `${t.make}: ADTsunami` }).click();
+  expect(await fake("join", { app: "adtsunami", code: await app.getByRole("textbox", { name: named(t.codeNamed, "ADTsunami") }).inputValue() })).toEqual({ status: 200, error: null });
+  const { body: options } = await fake("emit", { type: "options.get", data: { kind: "deals" } });
+  const ref = { type: "lead", id: `lead-${n}` };
+  const sent = await fake("emit", { type: "record.send", data: { ref, url: `http://fake-ai:3006/leads/${n}`, person: { name: `Zofia Nagrana${n}`, email: null, phone: "+48 600 700 800", company: null, title: null }, target: { pipelineId: options.result.pipelines[0].id, stageId: options.result.pipelines[0].stages[0].id, ownerId: null }, deal: { title: `Nagrana ${n}`, amountMinor: null, currency: null }, attribution: null, answers: [], email: null } });
+
+  // Two seconds of a tone, 8 kHz.
+  const pcm = Buffer.alloc(32_000);
+  for (let i = 0; i < 16_000; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 3) * 3_000), i * 2);
+  const head = Buffer.from("524946460000000057415645666d74201000000001000100401f0000803e0000020010006461746100000000", "hex");
+  head.writeUInt32LE(36 + pcm.length, 4);
+  head.writeUInt32LE(pcm.length, 40);
+  const media = { call: Buffer.concat([head, pcm]), video: readFileSync("e2e/clip.webm"), odd: Buffer.concat([Buffer.from("#!AMR\n"), Buffer.alloc(100)]) };
+  for (const [name, bytes] of Object.entries(media)) {
+    const id = `${name}-${n}`;
+    await fake("file", { id, base64: bytes.toString("base64") });
+    const transcript = name === "call" ? { text: "Dzień dobry. Ile to kosztuje?", segments: [{ speaker: 1, start: 0, end: 0.8, text: "Dzień dobry." }, { speaker: 2, start: 1, end: 1.9, text: "Ile to kosztuje?" }] } : null;
+    const summary = name === "call" ? { summary: "Pytała o cenę.", agreements: ["Wyślemy ofertę"], nextSteps: ["Telefon w środę"] } : null;
+    const data = { ref, recording: { id, fileName: `${name} ${n}`, mime: name === "video" ? "video/webm" : "audio/mpeg", sizeBytes: bytes.length, durationMs: 2_000, sha256: createHash("sha256").update(bytes).digest("hex"), occurredAt: "2026-12-20T10:00:00Z" }, transcript, transcriptFile: null, summary };
+    expect((await fake("emit", { type: "recording.send", data, actor: { name: "Anna Testowa", email: "anna@firma.example" } })).body.status).toBe("applied");
+  }
+  await expect.poll(() => sql("select count(*) from note where kind = 'recording' and received->>'state' = 'ready'").trim(), { timeout: 130_000 }).toBe("3");
+
+  await page.goto(new URL(sent.body.result.person.url).pathname);
+  const entryOf = (name: string) => page.getByRole("listitem").filter({ has: page.getByText(`${name} ${n}`, { exact: true }) });
+  const call = entryOf("call");
+  for (const text of ["Pytała o cenę.", "Wyślemy ofertę", "Telefon w środę", "Speaker 2: Ile to kosztuje?"]) await expect(call).toContainText(text);
+  const audio = call.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => Math.round(a.duration))).toBe(2);
+  await call.getByRole("button", { name: /^0:01/ }).click();
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => entryOf("video").locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBe(160);
+  const download = page.waitForEvent("download");
+  await entryOf("odd").getByRole("link", { name: "Download recording" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^[0-9a-f-]{36}\.amr$/);
+
+  await call.getByRole("button", { name: "Allow AI analysis" }).click();
+  await expect(call).toContainText("AI analysis may read this conversation. Allowed by");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await wcagViolations(page)).toEqual([]);
+  }
+  for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBe(0);
+  }
+
+  // Deleted in ADTsunami; a member deletes it here too.
+  await fake("emit", { type: "record.erased", data: { scope: "recording", ref: { type: "recording", id: `video-${n}` }, peer: null } });
+  await page.goto("/confirm");
+  const ask = page.getByRole("listitem").filter({ hasText: `video ${n}` });
+  await ask.getByRole("button", { name: "Delete here too" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete entry" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(sql("select count(*) from note where kind = 'recording'").trim()).toBe("2");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

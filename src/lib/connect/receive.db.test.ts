@@ -284,13 +284,12 @@ describe("after a deletion", () => {
 });
 
 describe("other events", () => {
-  it("options are the open stages and active members; what is not there yet is kept by the sender", async () => {
+  it("options are the open stages and active members", async () => {
     const { body } = await send({ kind: "deals" }, { type: "options.get" });
     const sold = body.result.pipelines.find((p: { id: string }) => p.id === st.id);
     expect(sold.stages.map((s: { id: string }) => s.id)).toEqual([st.lead, st.qualified, st.proposal, st.negotiation]);
     expect(body.result.members).toContainEqual({ id: owner, name: "Ola Odbiorcza", email: `receive.${t}@db-test.example` });
     expect((await send({ kind: "campaigns" }, { type: "options.get" })).body.result).toEqual({ kind: "campaigns", accepts: false, campaigns: [] });
-    expect((await send({ scope: "recording", ref: { type: "recording", id: "1" }, peer: null }, { type: "record.erased" })).status).toBe(503);
   });
 
   it("a closed connection takes nothing", async () => {

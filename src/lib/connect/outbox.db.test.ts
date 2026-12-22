@@ -22,7 +22,7 @@ const { createCode, disconnect, listConnections } = await import("./connections"
 const { decideErasure } = await import("./erased");
 const { eventRoute, pairRoute } = await import("./events");
 const { cleanupOutbox, deliverEvents, sendAgain } = await import("./outbox");
-const { dismissProposal, openProposals, personToErase } = await import("./proposals");
+const { dismissProposal, openProposals, toErase } = await import("./proposals");
 
 // 017 (US3, US4): what goes back to the app a deal came from, and deletions on either side.
 const t = randomBytes(3).toString("hex");
@@ -248,11 +248,11 @@ describe("deletions", () => {
     await send("record.erased", erased);
     const [item, ...more] = await waiting();
     expect(more).toEqual([]);
-    expect(item).toMatchObject({ app: "ADTsunami", person: { id: personId, name: expect.stringMatching(/^Ewa Wysłana/) } });
+    expect(item).toMatchObject({ app: "ADTsunami", what: "person", name: expect.stringMatching(/^Ewa Wysłana/), href: `/people/${personId}` });
     expect(await personThere(personId)).toBe(true);
     // The deal is ours; the app that forgot the person hears no more of it, not even what already waited.
     await moveDeal(dealId, st.won, me);
-    expect(await personToErase(item.id)).toBe(personId);
+    expect(await toErase(item.id)).toEqual({ what: "person", id: personId });
     const decide = () => deletePerson(personId, [], (tx) => decideErasure(tx, me, item.id));
     expect((await Promise.all([decide(), decide()])).sort()).toEqual([false, true]);
     expect(await personThere(personId)).toBe(false);

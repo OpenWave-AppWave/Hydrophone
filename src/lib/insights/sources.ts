@@ -60,7 +60,8 @@ export function pickSources<T extends { text: string }>(newestFirst: T[], budget
 
 // A note an analysis may read: typed, task done, or a transcribed voice note with text (FR-002).
 const AI_KINDS = sql.raw(AI_NOTE_KINDS.map((k) => `'${k}'`).join(", "));
-const ELIGIBLE = and(inArray(note.kind, AI_NOTE_KINDS), sql`coalesce(${note.body}, '') <> ''`, or(ne(note.kind, "voice"), eq(note.transcriptStatus, "done")));
+// 017 (FR-048): a recording a connected app sent only after a member allowed it.
+const ELIGIBLE = and(or(inArray(note.kind, AI_NOTE_KINDS), and(eq(note.kind, "recording"), sql`${note.received}->>'aiAllowedAt' is not null`)), sql`coalesce(${note.body}, '') <> ''`, or(ne(note.kind, "voice"), eq(note.transcriptStatus, "done")));
 
 /** The notes in an analysis's scope: a deal's own, and its contact's and company's from its creation day on; a person's own and their deals'. */
 async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; tasks: SQL } | null> {
@@ -144,7 +145,7 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
   );
   const all: Source[] = rows.map((r, i) => {
     const d = diarized[i];
-    const type: SourceType = r.kind !== "voice" ? "typed" : d ? "recording" : "voice";
+    const type: SourceType = r.kind === "voice" || r.kind === "recording" ? (d ? "recording" : "voice") : "typed";
     const text = d?.turns.length ? renderTurns(d.turns, d.labels, names) : r.kind === "task_done" ? `Task done: ${r.body}` : r.body!;
     return { id: r.id, at: r.recordedAt ?? r.createdAt, type, text, turns: d ? d.turns.length : null };
   });
@@ -159,7 +160,7 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
  */
 const uncovered = (scopeNotes: SQL, only = sql``) => sql`exists (
   select 1 from note n
-  where n.kind in (${AI_KINDS}) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done')
+  where (n.kind in (${AI_KINDS}) or (n.kind = 'recording' and n.received->>'aiAllowedAt' is not null)) and coalesce(n.body, '') <> '' and (n.kind <> 'voice' or n.transcript_status = 'done')
     and (${scopeNotes}) ${only}
     and not coalesce(a.insight->'sources' ? n.id::text, false)
     and (a.id is null

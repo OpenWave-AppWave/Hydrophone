@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ORIGIN_KINDS } from "@/db/schema";
 import { MAX, noteInput, parseForm } from "@/lib/crm-input";
+import { allowAnalysis } from "@/lib/connect/recordings";
 import { withoutQueryValues } from "@/lib/db";
 import { addNote, deleteNote, type NoteParent, restoreNote } from "@/lib/notes";
-import { queueAnalyses } from "@/lib/queue";
+import { queueAnalyses, type Subject } from "@/lib/queue";
 import { deleteReceived } from "@/lib/received";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
@@ -58,7 +59,18 @@ export async function deleteNoteAction(noteId: string) {
 export async function deleteReceivedAction(noteId: string) {
   await requireMember();
   const id = z.uuid().safeParse(noteId);
-  if (!id.success || !(await withoutQueryValues(deleteReceived(id.data)))) return { ok: false, error: "not_found" } as const;
+  const purged: Subject[] = [];
+  if (!id.success || !(await withoutQueryValues(deleteReceived(id.data, purged)))) return { ok: false, error: "not_found" } as const;
+  await queueAnalyses(purged);
+  refresh();
+  return { ok: true } as const;
+}
+
+/** 017 (FR-048): analyses may read this received recording from now on. */
+export async function allowAnalysisAction(noteId: string) {
+  const { user } = await requireMember();
+  const id = z.uuid().safeParse(noteId);
+  if (!id.success || !(await withoutQueryValues(allowAnalysis(user, id.data)))) return { ok: false, error: "not_found" } as const;
   refresh();
   return { ok: true } as const;
 }

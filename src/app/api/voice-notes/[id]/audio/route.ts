@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import { z } from "zod";
+import { playable } from "@/lib/audio";
 import { memberForRead, unauthorized } from "@/lib/api-auth";
 import { withoutQueryValues } from "@/lib/db";
 import { openAudio } from "@/lib/recordings";
@@ -14,7 +15,7 @@ function byteRange(header: string | null, size: number): { start: number; end: n
   return start <= end && start < size ? { start, end } : "invalid";
 }
 
-/** A voice note's audio for members only, streamed from the recordings volume, never cached (SR-001). */
+/** A voice note's audio, or a recording a connected app sent, for members only, streamed from the recordings volume, never cached (SR-001). */
 export async function GET(request: Request, { params }: RouteContext<"/api/voice-notes/[id]/audio">) {
   if (!(await memberForRead(request))) return unauthorized();
   const { id } = await params;
@@ -23,7 +24,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/voice
   if (!audio || !file) return new Response(null, { status: 404 });
   const headers = new Headers({
     "Content-Type": audio.mime,
-    "Content-Disposition": "inline",
+    // A type browsers cannot play is only ever saved (017).
+    "Content-Disposition": playable(audio.mime) ? "inline" : `attachment; filename="${audio.path}"`,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
     "Accept-Ranges": "bytes",

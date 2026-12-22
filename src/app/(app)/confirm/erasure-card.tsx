@@ -18,8 +18,8 @@ import { Button } from "@/components/ui/button";
 import type { Erasure } from "@/lib/connect/proposals";
 import { dismissProposalAction, eraseHereAction } from "./actions";
 
-/** 017 (FR-025): someone another app sent was deleted there: here too, or do they stay? */
-export function ErasureCard({ item: { id, app, person } }: { item: Erasure }) {
+/** 017 (FR-025): what another app sent was deleted there: here too, or does it stay? */
+export function ErasureCard({ item: { id, app, what, name } }: { item: Erasure }) {
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
@@ -30,7 +30,7 @@ export function ErasureCard({ item: { id, app, person } }: { item: Erasure }) {
     });
   return (
     <>
-      <p className="text-sm [overflow-wrap:anywhere]">{t("confirm.erasure.body", { app, name: person.name })}</p>
+      <p className="text-sm [overflow-wrap:anywhere]">{t(`confirm.erasure.${what}`, { app, name })}</p>
       <div className="flex flex-wrap items-center gap-2">
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -40,13 +40,13 @@ export function ErasureCard({ item: { id, app, person } }: { item: Erasure }) {
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>{t("people.deleteTitle", { name: person.name })}</AlertDialogTitle>
-              <AlertDialogDescription>{t("people.deleteBody")}</AlertDialogDescription>
+              <AlertDialogTitle>{t(what === "person" ? "people.deleteTitle" : "received.deleteTitle", { name })}</AlertDialogTitle>
+              <AlertDialogDescription>{t(what === "person" ? "people.deleteBody" : "received.deleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => decide(eraseHereAction, t("people.deleted", { name: person.name }))}>
-                {t("people.delete")}
+              <AlertDialogAction variant="destructive" onClick={() => decide(eraseHereAction, t(what === "person" ? "people.deleted" : "received.deleted", { name }))}>
+                {t(what === "person" ? "people.delete" : "received.delete")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

@@ -69,7 +69,7 @@ beforeAll(async () => {
   const written = `Rozmowa z ${SURNAME}em i ${COLLEAGUE}ą. Mail ${EMAIL}, tel. 601-202-303, PESEL ${PESEL}, konto ${IBAN}, spotkanie na Lipowej 7. ${MEMBER}`;
   await db.insert(note).values([{ dealId: ids.deal, authorId: me, body: written }, { personId: ids.person, authorId: me, body: written }, { companyId: ids.company, authorId: me, body: written }]);
   const app = { memberId: null, origin: { kind: "connection" as const, id: randomUUID(), name: "MailOcean" } };
-  await saveReceived(db, app, ids.person, { type: "email", dealId: ids.deal, sentBy: MEMBER, subject: `Od ${SURNAME}`, from: "Jan Nieznajomy <obcy@example.com>", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, `${written} [OSOBA_ABC123] Pozdrawiam, J. Nieznajomy`);
+  await saveReceived(db, app, ids.person, { type: "email", dealId: ids.deal, sentBy: MEMBER, subject: `Od ${SURNAME}`, from: "Jan Nieznajomy <obcy@example.com>", receivedAt: "2026-12-20T10:00:00Z", verified: false, truncated: false }, { body: `${written} [OSOBA_ABC123] Pozdrawiam, J. Nieznajomy` });
   await saveReceived(db, app, ids.person, { type: "ad_lead", dealId: ids.deal, sentBy: null, createdAt: "2026-12-20T10:00:00Z", platform: null, organic: false, form: null, campaign: null, adset: null, ad: null, company: null, answers: [{ question: "Jak się nazywasz?", answer: "sekret Nieznajomy" }] });
   const claim = (text: string) => ({ text, cites: [] });
   // The phone lies across the place where a cut to 300 or 500 characters would fall.

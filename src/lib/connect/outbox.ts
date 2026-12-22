@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { appConnection, deal, externalRef, oceanOutbox, pipelineStage } from "@/db/schema";
+import { appConnection, deal, externalRef, note, oceanOutbox, pipelineStage } from "@/db/schema";
 import { db } from "@/lib/db";
 import { postEvent } from "@/lib/ocean/client";
 import { buildEvent, type EventData, type EventType } from "@/lib/ocean/contract";
@@ -31,7 +31,12 @@ const CONTENT: { [T in EventType]?: (row: Row) => Promise<EventData<T> | null> }
       .where(eq(deal.id, row.subjectId));
     return now ? { ...now, ref: now.ref as Ref, currency: now.amountMinor === null ? null : now.currency, deal: { id: row.subjectId, url: recordUrl("deals", row.subjectId) }, changedAt: row.occurredAt.toISOString() } : null;
   },
-  "record.erased": async (row) => ({ scope: row.subjectType as "person" | "deal", ref: { type: row.subjectType as Ref["type"], id: row.subjectId }, peer: (row.params as { peer: Ref }).peer }),
+  "recording.status": async (row) => {
+    const { recordingId, code } = row.params as { recordingId: string; code: string | null };
+    const [now] = await db.select({ personId: note.personId }).from(note).where(eq(note.id, row.subjectId));
+    return now?.personId ? { recordingId, state: code ? "failed" : "stored", url: `${recordUrl("people", now.personId)}#note-${row.subjectId}`, code } : null;
+  },
+  "record.erased": async (row) => ({ scope: row.subjectType as "person" | "deal" | "recording", ref: { type: row.subjectType as Ref["type"], id: row.subjectId }, peer: (row.params as { peer: Ref }).peer }),
 };
 
 /** Takes what is due, so that no other process sends it for two minutes. The attempt counts from here on (K10). */

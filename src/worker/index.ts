@@ -5,6 +5,7 @@ import { cleanupConversations } from "@/lib/assistant/conversations";
 import { cleanupInbox } from "@/lib/connect/inbox";
 import { cleanupOutbox, deliverEvents } from "@/lib/connect/outbox";
 import { expireProposals } from "@/lib/connect/proposals";
+import { downloadRecordings } from "@/lib/connect/recordings";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import { analyse } from "@/lib/insights/run";
@@ -26,6 +27,7 @@ import {
   TRANSCRIBE_OPTIONS,
   TRANSCRIBE_QUEUE,
 } from "@/lib/queue";
+import { freeBytes } from "@/lib/recordings";
 import { failResearch, runResearch } from "@/lib/research/run";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
@@ -121,6 +123,15 @@ await boss.work("ocean-outbox", async () => {
   const sent = await withoutQueryValues(deliverEvents());
   if (sent) console.log(`ocean-outbox: ${sent} tried`);
 });
+
+// Every minute: recordings the other apps sent (017), fetched in parts for at most ten minutes at a time. Counts only.
+await boss.createQueue("ocean-files", { policy: "stately", expireInSeconds: 900 });
+await boss.schedule("ocean-files", "* * * * *", null, { tz: "Europe/Warsaw" });
+await boss.work("ocean-files", async () => {
+  const { ready, failed } = await withoutQueryValues(downloadRecordings());
+  if (ready || failed) console.log(`ocean-files: ${ready} ready, ${failed} failed`);
+});
+console.log(`recordings volume: ${await freeBytes()} bytes free`);
 
 // Daily at 03:30 Warsaw: audio past the retention setting and files without a note are deleted.
 await boss.createQueue("recordings-cleanup", { policy: "stately", expireInSeconds: 3600 });

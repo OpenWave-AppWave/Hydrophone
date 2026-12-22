@@ -182,7 +182,8 @@
     "dismissed": "Proposal dismissed",
     "erasure": {
       "from": "{name}, {date}",
-      "body": "{app}: the data of {name} was deleted there. Delete this person from the CRM too?",
+      "person": "{app}: the data of {name} was deleted there. Delete this person from the CRM too?",
+      "recording": "{app}: the recording {name} was deleted there. Delete it from the CRM too?",
       "delete": "Delete here too",
       "keep": "Keep",
       "kept": "The person stays in the CRM."
@@ -962,6 +963,38 @@
   "received": {
     "email": "Email",
     "ad_lead": "Ad lead",
+    "recording": {
+      "label": "Call recording",
+      "fileName": "File",
+      "recordedAt": "Recorded",
+      "size": "Size",
+      "speaker": "Speaker {n}",
+      "loading": "Fetching the recording. It will be here in a moment.",
+      "waiting": "The recording is waiting to be fetched. {reason}",
+      "failed": "The recording could not be fetched. {reason}",
+      "expired": "The file was deleted after the time recordings are kept for.",
+      "play": "Play recording: {name}",
+      "download": "Download recording",
+      "summary": "Summary",
+      "agreements": "Agreements",
+      "nextSteps": "Next steps",
+      "transcript": "Transcript",
+      "showAll": "{count, plural, one {Show all (# turn)} other {Show all (# turns)}}",
+      "notAllowed": "AI analysis does not read this conversation until someone on the team allows it.",
+      "allow": "Allow AI analysis",
+      "allowed": "AI analysis may read this conversation. Allowed by {name}, {date}.",
+      "allowedNow": "The next analysis will include this conversation",
+      "reasons": {
+        "no_space": "The server is short of space.",
+        "checksum_mismatch": "The file arrived damaged. Send it again from {app}.",
+        "unsupported_type": "This is not an audio or video file we support.",
+        "too_large": "The file is larger than {app} announced.",
+        "daily_limit": "The daily limit of recordings from {app} is used up. Send it again tomorrow.",
+        "source_missing": "This file is no longer in {app}.",
+        "source_away": "{app} does not answer. We keep trying.",
+        "failed": "Send it again from {app}."
+      }
+    },
     "sentBy": "{app}, sent by {name}",
     "unverified": "Sender not verified",
     "organic": "Not from a paid ad",
