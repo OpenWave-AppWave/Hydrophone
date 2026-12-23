@@ -119,6 +119,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   session: second upstream, turns, held function calls, half-duplex, fallback, the in-process breaker and capacity
   counters), `realtime.ts` (URL, `session.update`, upstream event schemas, the cancelled-call rule, prices) and
   `web.ts` (the signed client of web's internal route at `ASSISTANT_INTERNAL_URL`, default `http://web:3000`).
+- `src/lib/lead-company.ts`: a company made or linked at a person or deal without one (018): what the form starts with,
+  companies it may be already, and `linkCompany`, which locks deals before the person and writes through `setCompany`
+  (`inline-edit.ts`). Pages render `components/create-company.tsx`. `src/lib/domains.ts`: free mail and shared sites.
 - `src/lib/registry`: company facts from public registers by NIP (013): `clients.ts` (fixed hosts, VAT list and KRS),
   `gus.ts` (GUS REGON BIR SOAP, optional key), `lookup.ts` (the chain, merge precedence, the VAT list's daily cap in
   `registry_quota`, the sealed token the company form saves with). Facts are written straight into `company` columns.

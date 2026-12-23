@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { CreateCompany } from "@/components/create-company";
 import { CrmField } from "@/components/crm-field";
 import { DeleteRecord } from "@/components/delete-record";
 import { InlineDetails, inlineKit } from "@/components/inline-details";
@@ -87,7 +88,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
           items={[
             { field: "amount", display: amount && <span className="tabular-nums">{amount}</span> },
             { field: "ownerId", display: found.ownerName, extra: { currentLabel: found.ownerName ?? undefined } },
-            { field: "companyId", display: found.companyId && <Link href={`/companies/${found.companyId}`} className={link}>{found.companyName}</Link>, extra: { currentLabel: found.companyName ?? undefined } },
+            { field: "companyId", display: found.companyId && <Link href={`/companies/${found.companyId}`} className={link}>{found.companyName}</Link>, extra: { currentLabel: found.companyName ?? undefined }, after: !found.companyId && <CreateCompany subject={{ type: "deal", id: found.id }} /> },
             { field: "personId", display: found.personId && <Link href={`/people/${found.personId}`} className={link}>{personName}</Link>, extra: { currentLabel: personName, scope: found.companyId ?? "" } },
             { field: "expectedClose", display: found.expectedClose && <span className="tabular-nums">{day(found.expectedClose)}</span> },
             ...(found.closedAt ? [{ label: t("deals.fields.closedAt"), value: <span className="tabular-nums">{format.dateTime(found.closedAt, { dateStyle: "medium" })}</span> }] : []),

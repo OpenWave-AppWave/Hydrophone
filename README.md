@@ -15,6 +15,8 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
 
 **CRM**
 - People, companies, deals and tasks, each with an activity timeline of notes, voice notes and changes.
+- A lead without a company: create it on the spot, with the name and website filled in. It goes to the person and their
+  open deals, and a company you already have is offered first.
 - Deal pipelines on a board or a list, with several pipelines and your own stages. Won and lost stages close the
   deal; deleting a stage or archiving a pipeline moves its deals and keeps their history.
 - Custom fields for people, companies, deals and tasks: text, number, money, date, single and multi select, web

@@ -77,7 +77,7 @@ export async function inlineKit(type: InlineType) {
   return { t, fields, props };
 }
 
-export type DetailItem = { field: string; display: ReactNode; extra?: Extra } | { label: string; value: ReactNode };
+export type DetailItem = { field: string; display: ReactNode; extra?: Extra; /** Under the field. */ after?: ReactNode } | { label: string; value: ReactNode };
 
 /**
  * A record page's details (FR-001, FR-025): inline fields and read-only rows in the given order, then every active
@@ -111,7 +111,7 @@ export async function InlineDetails({
         items={all.flatMap((item) => {
           if ("label" in item) return [{ key: item.label, label: item.label, value: item.value || <span className="text-muted-foreground">{t("people.none")}</span> }];
           const p = props(row, item.field, item.display, { editHref, ...item.extra });
-          return p ? [{ key: item.field, label: p.label, wide: item.field === "description", value: <CrmField key={`${type}:${row.id}:${item.field}`} {...p} /> }] : [];
+          return p ? [{ key: item.field, label: p.label, wide: item.field === "description", value: item.after ? <div className="grid justify-items-start gap-2">{<CrmField key={`${type}:${row.id}:${item.field}`} {...p} />}{item.after}</div> : <CrmField key={`${type}:${row.id}:${item.field}`} {...p} /> }] : [];
         })}
       />
     </section>

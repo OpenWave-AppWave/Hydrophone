@@ -194,6 +194,9 @@ async function apply(tx: Tx, memberId: string, type: InlineType, id: string, u: 
   return { ok: true, values: pick(after.form, u.keys), before: pick(form, u.keys), changeIds };
 }
 
+/** 018: gives a person or deal without a company this one, in the caller's transaction. */
+export const setCompany = (tx: Tx, memberId: string, type: "person" | "deal", id: string, companyId: string) => apply(tx, memberId, type, id, UNITS[type].companyId, { companyId: "" }, { companyId }, true, true);
+
 /** One transaction; a deal whose stage moved between the unlocked read and the lock runs once more (SE-4). */
 async function once<T>(work: (tx: Tx, last: boolean) => Promise<T>): Promise<T> {
   try {
