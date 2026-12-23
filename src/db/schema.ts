@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, time, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { session, user } from "./auth-schema";
 import { CURRENCIES, CUSTOM_ENTITIES, CUSTOM_MAX, CUSTOM_TYPES, type CustomOption, MAX_AMOUNT_MINOR, STAGE_KINDS } from "../lib/crm-constants";
 import { END_REASONS } from "../lib/assistant/events";
 import { ENGINES, FALLBACK_REASONS } from "../lib/assistant/realtime";
 import type { Diarization, Insight } from "../lib/insights/schema";
+import { LOGO_TYPES, MAX_LOGO_BYTES } from "../lib/logo/image";
 import type { Received } from "../lib/received";
 import type { ViewConfig } from "../lib/views/config";
 
@@ -150,6 +151,27 @@ export const company = pgTable(
     check("company_krs_check", sql`${table.krs} ~ '^[0-9]{10}$'`),
     check("company_vat_status_check", sql`${table.vatStatus} in (${sql.raw(VAT_STATUSES.map((v) => `'${v}'`).join(", "))})`),
     check("company_registry_sources_check", sql`${table.registrySources} <@ array[${sql.raw(REGISTRY_SOURCES.map((v) => `'${v}'`).join(", "))}]::text[]`),
+  ],
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+/** 018: a company's logo (`logo/store.ts`). `member`: uploaded, or removed (no image); `website`: what was read from it, `tries` times without a result. */
+export const companyLogo = pgTable(
+  "company_logo",
+  {
+    companyId: uuid("company_id").primaryKey().references(() => company.id, { onDelete: "cascade" }),
+    source: text("source", { enum: ["website", "member"] }).notNull(),
+    website: text("website"),
+    image: bytea("image"),
+    type: text("type", { enum: LOGO_TYPES }),
+    hash: text("hash"),
+    tries: smallint("tries").notNull().default(0),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("company_logo_source_check", sql`${table.source} in ('website', 'member') and (${table.source} = 'website') = (${table.website} is not null)`),
+    check("company_logo_image_check", sql`num_nulls(${table.image}, ${table.type}, ${table.hash}) in (0, 3) and octet_length(${table.image}) <= ${sql.raw(String(MAX_LOGO_BYTES))}`),
+    check("company_logo_type_check", inList(table.type, LOGO_TYPES)),
   ],
 );
 

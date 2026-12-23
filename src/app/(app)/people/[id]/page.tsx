@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { CompanyLogo } from "@/components/company-logo";
 import { CreateCompany } from "@/components/create-company";
 import { CrmField } from "@/components/crm-field";
 import { BlobAvatar } from "@/components/blob-avatar";
@@ -57,7 +58,8 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
               {found.title}
               {found.title && found.companyId && " · "}
               {found.companyId && (
-                <Link href={`/companies/${found.companyId}`} className="font-medium text-brand-ink underline-offset-4 hover:underline">
+                <Link href={`/companies/${found.companyId}`} className="inline-flex items-center gap-1.5 align-middle font-medium text-brand-ink underline-offset-4 hover:underline">
+                  <CompanyLogo id={found.companyId} name={found.companyName!} logo={found.companyLogo} size={20} />
                   {found.companyName}
                 </Link>
               )}

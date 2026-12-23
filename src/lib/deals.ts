@@ -9,6 +9,7 @@ import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
 import { deleteWithVoiceFiles, forgetInProposals, listNotes } from "@/lib/notes";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
+import { logoHash } from "@/lib/logo/store";
 import { lockStage } from "@/lib/pipelines";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
 import { deleteDoneTasks } from "@/lib/tasks";
@@ -117,7 +118,7 @@ export type StageStat = Awaited<ReturnType<typeof boardDeals>>["stats"][number];
 
 export async function getDeal(id: string) {
   const [row] = await db
-    .select(columns)
+    .select({ ...columns, companyLogo: logoHash })
     .from(deal)
     .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
     .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))

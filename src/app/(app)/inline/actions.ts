@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { withoutQueryValues } from "@/lib/db";
 import { fieldText } from "@/lib/field-text";
 import { parseFieldInput, saveField, undoField } from "@/lib/inline-edit";
+import { queueLogos } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 
@@ -24,6 +25,7 @@ export async function saveFieldAction(input: unknown): Promise<SaveFieldAnswer> 
   const result = await withoutQueryValues(saveField(user.id, parsed.data));
   // Only the current page re-renders (FR-026, SE-8): with the saved value, or with the colleague's on a conflict.
   if (result.ok) {
+    if (parsed.data.type === "company" && parsed.data.field === "website") await queueLogos();
     refresh();
     return result;
   }

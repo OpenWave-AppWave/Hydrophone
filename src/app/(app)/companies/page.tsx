@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { BlobAvatar } from "@/components/blob-avatar";
+import { CompanyLogo } from "@/components/company-logo";
 import { EmptyState } from "@/components/empty-state";
 import { ListSearch, Pager } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
@@ -74,7 +74,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
             rows={result.rows}
             name={(c) => (
               <div className="flex min-w-0 items-center gap-3">
-                <BlobAvatar seed={c.id} label={c.name} />
+                <CompanyLogo id={c.id} name={c.name} logo={c.logo} />
                 <Link href={`/companies/${c.id}`} className="block min-w-0 truncate font-medium underline-offset-4 hover:underline max-md:py-3">
                   {c.name}
                 </Link>

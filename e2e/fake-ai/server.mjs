@@ -786,9 +786,19 @@ async function body(req) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+// 018: companies' websites, `/__site/<name>`: `mark` has a square mark and a header logo, `header` that logo alone, `bare` nothing.
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>rect{fill:#0a7}</style><rect width="10" height="10"/></svg>';
+const HEADER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10"><rect width="40" height="10" fill="#c03"/></svg>';
+const SITES = { mark: '<link rel="icon" type="image/svg+xml" href="/__site/mark.svg"><img class="logo" src="/__site/header.svg">', header: '<img alt="Acme logo" src="/__site/header.svg">', bare: "<h1>Acme</h1>" };
+function site(res, name) {
+  const [type, body] = name === "mark.svg" ? ["image/svg+xml", MARK] : name === "header.svg" ? ["image/svg+xml", HEADER] : ["text/html", SITES[name]];
+  res.writeHead(body ? 200 : 404, { "Content-Type": type }).end(body);
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake-ai");
   if (url.pathname === "/__log") return json(res, 200, log);
+  if (url.pathname.startsWith("/__site/")) return site(res, url.pathname.slice(8));
   // 017: the documents of the AI assistants that may sign in (OAUTH_TEST_URL).
   if (url.pathname === "/oauth-client" && req.method === "GET") {
     const id = url.searchParams.get("client");

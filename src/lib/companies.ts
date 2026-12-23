@@ -6,6 +6,7 @@ import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import { logoDue, logoHash } from "@/lib/logo/store";
 import { type Actor, memberOf } from "@/lib/origin";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import type { Subject } from "@/lib/queue";
@@ -23,7 +24,7 @@ export async function listCompanies({ q, page = 1, where: view, orderBy }: ListO
   const where = and(pattern ? or(ilike(company.name, pattern), ilike(company.website, pattern), ilike(company.phone, pattern), ilike(company.city, pattern)) : undefined, view);
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select({ id: company.id, name: company.name, website: company.website, phone: company.phone, city: company.city, people: peopleCount, ...registryColumns, description: company.description, custom: company.custom, createdAt: company.createdAt, updatedAt: company.updatedAt })
+      .select({ id: company.id, name: company.name, logo: logoHash, website: company.website, phone: company.phone, city: company.city, people: peopleCount, ...registryColumns, description: company.description, custom: company.custom, createdAt: company.createdAt, updatedAt: company.updatedAt })
       .from(company)
       .where(where)
       .orderBy(...(orderBy ?? [desc(company.updatedAt), desc(company.id)]))
@@ -61,6 +62,8 @@ export async function getCompany(id: string) {
       ...registryColumns,
       description: company.description,
       descriptionSources: company.descriptionSources,
+      logo: logoHash,
+      logoDue,
       custom: company.custom,
       updatedAt: company.updatedAt,
     })
