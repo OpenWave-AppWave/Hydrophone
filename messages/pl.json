@@ -809,7 +809,10 @@
     "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe.",
     "record_newer": "Ktoś zmienił ten rekord, odkąd otwarto formularz. Skopiuj swoje zmiany, odśwież stronę i wpisz je ponownie.",
     "paid_used_up": "Wykorzystano dzisiejszy limit 100 ponownych odczytów, badań firm i testów AI. Limit wróci o północy.",
-    "lead_changed": "Ta osoba lub szansa ma już firmę albo jej nie ma. Odśwież stronę."
+    "lead_changed": "Ta osoba lub szansa ma już firmę albo jej nie ma. Odśwież stronę.",
+    "logo_unsupported": "Tego pliku nie pokażemy jako logo. Wgraj PNG, JPG, WebP, GIF, SVG lub ICO.",
+    "logo_too_large": "Plik jest za duży. Logo może mieć do 500 KB.",
+    "logo_svg": "Ten plik SVG jest zbyt złożony. Zapisz logo jako PNG i wgraj je ponownie."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -1014,6 +1017,18 @@
       "forPerson": "Po zapisaniu przypiszemy do niej: {person}{deals, plural, =0 {} one { i # otwartą szansę} few { i # otwarte szanse} other { i # otwartych szans}}.",
       "forDeal": "Po zapisaniu przypiszemy do niej tę szansę.",
       "forContact": "Po zapisaniu przypiszemy do niej tę szansę i kontakt: {person}{deals, plural, =0 {} one { oraz jeszcze # otwartą szansę tej osoby} few { oraz jeszcze # otwarte szanse tej osoby} other { oraz jeszcze # otwartych szans tej osoby}}."
+    },
+    "logo": {
+      "title": "Logo",
+      "upload": "Wgraj",
+      "uploadNamed": "Wgraj logo",
+      "remove": "Usuń",
+      "removeNamed": "Usuń logo",
+      "refetch": "Pobierz ze strony",
+      "help": "PNG, JPG, WebP, GIF, SVG lub ICO, do 500 KB",
+      "saved": "Zapisano logo",
+      "removed": "Usunięto logo",
+      "reading": "Szukamy logo na stronie firmy…"
     }
   },
   "notes": {

@@ -12,6 +12,7 @@ import { extractVoiceNote } from "@/lib/extraction/run";
 import { analyse, postponed } from "@/lib/insights/run";
 import { AUTO_PER_HOUR } from "@/lib/insights/schema";
 import { dueAnalyses } from "@/lib/insights/sources";
+import { refreshLogos } from "@/lib/logo/store";
 import { cleanupLiveSessions } from "@/lib/live/settings";
 import {
   CONVERSATION_OPTIONS,
@@ -20,6 +21,8 @@ import {
   EXTRACT_QUEUE,
   INSIGHT_OPTIONS,
   INSIGHT_QUEUE,
+  LOGOS_OPTIONS,
+  LOGOS_QUEUE,
   queueAnalysis,
   queueExtraction,
   queueTranscription,
@@ -142,6 +145,14 @@ await boss.work("ocean-files", safely(async () => {
   if (ready || failed) console.log(`ocean-files: ${ready} ready, ${failed} failed`);
 }));
 console.log(`recordings volume: ${await freeBytes()} bytes free`);
+
+// Every minute, and when a company is saved (018): logos from the companies' own websites. Counts only.
+await boss.createQueue(LOGOS_QUEUE, LOGOS_OPTIONS);
+await boss.schedule(LOGOS_QUEUE, "* * * * *", null, { tz: "Europe/Warsaw" });
+await boss.work(LOGOS_QUEUE, safely(async () => {
+  const { read, found } = await withoutQueryValues(refreshLogos());
+  if (read) console.log(`company-logos: ${read} read, ${found} found`);
+}));
 
 // Daily at 03:30 Warsaw: audio past the retention setting and files without a note are deleted.
 await boss.createQueue("recordings-cleanup", { policy: "stately", expireInSeconds: 3600 });

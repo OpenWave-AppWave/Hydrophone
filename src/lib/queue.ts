@@ -19,6 +19,9 @@ export type Subject = { type: "deal" | "person"; id: string };
 /** `company-research` (013): the web part of a company research, one job per research row, one retry. */
 export const RESEARCH_QUEUE = "company-research";
 export const RESEARCH_OPTIONS = { policy: "stately", retryLimit: 1, retryDelay: 30, expireInSeconds: 300 } as const;
+/** 018: reads the logos that are due; also every minute (`src/worker`). */
+export const LOGOS_QUEUE = "company-logos";
+export const LOGOS_OPTIONS = { policy: "stately", expireInSeconds: 300 } as const;
 
 let started: Promise<PgBoss> | undefined;
 
@@ -33,6 +36,7 @@ function boss() {
     await client.createQueue(CONVERSATION_QUEUE, CONVERSATION_OPTIONS);
     await client.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
     await client.createQueue(RESEARCH_QUEUE, RESEARCH_OPTIONS);
+    await client.createQueue(LOGOS_QUEUE, LOGOS_OPTIONS);
     return client;
   })().catch((error) => {
     started = undefined;
@@ -66,4 +70,9 @@ export async function queueExtraction(id: string, client?: PgBoss) {
 /** Queues the web part of a company research (job data: the research id only). */
 export async function queueResearch(id: string) {
   await (await boss()).send(RESEARCH_QUEUE, { researchId: id }, { singletonKey: id });
+}
+
+/** A company's website may have changed: its logo is read now instead of within the minute. */
+export async function queueLogos() {
+  await boss().then((c) => c.send(LOGOS_QUEUE)).catch((error) => console.error(`logos read later (${error instanceof Error ? error.name : "unknown"})`));
 }

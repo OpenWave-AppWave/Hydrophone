@@ -8,7 +8,8 @@ import { addNip, companyNip, createCompany, deleteCompany, nipOwner, nipTaken, u
 import { companyInput, nip as nipInput, parseForm } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { db, withoutQueryValues } from "@/lib/db";
-import { queueAnalyses, type Subject } from "@/lib/queue";
+import { forgetLogo, setLogo } from "@/lib/logo/store";
+import { queueAnalyses, queueLogos, type Subject } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
 import { type Facts, lookupRegistries, openFacts, refreshRegistry, sealFacts } from "@/lib/registry/lookup";
 import { confirmResearch, dismissResearch, startResearch, type WebState } from "@/lib/research/apply";
@@ -63,6 +64,7 @@ export async function saveCompanyAction(companyId: string | null, form: FormData
   );
   if (!saved.ok && "similar" in saved) return { similar: saved.similar };
   if (!saved.ok) return saved.error === "nip_taken" ? { errors: { nip: "nip_taken" }, owner: saved.owner } : { error: saved.error };
+  if (parsed.data.website) await queueLogos();
   revalidatePath("/(app)", "layout");
   return { ok: true, id: saved.id, name: parsed.data.name };
 }
@@ -80,6 +82,37 @@ export async function linkCompanyAction(subject: LeadSubject, companyId: string)
   }
   revalidatePath("/(app)", "layout");
   return { ok: true } as const;
+}
+
+const logoChange = async (companyId: unknown, change: (id: string) => ReturnType<typeof setLogo>) => {
+  const { user } = await requireMember();
+  if (!allow(`logo:${user.id}`, 30, 3_600_000)) return { ok: false, error: "rate_limited" } as const;
+  const id = z.uuid().safeParse(companyId);
+  if (!id.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(change(id.data));
+  if (result.ok) revalidatePath("/(app)", "layout");
+  return result;
+};
+
+/** 018: a member's own logo for the company (FR-011). */
+export async function uploadLogoAction(companyId: string, form: FormData) {
+  return logoChange(companyId, async (id) => {
+    const file = form.get("logo");
+    return file instanceof File ? setLogo(id, Buffer.from(await file.arrayBuffer())) : { ok: false, error: "logo_unsupported" };
+  });
+}
+
+export async function removeLogoAction(companyId: string) {
+  return logoChange(companyId, (id) => setLogo(id, null));
+}
+
+/** The website's logo again, kept up to date from now on. */
+export async function refetchLogoAction(companyId: string) {
+  return logoChange(companyId, async (id) => {
+    await forgetLogo(id);
+    await queueLogos();
+    return { ok: true };
+  });
 }
 
 export async function deleteCompanyAction(companyId: string) {

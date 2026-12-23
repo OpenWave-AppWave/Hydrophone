@@ -6,6 +6,7 @@ import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
+import { logoHash } from "@/lib/logo/store";
 import { type Actor, memberOf } from "@/lib/origin";
 import { type Conn, isForeignKeyViolation, isUniqueViolation, type Tx } from "@/lib/team";
 import type { Subject } from "@/lib/queue";
@@ -65,6 +66,7 @@ export async function getPerson(id: string) {
       title: person.title,
       companyId: person.companyId,
       companyName: company.name,
+      companyLogo: logoHash,
       custom: person.custom,
       updatedAt: person.updatedAt,
     })

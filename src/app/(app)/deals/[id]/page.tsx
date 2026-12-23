@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { CompanyLogo } from "@/components/company-logo";
 import { CreateCompany } from "@/components/create-company";
 import { CrmField } from "@/components/crm-field";
 import { DeleteRecord } from "@/components/delete-record";
@@ -61,7 +62,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
             <StageBadge kind={found.stageKind} tone={toneOf(stages, found.stageId)} label={`${found.pipelineName} · ${found.stageName}`} />
             {amount && <span className="font-medium text-foreground tabular-nums">{amount}</span>}
             {found.companyId && (
-              <Link href={`/companies/${found.companyId}`} className={link}>
+              <Link href={`/companies/${found.companyId}`} className={`${link} inline-flex items-center gap-1.5`}>
+                <CompanyLogo id={found.companyId} name={found.companyName!} logo={found.companyLogo} size={20} />
                 {found.companyName}
               </Link>
             )}

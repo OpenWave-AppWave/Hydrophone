@@ -7,7 +7,9 @@ import { z } from "zod";
 import { CrmField } from "@/components/crm-field";
 import { InlineDetails, inlineKit } from "@/components/inline-details";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { CompanyLogo } from "@/components/company-logo";
 import { DeleteRecord } from "@/components/delete-record";
+import { LogoControls } from "@/components/logo-controls";
 import { PageHeader } from "@/components/page-header";
 import { TasksSection } from "@/components/tasks-section";
 import { Timeline } from "@/components/timeline";
@@ -42,7 +44,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
       <PageHeader
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <BlobAvatar seed={found.id} label={found.name} size={40} />
+            <CompanyLogo id={found.id} name={found.name} logo={found.logo} size={40} />
             <span className="min-w-0 [overflow-wrap:anywhere]">
               <CrmField key={`company:${found.id}:name`} {...props(found, "name", found.name, { editHref })!} />
             </span>
@@ -71,6 +73,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               { field: "phone", display: found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className={`tabular-nums ${link}`}>{found.phone}</a> },
               { field: "city", display: found.city },
               { label: t("companies.fields.nip"), value: found.nip && <span className="tabular-nums">{found.nip}</span> },
+              { label: t("companies.logo.title"), value: <LogoControls companyId={found.id} shown={found.logo !== null} website={found.website !== null} due={found.logoDue} /> },
             ]}
           />
           <ResearchPanel company={found} />
