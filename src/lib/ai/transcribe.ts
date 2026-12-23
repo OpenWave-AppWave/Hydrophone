@@ -34,10 +34,15 @@ export function keyterms(names: string[]) {
   return [...terms];
 }
 
+// Two hours of speech are about 25,000 words, and as many spaces between them.
+const MAX_ENTRIES = 200_000;
+/** Counted before the schema looks at each one: 32 MB can hold millions. */
+const counted = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (((value as { words?: unknown[] } | null)?.words?.length ?? 0) > MAX_ENTRIES ? null : value), schema);
+
 const elevenWord = z.object({ text: z.string(), start: z.number().nullish(), end: z.number().nullish(), type: z.string().nullish(), speaker_id: z.string().max(40).nullish() });
-const elevenAnswer = z.object({ text: z.string(), audio_duration_secs: z.number().nullish(), transcription_id: z.string().max(200).nullish(), words: z.array(elevenWord).nullish() });
+const elevenAnswer = counted(z.object({ text: z.string(), audio_duration_secs: z.number().nullish(), transcription_id: z.string().max(200).nullish(), words: z.array(elevenWord).nullish() }));
 const openrouterWord = z.object({ word: z.string(), start: z.number().nullish(), end: z.number().nullish(), speaker: z.number().int().nullish(), speaker_label: z.string().max(40).nullish() });
-const openrouterAnswer = z.object({ text: z.string(), usage: z.object({ seconds: z.number().nullish() }).nullish(), words: z.array(openrouterWord).nullish() });
+const openrouterAnswer = counted(z.object({ text: z.string(), usage: z.object({ seconds: z.number().nullish() }).nullish(), words: z.array(openrouterWord).nullish() }));
 
 const ms = (seconds: number | null | undefined) => (seconds == null ? null : Math.round(seconds * 1000));
 

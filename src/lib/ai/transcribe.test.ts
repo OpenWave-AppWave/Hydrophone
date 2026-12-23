@@ -87,6 +87,11 @@ describe("diarized transcription (012)", () => {
     expect(timeout).toHaveBeenCalledWith(DIARIZE_TIMEOUT_MS);
   });
 
+  it("refuses an answer with more words than a recording can hold, before looking at each", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({ text: "x", words: Array.from({ length: 200_001 }, () => 0) }));
+    await expect(transcribe({ provider: "elevenlabs", key: "xi" }, "scribe_v3", input, { diarize: true })).rejects.toThrow("bad_response");
+  });
+
   it("OpenRouter: diarize with the verbose answer; numbered speakers become speaker_<n>", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       answer({ text: "Tak. Nie.", words: [{ word: "Tak.", start: 0.1, end: 0.3, speaker: 0, speaker_label: "speaker_0" }, { word: "Nie.", start: 0.5, end: 0.7, speaker: 1 }] }),

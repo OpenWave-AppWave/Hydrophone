@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, test, toast, fillOwnPassword } from "./fixtures";
 
 // Runs against e2e/fake-ai (compose.dev.yaml): keys starting with "bad" are refused, "down" drops the connection,
 // models containing "unknown" and the voice "missing" are not found. The keys are instance-wide, so one serial test.
@@ -31,14 +31,21 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
 
   // Refused and unreachable keys are not stored, and the form says why with the code.
   await openrouter.getByLabel("API key").fill("bad-key-0000000000");
+  await fillOwnPassword(page, openrouter);
   await openrouter.getByRole("button", { name: "Check and save" }).click();
   await expect(openrouter.getByRole("alert")).toHaveText("Not saved: the provider refused the key (invalid_key).");
   await openrouter.getByLabel("API key").fill("down-key-000000000");
+  await fillOwnPassword(page, openrouter);
   await openrouter.getByRole("button", { name: "Check and save" }).click();
   await expect(openrouter.getByRole("alert")).toHaveText("Not saved: the provider could not be reached (unreachable).");
   expect(sql("select count(*) from app_setting where name = 'openrouter';").trim()).toBe("0");
 
   await openrouter.getByLabel("API key").fill(OPENROUTER_KEY);
+  await openrouter.getByLabel("Your Hydrophone password").fill("not-the-right-one");
+  await openrouter.getByRole("button", { name: "Check and save" }).click();
+  await expect(openrouter.getByRole("alert")).toHaveText("The current password is wrong.");
+  expect(sql("select count(*) from app_setting where name = 'openrouter';").trim()).toBe("0");
+  await fillOwnPassword(page, openrouter);
   await openrouter.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "OpenRouter connected.")).toBeVisible();
   await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
@@ -92,6 +99,7 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   // ElevenLabs on the EU host; Scribe transcribes the sample; unknown voices and models are named as such.
   await elevenlabs.getByLabel(/EU data residency/).check();
   await elevenlabs.getByLabel("API key").fill(ELEVENLABS_KEY);
+  await fillOwnPassword(page, elevenlabs);
   await elevenlabs.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "ElevenLabs connected.")).toBeVisible();
   await expect(elevenlabs.getByText("Key …efgh")).toBeVisible();

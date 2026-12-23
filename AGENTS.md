@@ -158,6 +158,8 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Everything in `team.ts` and `system-mail.ts` that ends or gives access, or changes the mail server, takes `lockAccess`
   first in its transaction (shared for new invites and reset links): these steps reach other members' rows.
 - The relay has no cookie: its route asks `stillSignedIn` for the conversation's `sessionId` on every call.
+- Saving a place where data goes (mail server, provider key, GUS key) takes the member's own password: `provePassword` in the
+  action, `stillProven` in the transaction. Removing one does not.
 - An action that waits on the network before it saves a secret passes `SignedIn` (member and session) and asks
   `stillSignedIn` again inside the transaction that saves.
 - Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the

@@ -36,12 +36,17 @@ export function createMember(label: string, name = `${label[0].toUpperCase()}${l
   return member;
 }
 
+const passwords = new WeakMap<Page, string>();
+/** Fills "Your Hydrophone password" in `form` with the password of the member signed in on `page`. */
+export const fillOwnPassword = (page: Page, form: Locator) => form.getByLabel(/^(Your Hydrophone password|Twoje hasło do Hydrophone)$/).fill(passwords.get(page)!);
+
 /** Signs in and, unless a failure is expected, waits until the app has left the sign-in page. */
 export async function signIn(page: Page, member: Pick<Member, "email" | "password">, { path = "/sign-in", expectSuccess = true } = {}) {
   await page.goto(path);
   // Language-independent selectors: the same helper serves Polish and English runs.
   await page.locator("#email").fill(member.email);
   await page.locator("#password").fill(member.password);
+  passwords.set(page, member.password);
   await page.locator('form button[type="submit"]').click();
   if (expectSuccess) await expect(page).not.toHaveURL(/\/sign-in/);
 }

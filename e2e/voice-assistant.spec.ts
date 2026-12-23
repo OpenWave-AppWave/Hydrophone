@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, stageId, tag, test, type Member, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, stageId, tag, test, type Member, wcagViolations, fillOwnPassword } from "./fixtures";
 
 // 014, project "assistant" (playwright.config.ts): after live-voice, with Chromium's fake microphone (a steady tone).
 // It changes the instance-wide AI functions, live minutes and the assistant setting. The member speaks through the fake
@@ -31,6 +31,7 @@ async function member(page: Page, label: string) {
     await page.goto("/integrations");
     const card = page.getByRole("group", { name: "OpenRouter", exact: true });
     await card.getByLabel(/Klucz API|API key/).fill("sk-or-v1-e2e-assistant-0000abcd");
+    await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^(Sprawdź i (zapisz|zastąp)|Check and (save|replace))$/ }).click();
     await expect(card.getByText("Klucz …abcd").or(card.getByText("Key …abcd"))).toBeVisible();
   }

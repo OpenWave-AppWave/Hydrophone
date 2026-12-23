@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast, fillOwnPassword } from "./fixtures";
 
 // Runs in the "voice" project (playwright.config.ts): Chromium's fake microphone, after the providers spec, because both
 // change the instance-wide speech settings. Transcription goes to e2e/fake-ai, which answers "Dzień dobry. Test.".
@@ -23,6 +23,7 @@ async function connectElevenLabs(page: Page) {
   await page.goto("/integrations");
   const card = page.getByRole("group", { name: "ElevenLabs", exact: true });
   await card.getByLabel("API key").fill("xi-e2e-voice-key-0000wxyz");
+  await fillOwnPassword(page, card);
   await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();
   await expect(toast(page, "ElevenLabs connected.")).toBeVisible();
 }
