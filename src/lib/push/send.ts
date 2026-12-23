@@ -234,6 +234,8 @@ export function postPush(url: URL, headers: Record<string, string>, body: Buffer
       resolve(response.statusCode ?? 0);
     },
   );
+  // Without an answer or an error: a server that switches protocols (101) ends in this alone.
+  request.on("close", () => reject(new Error("closed")));
   request.on("error", (error) => reject(signal.aborted ? Object.assign(error, { name: "TimeoutError" }) : error));
   request.end(body);
   return promise;

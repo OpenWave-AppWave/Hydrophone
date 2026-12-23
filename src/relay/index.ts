@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { providerKey } from "@/lib/ai/settings";
 import { liveVoiceSetting, relayAllowed } from "@/lib/live/settings";
+import { clientIp } from "@/lib/rate-limit";
 import { LIMITS } from "@/relay/protocol";
 import { type Deps, serve } from "@/relay/session";
 import { consumeTicket, recordMeasured } from "@/relay/ticket";
@@ -15,10 +16,11 @@ import { relayWeb } from "@/relay/web";
  * browser `server_restart` (1012) so it falls back to batch, then exits.
  */
 export function createRelay({ origin, deps }: { origin: string; deps: Deps }) {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.maxPayload, perMessageDeflate: false, clientTracking: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.maxPayload, perMessageDeflate: false, clientTracking: false, closeTimeout: 2_000 });
   const live = new Set<{ restart(): void }>();
   let open = 0;
   let unauthenticated = 0;
+  const perAddress = new Map<string, number>();
   const server: Server = createServer((request, response) => {
     response.writeHead(request.method === "GET" && request.url === "/health" ? 200 : 404, { "Content-Type": "text/plain" }).end();
   });
@@ -35,23 +37,31 @@ export function createRelay({ origin, deps }: { origin: string; deps: Deps }) {
     if (request.headers.origin !== origin) return refuse(socket, 403, "Forbidden", "origin");
     // SR-012: over the caps the upgrade is refused before it happens (403 with the reason), so no socket is held.
     if (unauthenticated >= LIMITS.maxUnauthenticated || open >= LIMITS.maxSockets) return refuse(socket, 403, "Forbidden", "capacity");
+    const address = clientIp(new Headers({ "x-forwarded-for": String(request.headers["x-forwarded-for"] ?? "") }));
+    // Without a proxy (local runs) every visitor is one address.
+    if (address !== "direct" && (perAddress.get(address) ?? 0) >= LIMITS.maxUnauthenticatedPerAddress) return refuse(socket, 403, "Forbidden", "capacity");
     // Counted only once the upgrade completed: a handshake ws refuses (no key, wrong version) never calls back.
     wss.handleUpgrade(request, socket, head, (ws) => {
       open += 1;
       unauthenticated += 1;
-      let authed = false;
-      const handle = serve(ws, deps, {
-        authenticated() {
-          authed = true;
-          unauthenticated -= 1;
-        },
-        closed() {
-          open -= 1;
-          if (!authed) unauthenticated -= 1;
-          live.delete(handle);
-        },
-      });
+      perAddress.set(address, (perAddress.get(address) ?? 0) + 1);
+      let waiting = true;
+      const settled = () => {
+        if (!waiting) return;
+        waiting = false;
+        unauthenticated -= 1;
+        const left = perAddress.get(address)! - 1;
+        if (left) perAddress.set(address, left);
+        else perAddress.delete(address);
+      };
+      const handle = serve(ws, deps, { authenticated: settled });
       live.add(handle);
+      // Counted until the socket is really gone, not until it was told to close.
+      ws.once("close", () => {
+        open -= 1;
+        settled();
+        live.delete(handle);
+      });
     });
   });
   const restart = () => {

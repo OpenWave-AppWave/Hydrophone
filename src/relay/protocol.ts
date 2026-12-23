@@ -34,7 +34,11 @@ export const LIMITS = {
   windowSeconds: 2,
   authMs: 5_000,
   idleMs: 15_000,
+  // Audio a browser may hold before `ready`, and a little more: it comes on top of the reserved time.
+  backlogSeconds: 15,
   maxUnauthenticated: 20,
+  // Sockets of one visitor that have not shown a ticket yet; a ticket follows the upgrade at once.
+  maxUnauthenticatedPerAddress: 4,
   maxSockets: 50,
   perMember: 2,
   maxBuffered: 256 * 1024,
@@ -46,6 +50,9 @@ export const LIMITS = {
   connectBudget: 16,
   maxQueuedDown: 4 * 1024 * 1024,
   maxDownFrame: 6400,
+  // Function calls held with one response, and the member's turns waiting for web.
+  maxCalls: 16,
+  maxTurnsWaiting: 5,
 } as const;
 
 export const ticketSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
