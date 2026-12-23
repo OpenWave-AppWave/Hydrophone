@@ -262,10 +262,25 @@ test("the service worker shows every push, declarative or unreadable", async ({ 
   await cdp.send("ServiceWorker.enable");
   const registrationId = await registration;
   const declarative = { web_push: 8030, notification: { title: "Task at 14:00", body: "x", navigate: `${origin}/tasks`, tag: "task-sw", lang: "en", silent: false } };
+  // Asking for the shown notifications while one is just being shown makes Chrome drop it (about 1 in 80): asked once,
+  // after the worker is done.
+  const worker = page.context().serviceWorkers()[0];
+  await worker.evaluate(() => {
+    const scope = self as unknown as { registration: ServiceWorkerRegistration; shown: number };
+    const show = scope.registration.showNotification.bind(scope.registration);
+    scope.shown = 0;
+    scope.registration.showNotification = async (...args) => {
+      await show(...args);
+      scope.shown += 1;
+    };
+  });
+  const shown = () => worker.evaluate(() => (self as unknown as { shown: number }).shown);
   const titles = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title).sort());
   // One push at a time: each is checked once its notification is shown.
   await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(declarative) });
-  await expect.poll(titles, { timeout: 20_000 }).toEqual(["Task at 14:00"]);
+  await expect.poll(shown, { timeout: 20_000 }).toBe(1);
+  expect(await titles()).toEqual(["Task at 14:00"]);
   await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: "not json" });
-  await expect.poll(titles, { timeout: 20_000 }).toEqual(["Hydrophone", "Task at 14:00"]);
+  await expect.poll(shown, { timeout: 20_000 }).toBe(2);
+  expect(await titles()).toEqual(["Hydrophone", "Task at 14:00"]);
 });

@@ -16,7 +16,7 @@ import { SIGNALS } from "@/lib/insights/schema";
 import type { Subject } from "@/lib/queue";
 import { recordingRetention } from "@/lib/voice-notes";
 
-const FAILURES = new Set(["invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "bad_response", "invalid_output", "not_configured"]);
+const FAILURES = new Set(["invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "bad_response", "invalid_output", "not_configured", "postponed"]);
 const BADGE = { known: "success", unknown: "neutral", risk: "warning" } as const;
 
 /**

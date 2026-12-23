@@ -169,6 +169,9 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   sign-up: the first member comes from the CLI, the rest by invite.
 - `rate-limit.ts`, `known-device.ts`, `sign-in-guard.ts` and `each-alone.ts` are the same as in ADTsunami. A rate-limit
   key a stranger can choose goes into `PUBLIC_KINDS`; text a stranger typed is the last part of a key.
+- Paid calls a member can start over and over count through `mayStartPaid` (`src/lib/paid.ts`); transcription time is
+  counted in `transcribed_time` from the provider's answer; uploads reserve their place with `reserveRoom`
+  (`src/lib/upload-room.ts`). A new worker job goes through `safely` (`src/worker/safely.ts`): pg-boss stores errors whole.
 - Loops over members or items in the worker run through `eachAlone`: one that fails is logged by code, the rest go on.
 - Password reset by email goes only through `team.ts` (`requestPasswordReset`, `resetPassword`); the public action
   does the lookup and the mail in `after()` so answers do not reveal members. System mail goes only through

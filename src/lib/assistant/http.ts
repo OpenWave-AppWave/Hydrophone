@@ -23,5 +23,6 @@ export async function guard<T>(request: Request, schema: z.ZodType<T>, { limit, 
   if (Number(request.headers.get("content-length") ?? maxBytes + 1) > maxBytes) return { response: fail("too_large", 413) };
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || (id !== undefined && !z.uuid().safeParse(id).success)) return { response: fail("invalid", 400) };
-  return { member, body: parsed.data, id: id ?? "" };
+  // As the store holds it: a uuid in capitals is the same conversation.
+  return { member, body: parsed.data, id: id?.toLowerCase() ?? "" };
 }

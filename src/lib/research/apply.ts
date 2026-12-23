@@ -5,6 +5,7 @@ import { aiConfig } from "@/lib/ai/settings";
 import { nipTaken } from "@/lib/companies";
 import { MAX } from "@/lib/crm-input";
 import { db } from "@/lib/db";
+import { mayStartPaid } from "@/lib/paid";
 import { queueResearch } from "@/lib/queue";
 import { domainOf, failResearch } from "@/lib/research/run";
 import { webSearchOn } from "@/lib/research/settings";
@@ -15,7 +16,7 @@ import { isUniqueViolation } from "@/lib/team";
  * company page, and the member's confirm or dismiss (constitution IV: nothing from the web is written before a confirm,
  * which records the values before and after and who confirmed).
  */
-export type WebState = "queued" | "pending" | "off" | "no_llm" | "no_website";
+export type WebState = "queued" | "pending" | "off" | "no_llm" | "no_website" | "limit";
 // A run whose job was lost (worker down past the queue's expiry) stops blocking new ones after this.
 const STALE = sql`now() - interval '10 minutes'`;
 
@@ -26,6 +27,7 @@ export async function startResearch(companyId: string, memberId: string, locale:
   const [found] = await db.select({ website: company.website }).from(company).where(eq(company.id, companyId));
   const domain = domainOf(found?.website);
   if (!domain) return "no_website";
+  if (!mayStartPaid(memberId)) return "limit";
   let id: string;
   try {
     id = await db.transaction(async (tx) => {

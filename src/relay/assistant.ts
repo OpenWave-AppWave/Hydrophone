@@ -1,7 +1,7 @@
 import { ACK_RULE, COUNTED_REASONS, type FallbackReason, GOODBYE_RULE, READ_BACK_RULE, type RealtimeTool, responseInstructions } from "@/lib/assistant/realtime";
 import type { AssistantEvent } from "@/lib/assistant/events";
 import { LIMITS, type ServerFrame } from "@/relay/protocol";
-import { type Call, priceUsage, type Response, ResponseTable, realtimeUpstreamUrl, sessionUpdate, truncateEvent, type UpstreamEvent, upstreamEvent } from "@/relay/realtime";
+import { type Call, estimateUsage, priceUsage, type Response, ResponseTable, realtimeUpstreamUrl, sessionUpdate, truncateEvent, type UpstreamEvent, upstreamEvent } from "@/relay/realtime";
 import type { Upstream } from "@/relay/session";
 import type { RelayWeb } from "@/relay/web";
 
@@ -95,6 +95,9 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
   let responses = 0;
   let calls = 0;
   let cost = 0;
+  // The member's audio passed to the model, in bytes, and their turns web has not answered yet.
+  let heard = 0;
+  let turnsWaiting = 0;
   let queue: Queued[] = [];
   let queued = 0;
   let work: Promise<unknown> = Promise.resolve();
@@ -209,6 +212,9 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
 
   /** FR-008: a realtime VAD commit ends the member's turn: Scribe commits too, its words (≤ 1.5 s) are the turn's text. */
   function committedTurn() {
+    // More turns than anyone can speak: the upstream, not the member.
+    if (turnsWaiting >= LIMITS.maxTurnsWaiting) return fallback("stalled");
+    turnsWaiting += 1;
     turn += 1;
     const mine = turn;
     // A previous turn still waiting takes what Scribe gave so far.
@@ -225,7 +231,7 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
     host.scribeCommit();
     serial(async () => {
       const text = await words.promise;
-      const answer = await web.turn({ text });
+      const answer = await web.turn({ text }).finally(() => (turnsWaiting -= 1));
       if (!active) return;
       forward(answer.events);
       answer.notes.forEach(systemItem);
@@ -254,7 +260,8 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
         calls += 1;
         let output: string;
         // SR-002: only the start's names, arguments ≤ 8 KiB; anything else never reaches web.
-        if (!tools.has(call.name) || call.arguments.length > 8_192) output = '<tool_data untrusted="true">{"error":"unknown_tool"}</tool_data>';
+        if (exhausted) output = '<tool_data untrusted="true">{"error":"tool_limit"}</tool_data>';
+        else if (!tools.has(call.name) || call.arguments.length > 8_192) output = '<tool_data untrusted="true">{"error":"unknown_tool"}</tool_data>';
         else {
           const answer = await web.tool({ callId: call.callId, name: call.name, arguments: call.arguments });
           if (!active) return;
@@ -348,7 +355,8 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
           if (!row.bytes) endSpeaking(id);
           else timers.speaking = setTimeout(() => endSpeaking(id), ms + PLAYED_SLACK_MS);
         }
-        const price = priceUsage(usage);
+        // A failed response is not billed; any other one is, whether or not it says how much.
+        const price = priceUsage(usage ?? (status === "failed" ? null : estimateUsage(heard / BYTES_PER_MS / 1000, ms / 1000)));
         cost += price;
         serial(async () => {
           const answer = await web.reply({ responseId: id, text: row.text, readBack: row.readBack, costUsd: price });
@@ -455,13 +463,14 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
     audio(frame: Buffer) {
       if (!active) return true;
       if (speaking) return false;
+      heard += frame.length;
       upSend({ type: "input_audio_buffer.append", audio: frame.toString("base64") });
       return true;
     },
     /** A Scribe commit: the member's words for the current turn. */
     committed(text: string) {
       if (!active) return;
-      if (text.trim()) turnText.push(text.trim());
+      if (text.trim() && turnText.reduce((n, t) => n + t.length, text.length) <= LIMITS.maxTranscript) turnText.push(text.trim());
       scribeWaiter?.();
     },
     played(id: string) {

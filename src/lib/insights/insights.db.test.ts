@@ -123,6 +123,15 @@ describe("gatherSources (FR-002)", () => {
     expect(await gatherSources({ type: "deal", id: randomUUID() })).toBeNull();
   });
 
+  it("loads only the newest notes the budget holds and counts the rest", async () => {
+    const dealId = await newDeal("Budget", { withLinks: false });
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push(await addNote(`${i}${"x".repeat(80_000)}`, { dealId }, new Date(Date.now() - (5 - i) * 60_000)));
+    const g = (await gatherSources({ type: "deal", id: dealId }))!;
+    expect([g.sources.map((s) => s.id), g.omitted]).toEqual([ids.slice(3), 3]);
+    expect((await gatherSources({ type: "deal", id: await newDeal("Empty", { withLinks: false }) }))!).toMatchObject({ sources: [], omitted: 0 });
+  });
+
   it("reads a person's notes and the notes of deals where they are the contact (US6)", async () => {
     const dealId = await newDeal("Person scope");
     const onDeal = await addNote(`Notatka szansy ${t}`, { dealId });

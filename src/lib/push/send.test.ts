@@ -1,6 +1,6 @@
 import { createECDH } from "node:crypto";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createTcpServer } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateVapidKeys } from "./crypto";
 import { payload, postPush, pushEndpoint, quiet, sendPush, subscriptionInput, summaryMessage, timedMessage, ttlUntilQuiet } from "./send";
@@ -193,6 +193,16 @@ describe("sendPush", () => {
 });
 
 describe("postPush", () => {
+  it("fails on a server that switches protocols instead of answering", async () => {
+    const server = createTcpServer((socket) => socket.on("error", () => {}).once("data", () => socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      await expect(postPush(new URL(`http://push.invalid:${(server.address() as AddressInfo).port}/x`), {}, Buffer.from("abc"), "127.0.0.1")).rejects.toThrow();
+    } finally {
+      server.close();
+    }
+  });
+
   it("connects to the pinned address and follows no redirect", async () => {
     const seen: string[] = [];
     const server = createServer((req, res) => {

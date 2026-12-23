@@ -48,7 +48,7 @@ const RECORD_PATH: Partial<Record<ProposalView["kind"], string>> = {
   create_task: "/tasks/",
 };
 
-const FAILURES = new Set(["invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "bad_response", "audio_missing"]);
+const FAILURES = new Set(["minutes_used_up", "invalid_key", "quota_exceeded", "no_zdr_endpoint", "unreachable", "timeout", "model_not_found", "rate_limited", "bad_response", "audio_missing"]);
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 /**
