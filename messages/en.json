@@ -1905,7 +1905,8 @@
       "invalid_output": "the model's answer did not have the expected form ({code})",
       "not_configured": "no language model is set up ({code})",
       "http": "the AI provider answered with an error ({code})",
-      "unknown": "something went wrong ({code})"
+      "unknown": "something went wrong ({code})",
+      "postponed": "too many analyses at once; it will run by itself within the hour, or retry now"
     },
     "cite": {
       "sources": "Sources",

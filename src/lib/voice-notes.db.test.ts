@@ -195,6 +195,10 @@ describe("transcription job", () => {
     fetch.mockResolvedValueOnce(answer({ text: "Tak.", audio_duration_secs: 2 }));
     await retryTranscription(id);
     expect(await transcribeVoiceNote(id)).toBe("done");
+    // An answer nobody could read was perhaps paid for: the browser's 4 s count.
+    fetch.mockResolvedValueOnce(answer("no transcript"));
+    expect(await transcribeVoiceNote((await upload({ personId })).id)).toBe("failed");
+    expect((await db.select({ s: transcribedTime.seconds }).from(transcribedTime).where(and(eq(transcribedTime.memberId, actor), eq(transcribedTime.day, day))))[0].s).toBe(6);
   });
 
   it("a refused request fails at once with its code; Retry starts again", async () => {

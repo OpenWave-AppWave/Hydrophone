@@ -48,9 +48,9 @@ export async function queueTranscription(notes: { id: string; conversation: bool
   for (const { id, conversation } of notes) await c.send(conversation ? CONVERSATION_QUEUE : TRANSCRIBE_QUEUE, { noteId: id }, { singletonKey: id });
 }
 
-/** Queues the analysis of a deal or person (012), `after` some seconds; dropped when one already waits (it reads the notes when it runs). */
+/** Queues the analysis of a deal or person (012), `after` some seconds: then under a key of its own, so that a member's own request still finds its place; dropped when one already waits (it reads the notes when it runs). */
 export async function queueAnalysis(subject: Subject, { trigger = "manual", client, after = 0 }: { trigger?: "manual" | "auto"; client?: PgBoss; after?: number } = {}) {
-  await (client ?? (await boss())).send(INSIGHT_QUEUE, { subject, trigger }, { singletonKey: `${subject.type}:${subject.id}`, startAfter: after });
+  await (client ?? (await boss())).send(INSIGHT_QUEUE, { subject, trigger }, { singletonKey: `${after ? "later:" : ""}${subject.type}:${subject.id}`, startAfter: after });
 }
 
 /** 012 (FR-008): analyses cleared because a cited note went; queued again later (sweep) if the queue is down now. */

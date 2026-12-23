@@ -328,6 +328,14 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
     return "failed";
   }
 
+  const spent = async (durationMs: number) => {
+    if (!row.authorId) return;
+    const seconds = Math.ceil(durationMs / 1000);
+    await db
+      .insert(transcribedTime)
+      .values({ memberId: row.authorId, day, seconds })
+      .onConflictDoUpdate({ target: [transcribedTime.memberId, transcribedTime.day], set: { seconds: sql`transcribed_time.seconds + ${seconds}` } });
+  };
   let transcript;
   try {
     const [audio, names] = await Promise.all([conversation ? audioBlob(row.audioPath, row.audioMime) : readAudio(row.audioPath), recentNames()]);
@@ -335,19 +343,15 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
   } catch (error) {
     const code = error instanceof AiError ? error.code : (error as NodeJS.ErrnoException).code === "ENOENT" ? "audio_missing" : null;
     if (!code) throw error;
+    // Given up on here, but perhaps worked on and billed there.
+    if (code === "timeout" || code === "bad_response") await spent(row.durationMs ?? 0);
     const final = claimed.attempts >= MAX_ATTEMPTS || !RETRYABLE.test(code);
     await db.update(note).set({ transcriptStatus: final ? "failed" : "pending", transcriptError: code }).where(eq(note.id, id));
     if (!final) throw error;
     return "failed";
   }
-  if (row.authorId) {
-    // Without the provider's own count: the last word, or what the browser measured, whichever is longer.
-    const seconds = Math.ceil((transcript.durationMs ?? Math.max((transcript.turns?.at(-1)?.end ?? 0) * 1000, row.durationMs ?? 0)) / 1000);
-    await db
-      .insert(transcribedTime)
-      .values({ memberId: row.authorId, day, seconds })
-      .onConflictDoUpdate({ target: [transcribedTime.memberId, transcribedTime.day], set: { seconds: sql`transcribed_time.seconds + ${seconds}` } });
-  }
+  // Without the provider's own count: the last word, or what the browser measured, whichever is longer.
+  await spent(transcript.durationMs ?? Math.max((transcript.turns?.at(-1)?.end ?? 0) * 1000, row.durationMs ?? 0));
   await db
     .update(note)
     .set({

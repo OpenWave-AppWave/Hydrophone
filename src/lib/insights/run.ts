@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { company, note, person, voiceProposal } from "@/db/schema";
 import { chatJson } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
@@ -44,6 +44,10 @@ export async function requestAnalysis(subject: Subject, memberId: string) {
     .returning({ id: note.id });
   return rows.length > 0;
 }
+
+/** An automatic run that waits for the next hour: one cleared by a deletion says so and offers Retry instead of "Analysing…". */
+export const postponed = (subject: Subject) =>
+  db.update(note).set({ extractionStatus: "failed", extractionError: "postponed" }).where(and(whereSubject(subject), eq(note.extractionStatus, "pending"), isNull(note.insight)));
 
 type Outcome = { outcome: "proposed" | "none" | "failed" | "skipped"; cost?: number };
 

@@ -8,12 +8,15 @@ const http = require("node:http");
 
 const REQUEST_TIMEOUT_MS = 75 * 60 * 1000;
 const USUAL_TIMEOUT_MS = 5 * 60 * 1000;
+const DRAIN_MS = 5_000;
 const UPLOADS = /^\/api\/(?:recordings|voice-notes)(?:\?|$)/;
 const createServer = http.createServer;
 http.createServer = function (...args) {
   const server = createServer.apply(this, args);
   server.requestTimeout = REQUEST_TIMEOUT_MS;
-  server.on("request", (request) => {
+  server.on("request", (request, response) => {
+    // Answered before all of it came (no session, too large): the rest is not waited for.
+    response.once("finish", () => setTimeout(() => request.complete || request.destroy(), module.exports.DRAIN_MS).unref());
     if (UPLOADS.test(request.url)) return;
     // Only the sending of the request is timed: an answer may stream for longer.
     const timer = setTimeout(() => request.complete || request.destroy(), module.exports.USUAL_TIMEOUT_MS).unref();
@@ -21,4 +24,4 @@ http.createServer = function (...args) {
   });
   return server;
 };
-module.exports = { REQUEST_TIMEOUT_MS, USUAL_TIMEOUT_MS };
+module.exports = { REQUEST_TIMEOUT_MS, USUAL_TIMEOUT_MS, DRAIN_MS };

@@ -1905,7 +1905,8 @@
       "invalid_output": "odpowiedź modelu nie miała oczekiwanej postaci ({code})",
       "not_configured": "nie skonfigurowano modelu językowego ({code})",
       "http": "dostawca AI odpowiedział błędem ({code})",
-      "unknown": "coś poszło nie tak ({code})"
+      "unknown": "coś poszło nie tak ({code})",
+      "postponed": "za dużo analiz naraz; uruchomi się sama w ciągu godziny, możesz też ponowić od razu"
     },
     "cite": {
       "sources": "Źródła",
