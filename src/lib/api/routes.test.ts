@@ -22,7 +22,7 @@ describe("/api/v1", () => {
       tasks: [...BASE, "assigneeId", "companyId", "dealId", "doneAt", "dueDate", "dueTime", "personId", "title"],
     };
     for (const [name, list] of Object.entries(expected)) for (const path of [`/${name}`, `/${name}/{id}`]) expect(visible(path), path).toEqual([...list].sort());
-    for (const name of ["people", "companies", "deals"]) expect(visible(`/${name}/{id}/timeline`)).toEqual(["at", "authorId", "external", "fromStageId", "id", "kind", "origin.kind", "origin.name", "textTruncated", "toStageId"]);
+    for (const name of ["people", "companies", "deals"]) expect(visible(`/${name}/{id}/timeline`)).toEqual(["at", "authorId", "external", "fromStageId", "id", "kind", "origin.kind", "origin.name", "toStageId"]);
     expect(visible("/members")).toEqual(["active", "id"]);
   });
 

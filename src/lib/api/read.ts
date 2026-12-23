@@ -165,7 +165,7 @@ export const entryOut = z.object({
   from: piiField(text),
   text: piiField(text),
   /** Only the beginning of a long text: ask for fewer entries at once to get more of it. */
-  textTruncated: z.boolean(),
+  textTruncated: piiField(z.boolean()),
 });
 /** Characters of text one page holds at most; each entry gets its share, so `limit=1` gives any text whole. */
 const PAGE_CHARS = 2_000_000;
