@@ -101,6 +101,8 @@ export async function wcagViolations(page: Page) {
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
   );
+  // A refresh right after a save swaps the document's title: for a moment there is none.
+  await expect(page).toHaveTitle(/./);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   return violations;
 }
@@ -120,9 +122,17 @@ export const hitHeight = (control: Locator) =>
  * whose text or posted value (`data-value`) is `option`, like Playwright's `selectOption` did on a native select.
  */
 export async function choose(trigger: Locator, option: string) {
-  await trigger.click();
-  const list = trigger.page().getByRole("listbox");
-  await list.getByRole("option", { name: option, exact: true }).or(list.locator(`[role="option"][data-value="${option}"]`)).first().click();
+  const page = trigger.page();
+  const list = page.getByRole("listbox");
+  const item = list.getByRole("option", { name: option, exact: true }).or(list.locator(`[role="option"][data-value="${option}"]`)).first();
+  // Something that loads above an open list moves it out of view, where the page does not scroll: closed and opened again.
+  await expect(async () => {
+    if (!(await list.isVisible())) await trigger.click();
+    await item.click({ timeout: 5_000 }).catch(async (error: unknown) => {
+      await page.keyboard.press("Escape");
+      throw error;
+    });
+  }).toPass({ timeout: 30_000 });
   // The list closes; an inline select may save at once and take its trigger with it.
   await expect(list).toBeHidden();
 }
