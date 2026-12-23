@@ -808,7 +808,8 @@
     "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
     "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one.",
     "record_newer": "Someone changed this record after the form was opened. Copy your changes, reload the page and enter them again.",
-    "paid_used_up": "Today's limit of 100 repeated AI reads, company research runs and AI tests is used up. It comes back at midnight."
+    "paid_used_up": "Today's limit of 100 repeated AI reads, company research runs and AI tests is used up. It comes back at midnight.",
+    "lead_changed": "This person or deal has a company by now, or is gone. Refresh the page."
   },
   "offline": {
     "title": "You are offline",
@@ -999,6 +1000,20 @@
       },
       "newTab": "(opens in a new tab)",
       "nipChanged": "The company got a NIP in the meantime. Reload the page."
+    },
+    "lead": {
+      "create": "Create company",
+      "title": "New company",
+      "linkContact": "Link the contact's company: {name}",
+      "similar": "This company may already be here",
+      "link": "Link this one",
+      "linkNamed": "Link this one: {name}",
+      "anyway": "Create anyway",
+      "created": "Added and linked: {name}",
+      "linked": "Linked: {name}",
+      "forPerson": "Saving also links {person}{deals, plural, =0 {} one { and # open deal} other { and # open deals}}.",
+      "forDeal": "Saving also links this deal.",
+      "forContact": "Saving also links this deal and its contact, {person}{deals, plural, =0 {} one {, and # more open deal of theirs} other {, and # more open deals of theirs}}."
     }
   },
   "notes": {

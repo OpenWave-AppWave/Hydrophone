@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { CreateCompany } from "@/components/create-company";
 import { CrmField } from "@/components/crm-field";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { DeleteRecord } from "@/components/delete-record";
@@ -83,7 +84,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
             { field: "email", display: found.email && <a href={`mailto:${found.email}`} className="underline-offset-4 hover:underline">{found.email}</a> },
             { field: "phone", display: found.phone && <a href={`tel:${found.phone.replace(/[^\d+]/g, "")}`} className="tabular-nums underline-offset-4 hover:underline">{found.phone}</a> },
             { field: "title", display: found.title },
-            { field: "companyId", display: companyLink, extra: { currentLabel: found.companyName ?? undefined } },
+            { field: "companyId", display: companyLink, extra: { currentLabel: found.companyName ?? undefined }, after: !found.companyId && <CreateCompany subject={{ type: "person", id: found.id }} /> },
           ]}
         />
         <DealsSection parent={{ personId: found.id }} />

@@ -16,6 +16,8 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
 
 **CRM**
 - Osoby, firmy, szanse i zadania, każde z osią czasu: notatki, notatki głosowe i zmiany.
+- Lead bez firmy: utworzysz ją na miejscu, z wpisaną nazwą i stroną internetową. Trafia do osoby i jej otwartych szans,
+  a firmę, którą już masz, aplikacja podpowiada najpierw.
 - Lejki szans na tablicy albo na liście, kilka lejków i własne etapy. Etapy wygranej i przegranej zamykają szansę.
   Usunięcie etapu albo archiwizacja lejka przenosi jego szanse i zachowuje ich historię.
 - Własne pola osób, firm, szans i zadań: tekst, liczba, kwota, data, wybór jednej i wielu opcji, adres strony,
