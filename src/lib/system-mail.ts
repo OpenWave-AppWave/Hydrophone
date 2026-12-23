@@ -35,8 +35,14 @@ export async function smtpStatus() {
     .leftJoin(user, eq(user.id, appSetting.updatedById))
     .where(eq(appSetting.name, NAME));
   if (!row) return null;
-  const { host, port, username, fromEmail, fromName, trusted } = JSON.parse(row.value) as Stored;
-  return { host, port, username, fromEmail, fromName, trusted: trusted === true, updatedAt: row.updatedAt, updatedBy: row.updatedBy, updatedById: row.updatedById };
+  const { host, port, username, fromEmail, fromName, password, trusted } = JSON.parse(row.value) as Stored;
+  let readable = true;
+  try {
+    decryptSecret(password, AAD);
+  } catch {
+    readable = false; // ENCRYPTION_KEYS changed
+  }
+  return { host, port, username, fromEmail, fromName, readable, trusted: trusted === true, updatedAt: row.updatedAt, updatedBy: row.updatedBy, updatedById: row.updatedById };
 }
 
 /** A server is saved, but nobody answers for it now: mail that can wait does, until somebody confirms it. */

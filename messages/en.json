@@ -363,6 +363,8 @@
       "intro": "The server Hydrophone sends its own mail through: password reset links and invites. Use a transactional service (Postmark, Amazon SES, Brevo, Mailgun) or a mailbox meant for it.",
       "on": "Set up",
       "off": "Not set up: password reset and invites by email are off",
+      "broken": "Not working",
+      "unreadable": "The saved password cannot be read, so system mail is not sent. Enter it again.",
       "fields": {
         "host": "SMTP server",
         "port": "Port",
@@ -377,11 +379,13 @@
       "saved": "Signed in to the server and saved.",
       "removed": "Removed. Password reset and invites by email are off.",
       "remove": "Remove",
+      "removeNamed": "Remove the system mail server",
       "connection": "Not saved: {reason}.",
       "invalid": "Check the field “{field}”.",
       "test": {
         "send": "Send me a test",
         "sent": "Test sent to {email}.",
+        "failed": "The test was not sent: {reason}.",
         "subject": "Hydrophone test message",
         "body": "This is a test from Hydrophone. System mail (password reset links, invites) goes out through this server.",
         "heading": "System mail works",
@@ -419,11 +423,10 @@
         "elevenlabs": "Transcription (Scribe) and voices with the best Polish quality. ElevenLabs keeps requests in its logs (zero retention is for Enterprise plans only); Hydrophone deletes each transcript from its history once saved."
       },
       "status": {
-        "connected": "Connected",
-        "missing": "Not connected",
-        "unreadable": "Key unreadable, paste it again"
+        "saved": "Saved: ••••{last4}",
+        "missing": "Not connected"
       },
-      "keyEnding": "Key …{last4}",
+      "unreadable": "The saved key cannot be read, so it does not work. Save it again.",
       "credit": "Limit {limit}, used {usage} (at the last check)",
       "creditNoLimit": "No limit, used {usage} (at the last check)",
       "key": "API key",
@@ -436,6 +439,7 @@
       "keySaved": "{provider} connected.",
       "notSaved": "Not saved: {reason} ({code}).",
       "remove": "Remove key",
+      "removeNamed": "Remove key: {provider}",
       "removeTitle": "Remove the {provider} key?",
       "removeBody": "Functions that use {provider} stop working until a key is saved again. The provider keeps the key itself: revoke it there if it should stop working everywhere.",
       "removed": "{provider} key removed.",
@@ -2362,5 +2366,10 @@
     "home": "Go to Hydrophone",
     "onlyYours": "Connect only if you started this yourself in {client} just now. If someone sent you this link, cancel.",
     "untilHour": "It works for about an hour. It never touches settings or the team."
+  },
+  "replaceable": {
+    "change": "Change",
+    "changeFor": "Change: {name}",
+    "cancel": "Cancel"
   }
 }

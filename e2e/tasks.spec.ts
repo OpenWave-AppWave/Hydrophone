@@ -1,4 +1,4 @@
-import { choose, createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast, type Member } from "./fixtures";
+import { choose, createMember, expect, newUserPage, pipelineId, signIn, sql, stageId, tag, test, toast, type Member, openSaved } from "./fixtures";
 import { compose, decodedBody, inbox } from "./mail";
 
 // "Today" is a calendar day in Europe/Warsaw, as in the app.
@@ -135,6 +135,7 @@ test("the morning email: one per member and day with only their tasks, none when
   await signIn(page, admin);
   await page.goto("/integrations");
   const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
+  await openSaved(smtp);
   await smtp.getByLabel("SMTP server").fill("greenmail");
   await smtp.getByLabel("Port").fill("3465");
   await smtp.getByLabel("Login").fill("jan");
@@ -142,7 +143,7 @@ test("the morning email: one per member and day with only their tasks, none when
   await smtp.getByLabel("Your Hydrophone password").fill(admin.password);
   await smtp.getByLabel("Sender address").fill("no-reply@hydrophone.test");
   await smtp.getByRole("button", { name: "Test and save" }).click();
-  await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();
+  await expect(toast(page, "Signed in to the server and saved.")).toBeVisible();
 
   const t = tag();
   const anna = createMember("remind-anna");

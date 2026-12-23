@@ -40,7 +40,7 @@ async function connectKey(page: Page, key: string) {
   await card.getByLabel(/Klucz API|API key/).fill(key);
   await fillOwnPassword(page, card);
   await card.getByRole("button", { name: /^(Sprawdź i (zapisz|zastąp)|Check and (save|replace))$/ }).click();
-  await expect(card.getByText(`Klucz …${key.slice(-4)}`)).toBeVisible();
+  await expect(card.getByText(`••••${key.slice(-4)}`)).toBeVisible();
   currentKey = key;
 }
 const KEY = "sk-or-v1-e2e-realtime-0000rt15";

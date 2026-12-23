@@ -40,6 +40,15 @@ const passwords = new WeakMap<Page, string>();
 /** Fills "Your Hydrophone password" in `form` with the password of the member signed in on `page`. */
 export const fillOwnPassword = (page: Page, form: Locator) => form.getByLabel(/^(Your Hydrophone password|Twoje hasło do Hydrophone)$/).fill(passwords.get(page)!);
 
+/** Opens the form of something there is one of (a provider's key, the mail server): a saved one shows no field. */
+export async function openSaved(card: Locator) {
+  const change = card.getByRole("button", { name: /^(Change|Zmień): / });
+  await expect(async () => {
+    if (await change.isVisible()) await change.click({ timeout: 1_000 });
+    await expect(card.locator('input[type="password"]').first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** Signs in and, unless a failure is expected, waits until the app has left the sign-in page. */
 export async function signIn(page: Page, member: Pick<Member, "email" | "password">, { path = "/sign-in", expectSuccess = true } = {}) {
   await page.goto(path);

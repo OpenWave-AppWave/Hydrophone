@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, type Member, sql, signIn, stageId, tag, test, toast, wcagViolations, fillOwnPassword } from "./fixtures";
+import { createMember, expect, FAKE_AI, type Member, sql, signIn, stageId, tag, test, toast, wcagViolations, fillOwnPassword, openSaved } from "./fixtures";
 
 // Runs in the "live-voice" project (playwright.config.ts): after voice-crm, with Chromium's fake microphone (a steady
 // tone), because it changes the instance-wide speech settings and the live minutes. The fake realtime sockets in
@@ -31,6 +31,7 @@ async function connect(page: Page, openrouter = "sk-or-v1-e2e-live-key-0000abcd"
     ["OpenRouter", openrouter, "OpenRouter connected."],
   ]) {
     const card = page.getByRole("group", { name, exact: true });
+    await openSaved(card);
     await card.getByLabel(/API key/).fill(key);
     await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();

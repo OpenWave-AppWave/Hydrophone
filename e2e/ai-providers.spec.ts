@@ -48,10 +48,20 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await fillOwnPassword(page, openrouter);
   await openrouter.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "OpenRouter connected.")).toBeVisible();
-  await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(openrouter.getByText("Key …abcd")).toBeVisible();
+  await expect(openrouter.getByText("Saved: ••••abcd")).toBeVisible();
   await expect(openrouter.getByText("Limit $25.00, used $3.75 (at the last check)")).toBeVisible();
+  // Saved: no field until "Change", which starts empty again after "Cancel".
+  await expect(openrouter.locator("input")).toHaveCount(0);
+  const change = openrouter.getByRole("button", { name: "Change: OpenRouter" });
+  await expect(change).toBeFocused();
+  await change.press("Enter");
+  await expect(openrouter.getByLabel("New API key")).toBeFocused();
+  await openrouter.getByLabel("New API key").fill("typed-and-left");
+  await openrouter.getByRole("button", { name: "Cancel" }).click();
+  await expect(change).toBeFocused();
+  await change.click();
   await expect(openrouter.getByLabel("New API key")).toHaveValue("");
+  await openrouter.getByRole("button", { name: "Cancel" }).click();
 
   // Only OpenRouter connected: ElevenLabs cannot be picked, and the functions set to it are not configured.
   const sttProvider = fn(page, STT).getByLabel("Provider");
@@ -102,7 +112,7 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await fillOwnPassword(page, elevenlabs);
   await elevenlabs.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "ElevenLabs connected.")).toBeVisible();
-  await expect(elevenlabs.getByText("Key …efgh")).toBeVisible();
+  await expect(elevenlabs.getByText("Saved: ••••efgh")).toBeVisible();
   await expect(elevenlabs.getByText("EU data residency", { exact: true })).toBeVisible();
   await choose(sttProvider, "elevenlabs");
   await expect(fn(page, STT).getByLabel("Model")).toHaveValue("scribe_v3");
@@ -117,7 +127,7 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await expect(toast(page, "Functions saved.")).toBeVisible();
 
   // Removing a key (confirmed) leaves the functions that use it not configured.
-  await elevenlabs.getByRole("button", { name: "Remove key" }).click();
+  await elevenlabs.getByRole("button", { name: "Remove key: ElevenLabs" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove key" }).click();
   await expect(toast(page, "ElevenLabs key removed.")).toBeVisible();
   await expect(elevenlabs.getByText("Not connected")).toBeVisible();

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast, fillOwnPassword } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast, fillOwnPassword, openSaved } from "./fixtures";
 
 // Runs in the "voice-crm" project (playwright.config.ts): after the voice notes spec, with Chromium's fake microphone,
 // because it changes the instance-wide speech and AI settings. The fake STT model id picks the transcript and the fake
@@ -20,6 +20,7 @@ async function connect(page: Page) {
     ["OpenRouter", "sk-or-v1-e2e-crm-key-0000abcd", "OpenRouter connected."],
   ]) {
     const card = page.getByRole("group", { name, exact: true });
+    await openSaved(card);
     await card.getByLabel(/API key/).fill(key);
     await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();

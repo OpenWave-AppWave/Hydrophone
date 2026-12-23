@@ -2,21 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { Replaceable } from "@/components/replaceable";
 import { useToast } from "@/components/toast";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -24,22 +14,66 @@ import { AI_FUNCTIONS, type AiFunction, type AiFunctions, type AiProvider, SUGGE
 import { runLong } from "@/lib/run-long";
 import { removeAiKeyAction, removeGusKeyAction, saveAiFunctionsAction } from "./actions";
 import { Select } from "@/components/ui/select";
+import { ConfirmEnd } from "./api-keys";
 
 type KeyState = "connected" | "missing" | "unreadable";
 const BADGE = { connected: "success", missing: "neutral", unreadable: "warning" } as const;
 const PRICING: Record<AiProvider, string> = { openrouter: "https://openrouter.ai/models", elevenlabs: "https://elevenlabs.io/pricing/api" };
 const TAP = "max-md:h-11";
 
-export function KeyBadge({ state }: { state: KeyState }) {
+export function KeyBadge({ state, last4 = "" }: { state: KeyState; last4?: string }) {
   const t = useTranslations("integrations.ai.status");
-  return <Badge variant={BADGE[state]}>{t(state)}</Badge>;
+  return <Badge variant={BADGE[state]}>{state === "missing" ? t("missing") : t("saved", { last4 })}</Badge>;
+}
+
+/** Why a saved key or password does not work now. */
+export function NotWorking({ children }: { children: ReactNode }) {
+  return <p className="mt-2 bg-warning/10 px-3 py-2 text-sm text-warning">{children}</p>;
+}
+
+type Provider = AiProvider | "gus";
+
+function useProviderName(provider: Provider) {
+  const t = useTranslations("integrations");
+  return provider === "gus" ? t("research.gus.name") : t(`ai.providers.${provider}`);
+}
+
+/** A provider's one key: `children` is what the page knows of the saved one, the form opens on "Change". */
+export function ProviderKey({ provider, state, eu = false, children }: { provider: Provider; state: KeyState; eu?: boolean; children?: ReactNode }) {
+  const t = useTranslations();
+  const toast = useToast();
+  const router = useRouter();
+  const name = useProviderName(provider);
+  return (
+    <Replaceable
+      name={name}
+      saved={state !== "missing"}
+      attention={state === "unreadable"}
+      summary={children}
+      actions={
+        <ConfirmEnd
+          label={t("integrations.ai.remove")}
+          ariaLabel={t("integrations.ai.removeNamed", { provider: name })}
+          title={t("integrations.ai.removeTitle", { provider: name })}
+          body={provider === "gus" ? t("integrations.research.gus.removeBody") : t("integrations.ai.removeBody", { provider: name })}
+          confirm={t("integrations.ai.remove")}
+          onConfirm={async () => {
+            const result = provider === "gus" ? await removeGusKeyAction() : await removeAiKeyAction(provider);
+            toast(result.ok ? { title: t("integrations.ai.removed", { provider: name }) } : { variant: "error", title: t(`errors.${result.error}`) });
+            router.refresh();
+          }}
+        />
+      }
+    >
+      {({ done, cancel }) => <KeyForm provider={provider} name={name} state={state} eu={eu} done={done} cancel={cancel} />}
+    </Replaceable>
+  );
 }
 
 /**
- * A provider's key: checked by the server with a read-only call (GUS: a login, 013), then stored encrypted; only its
- * last four show.
+ * Checked by the server with a read-only call (GUS: a login, 013), then stored encrypted; only its last four show.
  */
-export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiProvider | "gus"; state: KeyState; eu?: boolean }) {
+function KeyForm({ provider, name, state, eu, done, cancel }: { provider: Provider; name: string; state: KeyState; eu: boolean; done: () => void; cancel: (disabled?: boolean) => ReactNode }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -50,7 +84,6 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const gus = provider === "gus";
-  const name = gus ? t("integrations.research.gus.name") : t(`integrations.ai.providers.${provider}`);
   const id = `ai-key-${provider}`;
 
   return (
@@ -63,9 +96,8 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
           setError(undefined);
           const result = gus ? await runLong("saveGusKey", key, own) : await runLong("saveAiKey", { provider, key, ...(provider === "elevenlabs" && { eu: region }) }, own);
           if (result.ok) {
-            setKey("");
-            setOwn("");
             toast({ title: t("integrations.ai.keySaved", { provider: name }) });
+            done();
             return router.refresh();
           }
           const { error } = result;
@@ -96,52 +128,13 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
       )}
       <Field id={`${id}-own`} type="password" label={t("team.ownPassword")} required maxLength={1024} value={own} onChange={(e) => setOwn(e.target.value)} autoComplete="current-password" className={TAP} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant={state === "connected" ? "secondary" : "default"} pending={pending} className={TAP}>
+        <Button type="submit" pending={pending}>
           {t(state === "connected" ? "integrations.ai.replaceKey" : "integrations.ai.saveKey")}
         </Button>
-        {state !== "missing" && <RemoveKey provider={provider} name={name} disabled={pending} />}
+        {cancel(pending)}
       </div>
       {error && <FormMessage error={error} />}
     </form>
-  );
-}
-
-function RemoveKey({ provider, name, disabled }: { provider: AiProvider | "gus"; name: string; disabled: boolean }) {
-  const t = useTranslations();
-  const toast = useToast();
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button type="button" variant="ghost" className={`text-destructive ${TAP}`} disabled={disabled}>
-          {t("integrations.ai.remove")}
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("integrations.ai.removeTitle", { provider: name })}</AlertDialogTitle>
-          <AlertDialogDescription>{provider === "gus" ? t("integrations.research.gus.removeBody") : t("integrations.ai.removeBody", { provider: name })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={pending}
-            onClick={(event) => {
-              event.preventDefault();
-              startTransition(async () => {
-                const result = provider === "gus" ? await removeGusKeyAction() : await removeAiKeyAction(provider);
-                toast(result.ok ? { title: t("integrations.ai.removed", { provider: name }) } : { variant: "error", title: t(`errors.${result.error}`) });
-                router.refresh();
-              });
-            }}
-          >
-            {t("integrations.ai.remove")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }
 

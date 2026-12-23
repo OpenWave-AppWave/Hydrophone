@@ -33,7 +33,7 @@ async function member(page: Page, label: string) {
     await card.getByLabel(/Klucz API|API key/).fill("sk-or-v1-e2e-assistant-0000abcd");
     await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^(Sprawdź i (zapisz|zastąp)|Check and (save|replace))$/ }).click();
-    await expect(card.getByText("Klucz …abcd").or(card.getByText("Key …abcd"))).toBeVisible();
+    await expect(card.getByText("••••abcd")).toBeVisible();
   }
   return m;
 }

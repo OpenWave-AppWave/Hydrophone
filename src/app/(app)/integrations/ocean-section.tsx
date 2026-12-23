@@ -121,7 +121,7 @@ function Connected({ name, connection }: { name: string; connection: ConnectionR
         </Button>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button type="button" variant="ghost" disabled={pending} aria-label={t("disconnectNamed", { name })} className={TAP}>
+            <Button type="button" variant="destructive-ghost" disabled={pending} aria-label={t("disconnectNamed", { name })} className={TAP}>
               {t("disconnect")}
             </Button>
           </AlertDialogTrigger>
