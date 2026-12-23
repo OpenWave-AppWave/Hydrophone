@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
-import { TasksThatStay } from "@/components/delete-record";
+import { WhatStays } from "@/components/delete-record";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -20,7 +20,7 @@ import type { Erasure } from "@/lib/connect/proposals";
 import { dismissProposalAction, eraseHereAction } from "./actions";
 
 /** 017 (FR-025): what another app sent was deleted there: here too, or does it stay? */
-export function ErasureCard({ item: { id, app, what, name, sentAs, tasks } }: { item: Erasure }) {
+export function ErasureCard({ item: { id, app, what, name, sentAs, stays } }: { item: Erasure }) {
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
@@ -45,7 +45,7 @@ export function ErasureCard({ item: { id, app, what, name, sentAs, tasks } }: { 
               <AlertDialogTitle>{t(what === "person" ? "people.deleteTitle" : "received.deleteTitle", { name })}</AlertDialogTitle>
               <AlertDialogDescription>{t(what === "person" ? "people.deleteBody" : "received.deleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
-            <TasksThatStay titles={tasks} />
+            <WhatStays {...stays} />
             <AlertDialogFooter>
               <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={() => decide(eraseHereAction, t(what === "person" ? "people.deleted" : "received.deleted", { name }))}>

@@ -416,7 +416,11 @@ export function InlineField({
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             checked={checked}
-            onChange={(e) => send({ [k]: e.target.checked ? "true" : "" }, e.target.checked ? "true" : "", false)}
+            onChange={(e) => {
+              // No editor was opened: what it replaces is what is shown now, or what the save before it stored.
+              if (!pending) from.current = base;
+              send({ [k]: e.target.checked ? "true" : "" }, e.target.checked ? "true" : "", false);
+            }}
             className="size-4 cursor-pointer accent-[var(--brand-ink)]"
           />
         </label>

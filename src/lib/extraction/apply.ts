@@ -201,20 +201,26 @@ const outdated = (shown: Record<string, string> | undefined, form: Record<string
   Boolean(shown) && !sink.touched.some((t) => t.changed && t.id === id) && Object.entries(shown!).some(([field, value]) => (form[field] ?? "") !== value);
 
 /** After a refusal because the record changed: its present values, so the next look at the proposal shows them. */
-async function showPresent(id: string) {
-  const [row] = await db.select().from(voiceProposal).where(eq(voiceProposal.id, id));
-  const type = row && TARGET_TYPE[row.kind];
-  if (!type) return;
-  const present = async (record: string, before: Record<string, string>) => {
-    const form = (await currentValues(db, type, record))?.form ?? {};
-    return Object.fromEntries(Object.keys(before).map((f) => [f, form[f] ?? ""]));
-  };
-  const payload = row.payload as Payload;
-  const candidates = row.candidates as Candidates | null;
-  if (payload.before && row.targetId) payload.before = await present(row.targetId, payload.before);
-  for (const option of candidates?.target?.options ?? []) if (option.before) option.before = await present(option.id, option.before);
-  await db.update(voiceProposal).set({ payload, candidates }).where(eq(voiceProposal.id, id));
-}
+const showPresent = (id: string) =>
+  db.transaction(async (tx) => {
+    // Locked: a deletion that takes a person's name out of the proposal must not be overwritten.
+    const [row] = await tx.select().from(voiceProposal).where(and(eq(voiceProposal.id, id), eq(voiceProposal.status, "failed"))).for("update");
+    const type = row && TARGET_TYPE[row.kind];
+    if (!type) return;
+    const payload = row.payload as Payload;
+    const candidates = row.candidates as Candidates | null;
+    const present = async (record: string, before: Record<string, string>) => {
+      const form = (await currentValues(tx, type, record))?.form ?? {};
+      if ("companyId" in before && form.companyId) {
+        const [now] = await tx.select({ name: company.name }).from(company).where(eq(company.id, form.companyId));
+        if (now) (payload.labels ??= {})[form.companyId] = now.name;
+      }
+      return Object.fromEntries(Object.keys(before).map((f) => [f, form[f] ?? ""]));
+    };
+    if (payload.before && row.targetId) payload.before = await present(row.targetId, payload.before);
+    for (const option of candidates?.target?.options ?? []) if (option.before) option.before = await present(option.id, option.before);
+    await tx.update(voiceProposal).set({ payload, candidates }).where(eq(voiceProposal.id, id));
+  });
 
 /**
  * Writes one proposal (017: also one of an AI client, with its origin); `target` set on a create means the member picked an existing record instead. Created records

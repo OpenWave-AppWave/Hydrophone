@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, ilike, or, type SQL, sql, TransactionRollbackError } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql, TransactionRollbackError } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { company, deal, externalRef, person, savedView, voiceChange } from "@/db/schema";
+import { company, deal, externalRef, person, savedView, task, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
@@ -166,14 +166,28 @@ async function forgetInTitles(tx: Tx, personId: string, held: Held) {
 
 /** Saved views that look for the person: the filter goes, and their name leaves the view's own name. */
 async function forgetInViews(tx: Tx, held: Held) {
-  const names = [held.email, fullName(held), held.lastName];
-  for (const view of await tx.select({ id: savedView.id, name: savedView.name, config: savedView.config }).from(savedView).orderBy(savedView.id).for("update")) {
-    const filters = view.config.filters.filter(({ value }) => typeof value !== "string" || (without(value, names) === value && !holdsPhone(value, held.phone)));
+  // A first name alone is a common word, and so is a last name others here have: neither tells of this person.
+  const others = held.lastName && (await tx.select({ id: person.id }).from(person).where(eq(sql`lower(${person.lastName})`, held.lastName.toLowerCase())).limit(1)).length;
+  const names = held.lastName ? [fullName(held), others ? null : held.lastName] : [];
+  for (const view of await tx.select({ id: savedView.id, name: savedView.name, entity: savedView.entity, config: savedView.config }).from(savedView).orderBy(savedView.id).for("update")) {
+    const filters = view.config.filters.filter(({ field, value }) => typeof value !== "string" || (without(value, [held.email, ...(view.entity === "person" && field === "name" ? names : [])]) === value && !holdsPhone(value, held.phone)));
     // Two views of a list cannot have one name.
-    const name = without(view.name, names) === view.name && !holdsPhone(view.name, held.phone) ? view.name : `${ERASED_NAME} (${view.id.slice(0, 8)})`;
+    const name = without(view.name, [held.email, ...names]) === view.name && !holdsPhone(view.name, held.phone) ? view.name : `${ERASED_NAME} (${view.id.slice(0, 8)})`;
     if (name !== view.name || filters.length < view.config.filters.length) await tx.update(savedView).set({ name, config: { ...view.config, filters }, updatedAt: new Date() }).where(eq(savedView.id, view.id));
   }
 }
+
+const STAYS_SHOWN = 20;
+/** Titles of the open tasks and deals a person's deletion leaves behind, for its dialog; `more`: how many are not listed. */
+export async function staysWithout(personId: string) {
+  const rows = await db
+    .select({ title: task.title })
+    .from(task)
+    .where(and(eq(task.personId, personId), isNull(task.doneAt)))
+    .unionAll(db.select({ title: deal.title }).from(deal).where(eq(deal.personId, personId)));
+  return { titles: rows.slice(0, STAYS_SHOWN).map((r) => r.title), more: Math.max(0, rows.length - STAYS_SHOWN) };
+}
+export type Stays = Awaited<ReturnType<typeof staysWithout>>;
 
 /** Final; the person's notes and done tasks go with them, open tasks stay unlinked. `purged` collects the analyses that cited the person's notes (012), for the caller to queue. `allowed`: asked under the person's lock; false leaves them. */
 export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) => Promise<boolean>) {
@@ -182,6 +196,8 @@ export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) 
     const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone }).from(person).where(eq(person.id, id)).for("update");
     if (allowed && !(await allowed(tx))) tx.rollback();
     if (held) await forgetInTitles(tx, id, held);
+    // Titles a member corrected before deleting the person: the dialog shows only the ones they have now.
+    for (const table of [task, deal]) await tx.delete(voiceChange).where(and(eq(voiceChange.field, "title"), inArray(voiceChange.recordId, tx.select({ id: table.id }).from(table).where(eq(table.personId, id)))));
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.

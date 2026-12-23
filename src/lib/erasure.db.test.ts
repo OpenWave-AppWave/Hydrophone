@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, expect, it } from "vitest";
-import { appConnection, company, deal, externalRef, note, oceanProposal, person, savedView, task, voiceProposal } from "@/db/schema";
+import { appConnection, company, deal, externalRef, note, oceanProposal, person, savedView, task, voiceChange, voiceProposal } from "@/db/schema";
 import { personInput } from "@/lib/crm-input";
 import { db } from "@/lib/db";
 import { saveForm } from "@/lib/inline-edit";
 import { unknownSignals } from "@/lib/insights/schema";
-import { deletePerson, updatePerson } from "@/lib/people";
+import { deletePerson, staysWithout, updatePerson } from "@/lib/people";
 import { createMember } from "@/lib/team";
 import { sales } from "@/test/sales";
 
@@ -17,6 +17,8 @@ afterAll(() => db.$client.end());
  * leak: a new table or column that keeps a copy has to be cleared by `deletePerson`, or explained here.
  */
 const STAYS = [
+  // Deals a member named; the dialog lists them. Those another app sent are renamed.
+  "deal.title",
   // The text of notes on other records; the dialog says so.
   "note.body",
   // Open tasks; the dialog lists them.
@@ -41,6 +43,9 @@ it("a deleted person is nowhere in the database but where the dialog says", asyn
 
   const newDeal = async (title: string, personId: string | null) => (await db.insert(deal).values({ title, pipelineId: st.id, stageId: st.lead, currency: "PLN", personId }).returning({ id: deal.id }))[0].id;
   const [named, reached, other] = [await newDeal(`Oferta: ${name}`, id), await newDeal(`${email}, ${digits.slice(0, 3)}-${digits.slice(3)}`, id), await newDeal("Inna szansa", null)];
+  // Named by a member, and one whose title was corrected before: its history keeps no name.
+  await newDeal(`Umowa ${name}`, id);
+  const corrected = await newDeal("Umowa z klientką", id);
   const connectionId = randomUUID();
   await db.insert(appConnection).values({ id: connectionId, app: "adtsunami", baseUrl: "https://ads.example", state: "closed" });
   for (const dealId of [named, reached]) {
@@ -68,8 +73,11 @@ it("a deleted person is nowhere in the database but where the dialog says", asyn
   await db.insert(voiceProposal).values((["applied", "skipped", "proposed"] as const).map((status, position) => ({ noteId: analysis, position, status, kind: "create_task" as const, payload: { values: { title: `Zadzwonić do ${name}` }, why: `${name} prosi`, labels: {} } })));
   await db.insert(oceanProposal).values({ source: "mcp", sourceId: randomUUID(), sourceName: "Claude", kind: "update_person", subjectType: "person", subjectId: id, params: { values: { lastName: last } }, expiresAt: new Date(Date.now() + 86_400_000) });
   await db.insert(task).values([{ title: `Wysłać umowę: ${name}`, personId: id }, { title: `Zrobione dla ${name}`, personId: id, doneAt: new Date() }]);
+  const [{ id: open }] = await db.insert(task).values({ title: "Zadzwonić do klientki", personId: id }).returning({ id: task.id });
+  await db.insert(voiceChange).values([{ recordType: "task", recordId: open, field: "title", before: `Zadzwonić do ${name}`, after: "Zadzwonić do klientki", source: "inline" }, { recordType: "deal", recordId: corrected, field: "title", before: `Umowa ${name}`, after: "Umowa z klientką", source: "inline" }]);
+  expect(await staysWithout(id)).toMatchObject({ titles: expect.arrayContaining([`Wysłać umowę: ${name}`, `Umowa ${name}`]), more: 0 });
   const view = (label: string, filters: unknown[]) => ({ entity: "person" as const, name: label, ownerId: member.userId, shared: true, config: { columns: [], sort: [], filters } as never });
-  await db.insert(savedView).values([view(`Klientka ${last}`, [{ field: "lastName", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
+  await db.insert(savedView).values([view(`Klientka ${last}`, [{ field: "name", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
 
   const where = async () => {
     const { rows } = await db.execute<{ t: string; c: string }>(sql`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`);
@@ -88,4 +96,18 @@ it("a deleted person is nowhere in the database but where the dialog says", asyn
   // What is not about them stays.
   expect((await db.select({ config: savedView.config }).from(savedView).where(eq(savedView.ownerId, member.userId))).flatMap((v) => v.config.filters)).toEqual([{ field: "title", op: "contains", value: "Prezes" }]);
   expect(await db.$count(voiceProposal, eq(voiceProposal.noteId, about))).toBe(2);
+});
+
+it("views that look for somebody else of that name, or for a common word, stay", async () => {
+  const t = randomBytes(4).toString("hex");
+  const member = await createMember(`views.${t}@db-test.example`, "Anna Testowa", `db-test-${randomBytes(8).toString("hex")}`);
+  if (!member.ok) throw new Error(member.error);
+  const [relative, , office] = await db.insert(person).values([{ firstName: "Jan", lastName: `Nowak${t}` }, { firstName: "Ewa", lastName: `Nowak${t}` }, { firstName: `Biuro${t}` }]).returning({ id: person.id });
+  const filter = (field: string, value: string) => ({ field, op: "contains", value });
+  const filters = [filter("name", `Nowak${t}`), filter("name", `Biuro${t}`), filter("name", `Jan Nowak${t}`)];
+  const base = { ownerId: member.userId, shared: true };
+  await db.insert(savedView).values([{ ...base, entity: "person", name: `Biuro${t} i Nowak${t}`, config: { columns: [], sort: [], filters } as never }, { ...base, entity: "company", name: `Firmy ${t}`, config: { columns: [], sort: [], filters: [filter("name", `Biuro${t}`)] } as never }]);
+  for (const { id } of [relative, office]) expect(await deletePerson(id)).toBe(true);
+  const now = await db.select({ name: savedView.name, config: savedView.config }).from(savedView).where(eq(savedView.ownerId, member.userId)).orderBy(savedView.name);
+  expect(now.map((v) => [v.name, v.config.filters])).toEqual([[`Biuro${t} i Nowak${t}`, filters.slice(0, 2)], [`Firmy ${t}`, [filter("name", `Biuro${t}`)]]]);
 });

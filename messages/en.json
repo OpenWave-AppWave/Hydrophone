@@ -869,7 +869,8 @@
     "deleteTitle": "Delete {name}?",
     "deleteBody": "This deletes the person and all their notes. Their name written in the notes of other records stays. It cannot be undone.",
     "deleted": "{name} deleted",
-    "tasksStay": "These open tasks stay, no longer linked to the person. If a title holds their data, change it or delete the task:"
+    "stays": "This stays, no longer linked to the person. If a title holds their data, change it or delete that record:",
+    "staysMore": "and {count} more"
   },
   "companies": {
     "title": "Companies",

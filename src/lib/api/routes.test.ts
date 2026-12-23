@@ -58,10 +58,10 @@ describe("/api/v1", () => {
       // Only from proposals.ts, after a member confirmed.
       "@/lib/extraction/apply": ["applyOne"],
       "@/lib/companies": ["createCompany", "nipTaken", "updateCompany"],
-      "@/lib/people": ["createPerson", "nameSql", "updatePerson"],
+      "@/lib/people": ["createPerson", "nameSql", "staysWithout", "updatePerson"],
       "@/lib/crm-read": ["dealFacts", "dealRows", "insightOf", "lastNote", "linkedRecord", "openCounts", "personFacts", "TASK_WINDOWS", "taskFacts", "taskRows"],
       "@/lib/deals": ["createDeal", "updateDeal"],
-      "@/lib/tasks": ["completeTask", "createTask", "openTaskTitles", "updateTask"],
+      "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
       "@/lib/notes": ["addNote"],
       "@/lib/received": ["saveReceived"],
       // Files of recordings another app sent: fetched, checked and, when that fails, removed.
