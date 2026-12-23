@@ -12,8 +12,8 @@ import { db } from "@/lib/db";
 import { type ConfirmItem, confirmProposals, dismissProposals, rerunExtraction, undoConfirm } from "@/lib/extraction/apply";
 import { buildContext, MAX_RECORDS } from "@/lib/extraction/context";
 import { extractVoiceNote } from "@/lib/extraction/run";
-import type { Answer } from "@/lib/extraction/schema";
-import { createPerson } from "@/lib/people";
+import type { Answer, Candidates, Payload } from "@/lib/extraction/schema";
+import { createPerson, deletePerson } from "@/lib/people";
 import { activePipelines, addStage, archivePipeline, createPipeline, deleteStage } from "@/lib/pipelines";
 import { createMember } from "@/lib/team";
 import { randomNip } from "@/test/nip";
@@ -236,18 +236,56 @@ describe("extraction job and confirm", () => {
     expect((await proposals(id)).map((r) => r.status)).toEqual(["failed", "proposed", "proposed"]);
     expect((await db.select({ title: person.title }).from(person).where(eq(person.id, nowakId)))[0].title).toBeNull();
 
-    // Confirmed again with the person back: the chosen existing person gets the title, no duplicate; both proposals
-    // change the phone, and Undo puts back the phone from before the first.
+    // Confirmed again with the person back: the chosen existing person gets the title it lacked, no duplicate. Its phone,
+    // which the member was not shown, is changed by the update only, and Undo puts back the one from before.
     await db.update(voiceProposal).set({ targetId: nowakId }).where(eq(voiceProposal.id, rows[0].id));
     const ok = await confirmProposals(id, 1, include(rows, { [rows[1].id]: { choices: { target: nowakId }, values: { phone: "+48 511 111 111" } } }), actor);
     if (!ok.ok) throw new Error(JSON.stringify(ok));
     expect(await db.$count(person, eq(person.lastName, NOWAK))).toBe(1);
     const nowak = async () => (await db.select({ title: person.title, phone: person.phone }).from(person).where(eq(person.id, nowakId)))[0];
-    expect(await nowak()).toEqual({ title: "Dyrektor", phone: "+48 511 111 111" });
+    expect(await nowak()).toEqual({ title: "Dyrektor", phone: "+48 500 000 000" });
     expect(await db.$count(task, eq(task.createdById, actor))).toBe(tasks + 1);
     expect(await undoConfirm(ok.undo, actor)).toEqual({ ok: true });
     expect(await nowak()).toEqual({ title: null, phone: "+48 600 700 800" });
     expect(await db.$count(task, eq(task.createdById, actor))).toBe(tasks);
+  });
+
+  it("says what each of several matches holds, and a deleted person takes along what was proposed about them", async () => {
+    const twins: string[] = [];
+    for (const phone of ["+48 111 111 111", "+48 222 222 222"]) {
+      const p = await createPerson(actor, { firstName: "Bliźniak", lastName: `Para${t}`, email: null, phone, title: null, companyId: null });
+      if (!p.ok) throw new Error(p.error);
+      twins.push(p.id);
+    }
+    const update = (person: string[], phone: string) => ({ kind: "update_person" as const, person, firstName: null, lastName: null, email: null, phone, title: null, company: [] });
+    const id = await extract(`Bliźniak Para${t} zmienił telefon`, [update(["P1", "P2"], "+48 333 333 333"), update(["P1"], "+48 444 444 444"), { kind: "create_task", title: "Oddzwonić", dueDate: null, dueTime: null, about: ["P1", "P2"] }, { kind: "create_person", ref: "N1", firstName: "Bliźniak", lastName: `Para${t}`, email: null, phone: null, title: null, company: [] }]);
+    const before = await proposals(id);
+    const options = (before[0].candidates as Candidates).target.options;
+    expect(options.map((o) => [o.id, o.before]).sort()).toEqual([[twins[0], { phone: "+48 111 111 111" }], [twins[1], { phone: "+48 222 222 222" }]].sort());
+    const gone = before[1].targetId!;
+    const kept = twins.find((p) => p !== gone)!;
+    expect(await deletePerson(gone)).toBe(true);
+    const after = await proposals(id);
+    expect(after.map((r) => r.kind)).toEqual(["update_person", "create_task", "create_person"]);
+    expect(JSON.stringify(after.map((r) => [r.candidates, (r.payload as Payload).labels]))).not.toContain(gone);
+    expect((after[0].candidates as Candidates).target.options.map((o) => o.id)).toEqual([kept]);
+    expect(await deletePerson(kept)).toBe(true);
+  });
+
+  it("a person deleted while the model answers does not come back in the proposals", async () => {
+    const p = await createPerson(actor, { firstName: "Znikająca", lastName: `Osoba${t}`, email: null, phone: null, title: "Prezeska", companyId: null });
+    if (!p.ok) throw new Error(p.error);
+    const answer = (proposals: unknown[]) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ proposals }) } }], usage: { cost: 0 } }));
+    const [row] = await db.insert(note).values({ kind: "voice", authorId: actor, body: `Znikająca Osoba${t} odchodzi`, transcriptStatus: "done", extractionStatus: "pending" }).returning({ id: note.id });
+    notes.push(row.id);
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () => {
+        await deletePerson(p.id);
+        return answer([{ kind: "update_person", person: ["P1"], firstName: null, lastName: null, email: null, phone: null, title: "Była prezeska", company: [] }]);
+      })
+      .mockResolvedValueOnce(answer([]));
+    expect((await extractVoiceNote(row.id)).outcome).toBe("none");
+    expect(await proposals(row.id)).toEqual([]);
   });
 
   it("refuses a stage change when the deal moved after the proposal", async () => {
@@ -373,6 +411,13 @@ describe("custom fields (007)", () => {
       if (!again.ok) throw new Error(JSON.stringify(again));
       expect(again.applied).toBe(2);
       expect(await currentCustom("company", acmeId)).toEqual({ [hidden]: `tajne-${t}` });
+
+      // A "new" company found here already: an empty amount is filled in the currency proposed, not in the default one.
+      const [twice] = await db.insert(note).values({ kind: "voice", authorId: actor, body: "x", transcriptStatus: "done", extractionStatus: "proposed", extractionVersion: 1 }).returning({ id: note.id });
+      notes.push(twice.id);
+      await db.insert(voiceProposal).values({ noteId: twice.id, position: 0, kind: "create_company", targetId: acmeId, payload: { values: { name: ACME, [`cf:${budget}`]: "100", [`cf:${budget}:currency`]: "EUR" } }, candidates: { target: { options: [{ id: acmeId, label: ACME }], allowNew: true } } });
+      expect(await confirmProposals(twice.id, 1, include(await proposals(twice.id), {}), actor)).toMatchObject({ ok: true });
+      expect((await currentCustom("company", acmeId))[budget]).toMatchObject({ currency: "EUR" });
     } finally {
       await db.delete(customField).where(inArray(customField.id, [branza, budget, hidden]));
       await db.update(company).set({ custom: {} }).where(eq(company.id, acmeId));

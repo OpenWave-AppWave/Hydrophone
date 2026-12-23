@@ -363,9 +363,13 @@ describe("realtime engine: function calls (FR-012, FR-013, SR-002, SR-003)", () 
     t.fromModel({ type: "response.done", response: { id: "r2", status: "completed" } });
     await t.flush();
     expect(web.heard).not.toHaveBeenCalled();
+    // Words of an earlier turn that arrive during the read-back are no answer to it.
+    t.fromScribe({ message_type: "committed_transcript", text: "tak" });
     t.text({ type: "played", responseId: "r2", playedMs: 200 });
     await t.flush();
     expect(web.heard).toHaveBeenCalledWith({ pendingId: PENDING, transcript: "Dodam zadanie. Potwierdzasz?" });
+    await t.turn("");
+    expect(web.turn).toHaveBeenLastCalledWith({ text: "" });
   });
 });
 

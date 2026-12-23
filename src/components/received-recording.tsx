@@ -12,6 +12,8 @@ import type { ReceivedRecording as Recording } from "@/lib/received";
 
 export type RecordingFile = { mime: string | null; durationMs: number | null; recordedAt: Date | null; deletedAt: Date | null; diarization: unknown };
 const FIRST_TURNS = 20;
+// Rows drawn one by one; an app may send 10,000 turns, and several such recordings to one record.
+const MAX_ROWS = 300;
 /** 0:42, 9:47, 1:02:03; the player's own `clock` runs in the browser only. */
 const clock = (seconds: number) => new Date(Math.min(86_399, Math.max(0, Math.floor(seconds))) * 1000).toISOString().slice(11, 19).replace(/^(?:00:0?|0)/, "");
 const REASONS = ["no_space", "checksum_mismatch", "unsupported_type", "too_large", "daily_limit", "source_missing", "source_away"] as const;
@@ -81,8 +83,9 @@ export async function ReceivedRecording({ id, app, facts, body, file }: { id: st
                 <details>
                   <summary className="cursor-pointer text-sm font-medium text-brand-ink max-md:min-h-11 max-md:content-center">{t("showAll", { count: turns.length })}</summary>
                   <ol start={FIRST_TURNS + 1} className="mt-1.5 grid gap-1.5">
-                    {turns.slice(FIRST_TURNS).map((turn, i) => row(turn, i + FIRST_TURNS))}
+                    {turns.slice(FIRST_TURNS, MAX_ROWS).map((turn, i) => row(turn, i + FIRST_TURNS))}
                   </ol>
+                  {turns.length > MAX_ROWS && <p className="mt-1.5 text-sm whitespace-pre-line [overflow-wrap:anywhere]">{turns.slice(MAX_ROWS).map((turn) => `${clock(turn.start)} ${/^\d+$/.test(speakerNumber(turn.speaker)) ? `${t("speaker", { n: speakerNumber(turn.speaker) })}: ` : ""}${turn.text}`).join("\n")}</p>}
                 </details>
               )}
             </>

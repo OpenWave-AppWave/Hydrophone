@@ -44,7 +44,7 @@ export function liveMessages(transcript: string, context: ExtractionContext, pre
   const block = ["<proposals>", ...(previous.length ? previous.map((p) => line(p, alias)) : ["(none)"]), "</proposals>", ""].join("\n");
   return [
     { role: "system", content: system.content + LIVE_RULES },
-    { role: "user", content: user.content.replace("\n<transcript>\n", `\n${block}<transcript>\n`) },
+    { role: "user", content: user.content.replace("\n<transcript>\n", () => `\n${block}<transcript>\n`) },
   ];
 }
 

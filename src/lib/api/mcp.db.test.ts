@@ -161,6 +161,12 @@ describe("what an AI client sees", () => {
   });
 });
 
+it("hides the same names whatever the case of the id", async () => {
+  for (const [name, id] of [["get_person", ids.person], ["get_company", ids.company], ["get_deal", ids.deal]] as const) {
+    expect((await good(name, { id: id.toUpperCase() })).raw, name).toBe((await good(name, { id })).raw);
+  }
+});
+
 describe("who gets in", () => {
   it("only a key for AI clients, never an API key, a revoked one or a page of another site", async () => {
     const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };

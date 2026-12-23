@@ -274,6 +274,13 @@
       "when": 1797980644750,
       "tag": "0038_mail_server_trust",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797984882096,
+      "tag": "0039_erased_in_proposals",
+      "breakpoints": true
     }
   ]
 }

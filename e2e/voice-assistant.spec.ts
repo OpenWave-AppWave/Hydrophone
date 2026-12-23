@@ -75,6 +75,36 @@ test.afterAll(async ({ request }) => {
   await request.post(`${FAKE}/__live`, { data: {} });
 });
 
+test("signing out ends the conversation and lets go of the microphone, also while it still connects", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => ((window as unknown as { mic: MediaStream }).mic = await ask(wanted));
+  });
+  const mic = () => page.evaluate(() => (window as unknown as { mic?: MediaStream }).mic?.getTracks().map((track) => track.readyState));
+  const m = await member(page, "assistant-out");
+  await page.goto("/");
+  // Ended before the server answered: what it opened is closed when the answer comes.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.context().route("**/api/assistant", async (route) => (await held, route.continue()));
+  await button(page).click();
+  await state(page, "connecting");
+  await page.keyboard.press("Escape");
+  answer();
+  const open_ = () => sql(`select count(*) filter (where ended_at is null) || '/' || count(*) from assistant_conversation where member_id = ${memberId(m.email)};`).trim();
+  await expect.poll(open_).toBe("0/1");
+  await expect.poll(mic).toEqual(["ended"]);
+  await page.context().unrouteAll({ behavior: "wait" });
+
+  await open(page);
+  expect(await mic()).toEqual(["live"]);
+  await page.getByRole("button", { name: /Menu konta/ }).click();
+  await page.getByRole("menuitem", { name: "Wyloguj" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  expect(await mic()).toEqual(["ended"]);
+  expect(open_()).toBe("0/2");
+});
+
 test("US1: a spoken question gets a tool, a card and speech; context follows; half-duplex and interrupt (scenarios 1–4)", async ({ page }) => {
   test.setTimeout(120_000);
   const m = await member(page, "asked");

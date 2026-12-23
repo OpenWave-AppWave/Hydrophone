@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AiError, type AiTarget, aiRequest, errorCode, readJson, ZDR } from "@/lib/ai/providers";
+import { AiError, type AiTarget, aiRequest, errorCode, parseText, readJson, ZDR } from "@/lib/ai/providers";
 
 /**
  * One structured chat completion through OpenRouter (research.md in 006): the zod schema becomes the strict JSON
@@ -39,7 +39,7 @@ export function unfenced(content: string) {
 function parseAnswer<T>(content: string, schema: z.ZodType<T>) {
   let value: unknown;
   try {
-    value = JSON.parse(unfenced(content));
+    value = parseText(unfenced(content));
   } catch {
     return { success: false, issues: "The answer is not valid JSON." } as const;
   }

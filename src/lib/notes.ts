@@ -1,5 +1,5 @@
 import { and, desc, eq, ne, notInArray, or, sql } from "drizzle-orm";
-import { note, RECEIVED_KINDS, user, voiceChange } from "@/db/schema";
+import { note, RECEIVED_KINDS, user, voiceChange, voiceProposal } from "@/db/schema";
 import { db } from "@/lib/db";
 import { forgetSources } from "@/lib/insights/sources";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
@@ -66,13 +66,27 @@ export async function addNote(author: Actor, parent: NoteParent, body: string, c
  */
 export async function deleteWithVoiceFiles(parent: NoteParent, work: (tx: Tx) => Promise<boolean>, purged: Subject[] = []) {
   const { deleted, files } = await db.transaction(async (tx) => {
-    const notes = await tx.select({ id: note.id, kind: note.kind, path: note.audioPath }).from(note).where(and(parentWhere(parent), ne(note.kind, "analysis"))).for("update");
+    const notes = await tx.select({ id: note.id, kind: note.kind, path: note.audioPath }).from(note).where(and(parentWhere(parent), ne(note.kind, "analysis"))).orderBy(note.id).for("update");
     const deleted = await work(tx);
-    if (deleted) purged.push(...(await forgetSources(tx, notes.map((n) => n.id))));
+    if (deleted) purged.push(...(await forgetSources(tx, notes.map((n) => n.id), "dealId" in parent ? undefined : Object.values(parent)[0])));
     return { deleted, files: notes.flatMap(filesOf) };
   });
   if (deleted) for (const file of files) await deleteAudio(file);
   return deleted;
+}
+
+/**
+ * A deleted person, company or deal also leaves what voice notes on other records proposed about them, with the values they
+ * held, and the lists to choose from. Not a trigger: Undo deletes a record it made and offers its proposal again.
+ */
+export async function forgetInProposals(tx: Tx, id: string) {
+  await tx.delete(voiceProposal).where(or(eq(voiceProposal.targetId, id), eq(voiceProposal.resultId, id)));
+  // A link field names a record with its type in front.
+  const refs = sql`${sql.param([id, `person:${id}`, `company:${id}`, `deal:${id}`])}::text[]`;
+  await tx.execute(sql`
+    update ${voiceProposal} set payload = payload || jsonb_build_object('labels', coalesce(payload -> 'labels', '{}') - ${refs}),
+      candidates = (select jsonb_object_agg(c.key, jsonb_set(c.value, '{options}', coalesce((select jsonb_agg(o) from jsonb_array_elements(c.value -> 'options') o where o ->> 'id' <> all(${refs})), '[]'))) from jsonb_each(candidates) c)
+    where payload -> 'labels' ?| ${refs} or candidates::text like ${`%${id}%`}`);
 }
 
 /**

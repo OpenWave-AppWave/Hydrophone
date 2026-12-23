@@ -13,7 +13,8 @@ export type Grounded = {
 
 const ALIAS = /^N(\d{1,4})(?::(\d{1,5})(?:\s*-\s*\d{1,5})?)?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text).trim();
+// The cut may split a surrogate pair, which Postgres does not store.
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).toWellFormed().trimEnd()}…` : text).trim();
 
 /**
  * Maps the model's aliases back to this run's notes (SR-002): `N3` a note, `N3:12` turn 12 of a recording (a range

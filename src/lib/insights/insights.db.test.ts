@@ -203,8 +203,55 @@ describe("analyse (FR-001…FR-005)", () => {
       await deleteNote(cited);
       return reply(answer({ summary: [{ text: "y", cites: ["N1"] }] }));
     });
-    expect((await analyse({ type: "deal", id: dealId })).outcome).toBe("skipped");
-    expect(await analysisOf(dealId)).toMatchObject({ insight: null, extractionStatus: "pending" });
+    // Read again at once, without the note.
+    expect((await analyse({ type: "deal", id: dealId })).outcome).toBe("none");
+    expect((await analysisOf(dealId)).insight).toMatchObject({ summary: [], sources: [] });
+
+    // Also when no stored analysis named the note yet.
+    const first = await newDeal("First", { withLinks: false });
+    const read = await addNote("Czytana.", { dealId: first });
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+      await deleteNote(read);
+      return reply(answer({ summary: [{ text: "z", cites: ["N1"] }] }));
+    });
+    expect((await analyse({ type: "deal", id: first })).outcome).toBe("none");
+    expect((await analysisOf(first)).insight).toMatchObject({ summary: [], sources: [] });
+  });
+
+  it("a deleted contact takes along the analysis that was given their name, also during a run", async () => {
+    const contact = async () => {
+      const p = await createPerson(actor, { firstName: "Halina", lastName: `Usunięta${t}`, email: null, phone: null, title: "Prezeska", companyId: null });
+      if (!p.ok) throw new Error(p.error);
+      return p.id;
+    };
+    const dealId = await newDeal("Named", { withLinks: false });
+    const person1 = await contact();
+    await db.update(deal).set({ personId: person1 }).where(eq(deal.id, dealId));
+    await addNote("Decyduje zarząd.", { dealId });
+    const says = () => reply(answer({ summary: [{ text: "Decyduje Halina.", cites: ["N1"] }] }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(says());
+    await analyse({ type: "deal", id: dealId });
+    expect((await analysisOf(dealId)).insight?.named).toEqual([person1]);
+    const purged: Subject[] = [];
+    expect(await deletePerson(person1, purged)).toBe(true);
+    expect(purged).toEqual([{ type: "deal", id: dealId }]);
+    expect((await analysisOf(dealId)).insight).toBeNull();
+
+    const person2 = await contact();
+    await db.update(deal).set({ personId: person2 }).where(eq(deal.id, dealId));
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () => (await deletePerson(person2), says()))
+      .mockResolvedValueOnce(reply(answer({ summary: [{ text: "Decyduje zarząd.", cites: ["N1"] }] })));
+    await analyse({ type: "deal", id: dealId });
+    expect((await analysisOf(dealId)).insight).toMatchObject({ summary: [{ text: "Decyduje zarząd." }], named: [] });
+  });
+
+  it("stores an answer with characters Postgres refuses", async () => {
+    const dealId = await newDeal("Nul", { withLinks: false });
+    await addNote("Notatka.", { dealId });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(reply(answer({ summary: [{ text: `a\0b ${"😀".repeat(400)}`, cites: ["N1"] }] })));
+    expect((await analyse({ type: "deal", id: dealId })).outcome).toBe("none");
+    expect((await analysisOf(dealId)).insight?.summary[0].text.startsWith("ab 😀")).toBe(true);
   });
 });
 

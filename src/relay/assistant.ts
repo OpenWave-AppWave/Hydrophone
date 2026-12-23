@@ -470,6 +470,8 @@ export function realtimeEngine(session: { id: string; memberId: string; conversa
       endSpeaking(id);
       // FR-014: the read-back reached the member's ear; web checks its words against the template.
       if (row.kind === "readback" && row.readBack) {
+        // Words said before it ended are no answer to it.
+        turnText = [];
         const pendingId = row.readBack;
         serial(async () => forward((await web.heard({ pendingId, transcript: row.text })).events));
       }

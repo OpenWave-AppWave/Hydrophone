@@ -236,9 +236,12 @@ async function fetchTranscript(peer: Parameters<typeof fetchFilePart>[1], record
   const bytes = Buffer.concat(chunks);
   if (createHash("sha256").update(bytes).digest("hex") !== sha256) return "checksum_mismatch";
   try {
-    const words = transcript.parse(JSON.parse(bytes.toString("utf8")));
+    const read: unknown = JSON.parse(bytes.toString("utf8"));
+    // Counted before each one is checked: 10 MB can hold millions of them.
+    if (Array.isArray((read as { segments?: unknown } | null)?.segments) && (read as { segments: unknown[] }).segments.length > MAX_TURNS) return "too_large";
+    const words = transcript.parse(read);
     const said = (words.segments ?? []).reduce((n, s) => n + s.text.length, 0);
-    return Math.max(words.text.length, said) > MAX_WORDS || (words.segments?.length ?? 0) > MAX_TURNS ? "too_large" : words;
+    return Math.max(words.text.length, said) > MAX_WORDS ? "too_large" : words;
   } catch {
     return "unsupported_type";
   }

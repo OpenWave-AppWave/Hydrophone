@@ -1,13 +1,14 @@
 import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
 import { company, deal, person, pipelineStage, task } from "@/db/schema";
 import type { CustomFieldDef, StageKind } from "@/lib/crm-constants";
 import { fullName } from "@/lib/crm-input";
 import { activeFields, customFormValues } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
-import type { Option, RecordType } from "@/lib/extraction/schema";
+import type { Candidates, Option, Payload, RecordType } from "@/lib/extraction/schema";
 import { amountInput } from "@/lib/money";
 import { activePipelines } from "@/lib/pipelines";
-import type { Conn } from "@/lib/team";
+import type { Conn, Tx } from "@/lib/team";
 
 /**
  * The CRM context sent with a transcript (SR-002): the note's own record, records whose names the transcript mentions
@@ -229,6 +230,15 @@ export function changedFields(before: Record<string, unknown>, after: Record<str
   return [...new Set([...Object.keys(was), ...Object.keys(now)])]
     .map((field) => ({ field, before: was[field] ?? null, after: now[field] ?? null }))
     .filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after));
+}
+
+/** Whether every record the proposals name is still there, share-locked: a person deleted while the model answered must not come back in them. */
+export async function recordsRemain(tx: Tx, proposals: { targetId: string | null; payload: unknown; candidates: unknown }[]) {
+  const named = proposals.flatMap((p) => [p.targetId ?? "", ...Object.keys((p.payload as Payload).labels ?? {}), ...Object.values((p.candidates ?? {}) as Candidates).flatMap((c) => c.options.map((o) => o.id))]);
+  const ids = [...new Set(named.map((ref) => ref.split(":").at(-1)!))].filter((id) => z.uuid().safeParse(id).success);
+  let left = ids.length;
+  for (const table of [person, company, deal]) if (left) left -= (await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids)).orderBy(table.id).for("key share")).length;
+  return left === 0;
 }
 
 /** Existing people with the same email or full name, or companies with the same name (case-insensitive): never a silent duplicate. */

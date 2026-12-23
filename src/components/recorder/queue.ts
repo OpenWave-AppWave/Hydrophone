@@ -171,13 +171,16 @@ async function uploadRecording(item: Pending) {
 /** One pass over the member's recordings, oldest first; stops at the first that has to wait. */
 async function pass(memberId: string) {
   let uploaded = 0;
+  // Discarded, or cleared by a sign-out, while an earlier one was on its way: neither sent nor put back.
+  const kept = async (item: Pending) => (await listPending()).some((p) => p.clientId === item.clientId);
   for (const item of (await listPending()).filter((p) => p.memberId === memberId && !p.error).sort((a, b) => a.createdAt - b.createdAt)) {
+    if (!(await kept(item))) continue;
     const result = await uploadNow(item);
     if (result === "uploaded") {
       await removePending(item.clientId);
       uploaded += 1;
     } else if (result === "signed_out" || result === "later") break;
-    else await addPending({ ...item, error: result.error });
+    else if (await kept(item)) await addPending({ ...item, error: result.error });
   }
   return uploaded;
 }

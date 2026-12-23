@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { escapeLike } from "@/lib/like";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
 import type { Subject } from "@/lib/queue";
-import { deleteWithVoiceFiles, listNotes } from "@/lib/notes";
+import { deleteWithVoiceFiles, forgetInProposals, listNotes } from "@/lib/notes";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import { actorIsActive, type Conn, isForeignKeyViolation, type Tx } from "@/lib/team";
@@ -272,6 +272,7 @@ export function deleteDeal(id: string, purged?: Subject[]) {
     await deleteDoneTasks(tx, { dealId: id });
     const rows = await tx.delete(deal).where(eq(deal.id, id)).returning({ id: deal.id });
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    await forgetInProposals(tx, id);
     return rows.length > 0;
   }, purged);
 }

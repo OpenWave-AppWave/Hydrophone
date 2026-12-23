@@ -17,6 +17,8 @@ import { activePipelines } from "@/lib/pipelines";
 
 /** A timestamp as the database holds it: microseconds, which a JavaScript date would lose (skipped or repeated rows). */
 export const stamp = (column: AnyPgColumn) => sql<string>`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
+/** A record's id as the database writes it: what is hidden from an assistant is looked up by it. */
+export const recordUuid = () => z.uuid().toLowerCase();
 const position = z.strictObject({ at: z.iso.datetime({ local: true, precision: 6 }).refine((v) => v >= "1000"), id: z.uuid() });
 type Position = z.output<typeof position>;
 

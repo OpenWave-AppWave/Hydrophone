@@ -17,7 +17,7 @@ import { memberName } from "@/lib/team";
 const UNITS = ["/", " ", "\n", " \n", ".", "a", "1 ", "1-", "<", "```", "np. ", "a@", "x ", "<dane>", "<Envelope ", "</Envelope><Envelope ", "<ZalogujResult ", "<ZalogujResult>", "\u0301\u0316", "\uff9e\u0316"];
 const CASES: Record<string, [number, (s: string) => unknown]> = {
   "a model's answer": [200_000, (s) => [unfenced(s), unfenced(`{${s}}`)]],
-  "an answer to be spoken": [40_000, (s) => sentences(s)],
+  "an answer to be spoken": [2_000_000, (s) => sentences(s)],
   "an address of the sign-in API": [16_000, (s) => signInGuard.onRequest(new Request(`https://x.example/api/auth/${encodeURI(s)}`))],
   "a member's name": [200_000, (s) => memberName.safeParse(s)],
   "a spoken turn": [100_000, (s) => normalise(s)],

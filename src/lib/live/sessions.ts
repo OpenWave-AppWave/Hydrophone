@@ -105,13 +105,12 @@ export function checkRun(s: LiveState, now = Date.now()): "in_flight" | "too_soo
 }
 
 /**
- * FR-019 charging: the relay's measured seconds when it recorded them, otherwise the browser's reported audio seconds
- * clamped to [0, min(reserved, time since mint)].
+ * FR-019 charging: the relay's measured seconds when it recorded them, otherwise the time since the mint: what the browser
+ * says it sent is no measure. shortcut: a token given back unused can still be used once for its 10 minutes; charge
+ * whole reservations if members ever do that.
  */
-export function chargeSeconds({ reserved, startedAt, now, reported, measured }: { reserved: number; startedAt: Date; now: Date; reported: number; measured: number | null }) {
-  if (measured !== null) return Math.min(reserved, Math.max(0, measured));
-  const since = Math.ceil((now.getTime() - startedAt.getTime()) / 1000);
-  return Math.max(0, Math.min(Math.ceil(reported), reserved, since));
+export function chargeSeconds({ reserved, startedAt, now, measured }: { reserved: number; startedAt: Date; now: Date; measured: number | null }) {
+  return Math.min(reserved, Math.max(0, measured ?? Math.ceil((now.getTime() - startedAt.getTime()) / 1000)));
 }
 
 export type RunResult = { llm: false } | { llm: true; proposals: KeyedProposal[] };
@@ -197,14 +196,14 @@ export async function takeFinal(id: string, memberId: string) {
 }
 
 /** Ends the session row: charged seconds (FR-019), the outcome and the last activity; once. */
-export async function endSession(id: string, memberId: string, outcome: (typeof LIVE_OUTCOMES)[number], reportedSeconds: number) {
+export async function endSession(id: string, memberId: string, outcome: (typeof LIVE_OUTCOMES)[number]) {
   const now = new Date();
   const [row] = await db
     .select({ reserved: liveSession.reservedSeconds, startedAt: liveSession.startedAt, measured: liveSession.measuredSeconds })
     .from(liveSession)
     .where(and(eq(liveSession.id, id), eq(liveSession.memberId, memberId), isNull(liveSession.endedAt)));
   if (!row) return false;
-  const charged = chargeSeconds({ reserved: row.reserved, startedAt: row.startedAt, now, reported: reportedSeconds, measured: row.measured });
+  const charged = chargeSeconds({ reserved: row.reserved, startedAt: row.startedAt, now, measured: row.measured });
   const ended = await db
     .update(liveSession)
     .set({ endedAt: now, lastSeenAt: now, chargedSeconds: charged, outcome, ticketHash: null })

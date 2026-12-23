@@ -4,14 +4,14 @@ import type { CustomEntity } from "@/lib/crm-constants";
 import { withoutQueryValues } from "@/lib/db";
 import { createApi, defineRoute } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
-import { companyOut, customFields, dealFilter, dealOut, dealQuery, entryOut, entryView, fieldOut, listOf, listRecords, memberOut, members, pageQuery, personOut, pipelineOut, pipelines, readRecord, syncQuery, taskFilter, taskOut, taskQuery, timeline } from "./read";
+import { companyOut, customFields, dealFilter, dealOut, dealQuery, entryOut, entryView, fieldOut, listOf, listRecords, memberOut, members, pageQuery, personOut, pipelineOut, pipelines, readRecord, recordUuid, syncQuery, taskFilter, taskOut, taskQuery, timeline } from "./read";
 import { createBody, createNote, createRecord, noteBody, updateBody, updateRecord, written } from "./write";
 
 // 017: `/api/v1`, for the team's own tools. The library checks the key, the limit, the scope and the input, and drops
 // every field the response schema does not declare.
 
 const PER_MINUTE = 120;
-const byId = z.object({ id: z.uuid() });
+const byId = z.object({ id: recordUuid() });
 const NOT_FOUND = { ok: false, status: 404, code: "not_found", message: "No such record" } as const;
 const items = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item) });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readLimited } from "@/lib/read-limited";
 import type { AiProvider } from "@/lib/ai/models";
 
 /**
@@ -19,6 +20,7 @@ const LOOPBACK = ["localhost", "127.0.0.1"];
 
 const TIMEOUT_MS = 20_000;
 const MAX_ANSWER = 2 * 1024 * 1024;
+const MAX_ERROR = 64 * 1024;
 
 export type AiErrorCode = "invalid_key" | "quota_exceeded" | "no_zdr_endpoint" | "unreachable" | "timeout" | "model_not_found" | "voice_not_found" | "rate_limited" | "bad_response" | "invalid_output" | `http_${number}`;
 export class AiError extends Error {
@@ -115,7 +117,7 @@ export async function aiRequest(
   } catch (error) {
     throw new AiError(failure(error));
   }
-  if (!response.ok) throw new AiError(errorCode(response.status, await response.text().catch(() => "")));
+  if (!response.ok) throw new AiError(errorCode(response.status, String((await readLimited(response, MAX_ERROR).catch(() => null)) ?? "")));
   return response;
 }
 
@@ -123,22 +125,24 @@ const failure = (error: unknown) => (error instanceof Error && error.name === "T
 
 /** The answer's bytes, at most 2 MB unless `max` (a diarized 2-hour transcript is larger). */
 export async function readBytes(response: Response, max = MAX_ANSWER) {
-  if (Number(response.headers.get("content-length") ?? 0) > max) throw new AiError("bad_response");
-  let bytes: ArrayBuffer;
+  let bytes: Buffer | null;
   try {
-    bytes = await response.arrayBuffer();
+    bytes = await readLimited(response, max);
   } catch (error) {
     throw new AiError(failure(error));
   }
-  if (bytes.byteLength > max || bytes.byteLength === 0) throw new AiError("bad_response");
-  return Buffer.from(bytes);
+  if (!bytes?.length) throw new AiError("bad_response");
+  return bytes;
 }
+
+/** JSON a provider wrote, with only text that Postgres can store: no NUL and no half of a surrogate pair. */
+export const parseText = (json: string): unknown => JSON.parse(json, (_, value) => (typeof value === "string" ? value.replaceAll("\0", "").toWellFormed() : value));
 
 /** The answer parsed and checked against `schema`. */
 export async function readJson<T>(response: Response, schema: z.ZodType<T>, max?: number): Promise<T> {
   let value: unknown;
   try {
-    value = JSON.parse((await readBytes(response, max)).toString("utf8"));
+    value = parseText((await readBytes(response, max)).toString("utf8"));
   } catch (error) {
     throw error instanceof AiError ? error : new AiError("bad_response");
   }

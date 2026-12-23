@@ -106,7 +106,8 @@ function SpeakerLabels({
   const toast = useToast();
   const [status, setStatus] = useState("");
   const [, startTransition] = useTransition();
-  const speakers = [...new Set(turns.map((turn) => turn.speaker))];
+  // 32 is what the transcription providers tell apart at most.
+  const speakers = [...new Set(turns.map((turn) => turn.speaker))].slice(0, 32);
   const save = (next: Record<string, SpeakerLabel>) => {
     const before = labels;
     onChange(next);

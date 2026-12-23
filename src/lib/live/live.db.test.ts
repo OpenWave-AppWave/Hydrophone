@@ -97,7 +97,7 @@ describe("live voice setting", () => {
 });
 
 describe("usage per Warsaw day (FR-019)", () => {
-  it("counts sessions since Warsaw midnight: measured, else charged, else min(reserved, last activity − start + 60 s)", async () => {
+  it("counts sessions since Warsaw midnight: measured, else charged, else the reservation", async () => {
     const id = await member("usage");
     const now = new Date("2026-12-18T12:00:00Z");
     // 23:30 UTC on the 17th is already the 18th in Warsaw; 22:59 is the day before.
@@ -105,10 +105,9 @@ describe("usage per Warsaw day (FR-019)", () => {
     await session(id, { startedAt: new Date("2026-12-17T23:30:00Z"), chargedSeconds: 40 });
     await session(id, { startedAt: new Date("2026-12-18T08:00:00Z"), measuredSeconds: 25 });
     await session(id, { startedAt: new Date("2026-12-18T09:00:00Z"), measuredSeconds: 25, chargedSeconds: 30 });
-    // Unfinished: 20 s of activity + 60 s; and one whose activity ran past its reservation.
-    await session(id, { startedAt: new Date("2026-12-18T10:00:00Z"), lastSeenAt: new Date("2026-12-18T10:00:20Z") });
+    // Never finished: the page was closed, or it is still open.
     await session(id, { startedAt: new Date("2026-12-18T11:00:00Z"), lastSeenAt: new Date("2026-12-18T11:30:00Z"), reservedSeconds: 90 });
-    expect(await secondsUsedToday(id, now)).toBe(40 + 25 + 25 + 80 + 90);
+    expect(await secondsUsedToday(id, now)).toBe(40 + 25 + 25 + 90);
   });
 });
 
@@ -237,16 +236,17 @@ describe("live notes (FR-004)", () => {
   it("charges an ended session once, with the relay's measured seconds when present", async () => {
     const id = await member("charge");
     const [measured] = await session(id, { measuredSeconds: 12 });
-    expect(await endSession(measured.id, id, "note", 500)).toBe(true);
-    expect(await endSession(measured.id, id, "note", 1)).toBe(false);
-    const [reported] = await session(id, { startedAt: new Date(Date.now() - 20_000) });
-    expect(await endSession(reported.id, "intruder", "fallback", 5)).toBe(false);
-    expect(await endSession(reported.id, id, "fallback", 500)).toBe(true);
-    const rows = await db.select({ id: liveSession.id, charged: liveSession.chargedSeconds, outcome: liveSession.outcome }).from(liveSession).where(inArray(liveSession.id, [measured.id, reported.id]));
+    expect(await endSession(measured.id, id, "note")).toBe(true);
+    expect(await endSession(measured.id, id, "note")).toBe(false);
+    const [unmeasured] = await session(id, { startedAt: new Date(Date.now() - 20_000) });
+    expect(await endSession(unmeasured.id, "intruder", "fallback")).toBe(false);
+    expect(await endSession(unmeasured.id, id, "fallback")).toBe(true);
+    const rows = await db.select({ id: liveSession.id, charged: liveSession.chargedSeconds, outcome: liveSession.outcome }).from(liveSession).where(inArray(liveSession.id, [measured.id, unmeasured.id]));
     expect(rows.find((r) => r.id === measured.id)).toMatchObject({ charged: 12, outcome: "note" });
-    // Clamped to the time since the mint.
-    expect(rows.find((r) => r.id === reported.id)?.charged).toBeLessThanOrEqual(21);
-    expect(rows.find((r) => r.id === reported.id)?.outcome).toBe("fallback");
+    // The time since the mint, whatever the browser would say.
+    expect(rows.find((r) => r.id === unmeasured.id)?.charged).toBeGreaterThanOrEqual(20);
+    expect(rows.find((r) => r.id === unmeasured.id)?.charged).toBeLessThanOrEqual(21);
+    expect(rows.find((r) => r.id === unmeasured.id)?.outcome).toBe("fallback");
   });
 });
 

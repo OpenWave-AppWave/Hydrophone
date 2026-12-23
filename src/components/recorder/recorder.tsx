@@ -5,7 +5,7 @@ import { CloudOff, Mic, RotateCw, Square, Trash2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { micLock } from "@/components/mic-lock";
+import { micLock, micUsers } from "@/components/mic-lock";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -54,6 +54,9 @@ type Session = {
   live: LiveHandle | null;
   liveStop: ReturnType<LiveHandle["stop"]> | null;
   interrupted: boolean;
+  // Sign-out: stops it as an interruption does; settles once it is in the queue.
+  leave: () => Promise<unknown>;
+  kept: PromiseWithResolvers<boolean>;
 };
 // A finished non-note result keeps its recording in memory for "Save as note instead" until the panel closes.
 type Kept = { item: Pending; sessionId: string };
@@ -117,7 +120,14 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
     };
   }, [memberId, refreshList, router]);
 
-  useEffect(() => () => session.current?.recorder.stop(), []);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      session.current?.recorder.stop();
+    };
+  }, []);
   useEffect(() => {
     if (state === "recording") stopButton.current?.focus();
   }, [state]);
@@ -226,9 +236,11 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
     if (!item.liveSessionId) setPanel(null);
     try {
       await addPending(item);
+      s.kept.resolve(true);
     } catch {
       // A full device: the recording exists only in this tab, so send it at once.
       const sent = await uploadNow(item);
+      s.kept.resolve(sent === "uploaded");
       setState("idle");
       setStatus(sent === "uploaded" ? t("uploaded") : t("deviceFull"));
       toast(sent === "uploaded" ? { title: t("uploaded") } : { variant: "error", title: t("deviceFull") });
@@ -285,13 +297,18 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
     session.current = null;
     setElapsed(0);
     if (s.discard) {
+      micUsers.delete(s.leave);
+      s.kept.resolve(true);
       setPanel(null);
       setState("idle");
       setStatus(t("discarded"));
       micButton.current?.focus();
       return;
     }
-    void save(s);
+    void save(s).finally(() => {
+      micUsers.delete(s.leave);
+      s.kept.resolve(true);
+    });
   }
 
   async function start() {
@@ -314,6 +331,11 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
       setState("idle");
       setStatus(message);
       return toast({ variant: "error", title: message });
+    }
+    // The page was left while the browser asked.
+    if (gone.current) {
+      micLock.release("record");
+      return stream.getTracks().forEach((track) => track.stop());
     }
     const mimeType = MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
     // 64 kbit/s: a 10-minute note stays near 5 MB, below the 12 MB upload limit.
@@ -338,6 +360,15 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
       live: null,
       liveStop: null,
       interrupted: false,
+      kept: Promise.withResolvers(),
+      leave: () => {
+        if (recorder.state === "recording") {
+          s.interrupted = true;
+          s.live?.close();
+          recorder.stop();
+        }
+        return s.kept.promise;
+      },
       // The app went to the background, or the system took the microphone (a call): keep what was recorded. The live
       // socket closes at the same moment; the note is then transcribed by batch.
       interrupt: () => {
@@ -381,6 +412,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
       }
     }, 250);
     session.current = s;
+    micUsers.add(s.leave);
     recorder.start(1000);
     s.frame = requestAnimationFrame(draw);
     setState("recording");

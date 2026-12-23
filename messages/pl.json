@@ -1349,7 +1349,6 @@
         "company": "Dodaj jako nową firmę",
         "deal": "Dodaj jako nową szansę"
       },
-      "duplicateHelp": "Rekord o tej nazwie lub tym adresie e-mail już istnieje. Wybierz go albo dodaj nowy.",
       "ambiguousHelp": "Notatka pasuje do kilku rekordów. Wybierz właściwy.",
       "before": "Teraz: {value}",
       "empty": "puste",

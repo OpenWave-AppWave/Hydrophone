@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readLimited } from "@/lib/read-limited";
 import { website as websiteInput } from "@/lib/crm-input";
 
 /**
@@ -47,16 +48,15 @@ export function registryBase(name: Base) {
 /** One request; any answer status comes back (callers map it), a network failure or oversize answer is `registry_unavailable`. */
 export async function registryFetch(url: string, init: { method?: "POST"; headers?: Record<string, string>; body?: string } = {}) {
   let response: Response;
-  let bytes: ArrayBuffer;
+  let bytes: Buffer | null;
   try {
     response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (Number(response.headers.get("content-length") ?? 0) > MAX_ANSWER) throw new Error("too large");
-    bytes = await response.arrayBuffer();
+    bytes = await readLimited(response, MAX_ANSWER);
   } catch {
     throw new RegistryError("registry_unavailable");
   }
-  if (bytes.byteLength > MAX_ANSWER) throw new RegistryError("registry_unavailable");
-  return { status: response.status, text: Buffer.from(bytes).toString("utf8") };
+  if (!bytes) throw new RegistryError("registry_unavailable");
+  return { status: response.status, text: bytes.toString("utf8") };
 }
 
 const json = (text: string) => {

@@ -144,7 +144,8 @@ export const TARGET_TYPE: Partial<Record<ProposalKind, RecordType>> = {
 
 export type Option = { id: string; label: string };
 /** Records to choose from per field (`target`: the record a proposal updates, or an existing one instead of a new one). */
-export type Candidates = Record<string, { options: Option[]; allowNew?: boolean }>;
+/** `before`: what a matched record holds in the fields an update would change (`target` only). */
+export type Candidates = Record<string, { options: (Option & { before?: Record<string, string> })[]; allowNew?: boolean }>;
 /** `values`: the fields to write (updates: only the changed ones); `before`: their current values; `labels`: names of the refs used. */
 // 012: an analysis's next step also carries its reason and citations (note id, recording turn), shown in the review.
 export type Payload = { values: Record<string, string>; before?: Record<string, string>; labels?: Record<string, string>; dropped?: string[]; why?: string; cites?: { note: string; turn?: number }[] };

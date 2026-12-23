@@ -178,7 +178,7 @@ describe("a recording", () => {
     expect(await downloadRecordings()).toEqual({ ready: 1, failed: 0 });
     expect(await entry(personId)).toMatchObject({ body: "Długa rozmowa", received: { state: "ready", transcriptFile: null } });
 
-    const endless = Buffer.from(JSON.stringify({ text: "x", segments: Array.from({ length: 10_001 }, () => ({ speaker: null, start: 0, end: 0, text: "" })) }));
+    const endless = Buffer.from(JSON.stringify({ text: "x", segments: Array.from({ length: 10_001 }, () => 0) }));
     const huge = recording((await lead()).ref, mp3(500), { transcript: null, transcriptFile: { sizeBytes: endless.length, sha256: sha(endless) } });
     files.set(`${huge.recording.id}:transcript`, endless);
     await send("recording.send", huge);

@@ -3,7 +3,7 @@
 import { Mic, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,12 @@ export function ConversationControls({ parent, memberId, retentionDays }: { pare
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [status, setStatus] = useState("");
+
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
 
   const open = (next: "record" | "upload") => {
     setTold(false);
@@ -60,6 +66,8 @@ export function ConversationControls({ parent, memberId, retentionDays }: { pare
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
       return announce(tVoice(denied ? "denied" : "noMicrophone"), true);
     }
+    // The page was left while the browser asked.
+    if (gone.current) return stream.getTracks().forEach((track) => track.stop());
     let warned = false;
     const tick = (ms: number) => {
       setElapsed(ms);

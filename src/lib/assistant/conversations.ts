@@ -199,7 +199,7 @@ export async function takeSentence(id: string, memberId: string, seq: number): P
  * Ends a conversation once: the row's end and reason, the live session charged with 011's clamp (relay-measured seconds
  * preferred) and outcome `assistant`, and the memory dropped (a pending change with it, unwritten).
  */
-export async function endConversation(id: string, memberId: string, reason: EndReason, audioSeconds = 0) {
+export async function endConversation(id: string, memberId: string, reason: EndReason) {
   const state = conversations.get(id);
   if (state && state.memberId !== memberId) return false;
   conversations.delete(id);
@@ -211,7 +211,7 @@ export async function endConversation(id: string, memberId: string, reason: EndR
       .returning({ liveSessionId: assistantConversation.liveSessionId }),
   );
   if (!row) return false;
-  if (row.liveSessionId) await withoutQueryValues(endSession(row.liveSessionId, memberId, "assistant", audioSeconds));
+  if (row.liveSessionId) await withoutQueryValues(endSession(row.liveSessionId, memberId, "assistant"));
   return true;
 }
 

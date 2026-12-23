@@ -209,8 +209,9 @@ export async function applyOne(
   if (type && type !== "deal" && target) {
     const before = await currentValues(tx, type, target, true);
     if (!before) return { error: "not_found" };
-    // An existing record chosen for a new one: its fields are filled in where the note says more.
-    const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
+    // An existing record chosen for a new one: only its empty fields are filled, the member saw none of the others. A
+    // money field without an amount still has a currency.
+    const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && !before.form[f.replace(/:currency$/, "")] && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
     const custom = await customOf(tx, type, updates, before);
     if (custom.errors) return { errors: custom.errors };
     const parsed = check(type === "person" ? personInput : companyInput, { ...before.form, ...updates });
