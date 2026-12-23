@@ -122,6 +122,7 @@ export function ResearchActions({ companyId, hasNip, latest }: { companyId: stri
           </Link>
         </p>
       )}
+      {web === "limit" && <p role="status" className="text-sm text-text-secondary">{t("errors.paid_used_up")}</p>}
       {web === "no_website" && <p role="status" className="text-sm text-text-secondary">{t("companies.research.noWebsite")}</p>}
       {web === "pending" && !running && <p role="status" className="text-sm text-text-secondary">{t("errors.research_pending")}</p>}
       {latest && running && (

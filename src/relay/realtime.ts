@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { realtimeUrl } from "@/lib/ai/providers";
 import { MAX_OUTPUT_TOKENS, REALTIME_MODEL, REALTIME_PROVIDER, REALTIME_SAMPLE_RATE, REALTIME_VOICE, type RealtimeTool } from "@/lib/assistant/realtime";
+import { LIMITS } from "@/relay/protocol";
 
 /**
  * 015 (FR-005, FR-011, FR-012, FR-023, SR-005, SR-006): the pure parts of the realtime upstream: the fixed URL and
@@ -98,7 +99,7 @@ export class ResponseTable {
   }
   call(id: string, call: Call) {
     const row = this.rows.get(id);
-    if (row?.status === "in_progress") row.calls.push(call);
+    if (row?.status === "in_progress" && row.calls.length < LIMITS.maxCalls) row.calls.push(call);
   }
   /** The calls to run now: all of a completed response, none otherwise (they are dropped either way). */
   done(id: string, status: Status): Call[] {
@@ -120,6 +121,12 @@ export const truncateEvent = (response: Pick<Response, "audioItem">, playedMs: n
  * 2026-12-19; T001/T019 confirm). Cached input is billed at one rate.
  */
 export const REALTIME_PRICES = { model: REALTIME_MODEL, date: "2026-12-19", audioIn: 32, audioOut: 64, textIn: 4, textOut: 24, cachedIn: 0.4 } as const;
+
+/**
+ * What a response without usage is taken to cost: the member's audio so far as input and what it said as output, both at
+ * the audio rate (about 10 tokens a second in, 20 out).
+ */
+export const estimateUsage = (inputSeconds: number, outputSeconds: number): Usage => ({ input_tokens: Math.ceil(inputSeconds * 10), output_tokens: Math.ceil(outputSeconds * 20) });
 
 /**
  * FR-023: one response's cost. Cached tokens priced at the cached rate per modality when the usage splits them;

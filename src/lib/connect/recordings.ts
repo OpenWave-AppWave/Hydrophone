@@ -23,8 +23,10 @@ const DAILY_BYTES = 5 * 1024 ** 3;
 export const FLOOR_BYTES = 1024 ** 3;
 const GIVE_UP_MS = 24 * 3_600_000;
 const ROUND_MS = 10 * 60_000;
+/** One file's share of a round: a slow one goes on in the next round, after the others had their turn. */
+const SHARE_MS = 3 * 60_000;
 /** Far beyond two hours of talk; the page shows all of it. */
-const MAX_TURNS = 10_000;
+export const MAX_TURNS = 10_000;
 const MAX_WORDS = 1_000_000;
 
 const spoken = ({ text, segments }: { text: string; segments: { speaker: number | null; start: number; end: number; text: string }[] | null }): { body: string; diarization: Diarization | null } => ({
@@ -110,17 +112,22 @@ export const downloadRecordings = () =>
 async function round(): Promise<{ ready: number; failed: number }> {
   const until = Date.now() + ROUND_MS;
   const count = { ready: 0, failed: 0 };
-  const waiting = await db.select({ id: note.id }).from(note).where(and(eq(note.kind, "recording"), sql`${note.received}->>'state' in ('waiting', 'loading')`)).orderBy(asc(sql`coalesce(${note.received}->>'triedAt', ${note.received}->>'askedAt')`));
-  for (const { id } of waiting) {
-    if (Date.now() >= until) break;
-    try {
-      const outcome = await fetchOne(id, until);
-      if (outcome) count[outcome]++;
-    } catch (error) {
-      // Never the message: it could carry a name. The next round tries again.
-      console.error(`ocean-files: failed (${error instanceof Error ? error.name : "unknown"})`);
-    }
-  }
+  const waiting = await db.select({ id: note.id, from: externalRef.connectionId }).from(note).innerJoin(externalRef, and(eq(externalRef.localId, note.id), eq(externalRef.remoteType, "recording"))).where(and(eq(note.kind, "recording"), sql`${note.received}->>'state' in ('waiting', 'loading')`)).orderBy(asc(sql`coalesce(${note.received}->>'triedAt', ${note.received}->>'askedAt')`));
+  // Each app has a line of its own: what one sent does not hold up the other.
+  await Promise.all(
+    Map.groupBy(waiting, (w) => w.from).values().map(async (line) => {
+      for (const { id } of line) {
+        if (Date.now() >= until) break;
+        try {
+          const outcome = await fetchOne(id, Math.min(until, Date.now() + SHARE_MS));
+          if (outcome) count[outcome]++;
+        } catch (error) {
+          // Never the message: it could carry a name. The next round tries again.
+          console.error(`ocean-files: failed (${error instanceof Error ? error.name : "unknown"})`);
+        }
+      }
+    }),
+  );
   return count;
 }
 

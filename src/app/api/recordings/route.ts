@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { memberForRequest, unauthorized } from "@/lib/api-auth";
-import { DAILY_RECORDING_BYTES, MAX_RECORDING_BYTES, MAX_RECORDING_MS, MIN_FREE_BYTES, sniffAudio } from "@/lib/audio";
+import { MAX_RECORDING_BYTES, MAX_RECORDING_MS, sniffAudio } from "@/lib/audio";
 import { withoutQueryValues } from "@/lib/db";
 import { RECORDING_NOTICE_VERSION } from "@/lib/insights/schema";
 import { queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
-import { dropTemp, freeBytes, receiveAudio, TooLarge } from "@/lib/recordings";
-import { createVoiceNote, ParentGone, recordingBytesToday, voiceNoteByClientId } from "@/lib/voice-notes";
+import { dropTemp, receiveAudio, TooLarge } from "@/lib/recordings";
+import { reserveRoom } from "@/lib/upload-room";
+import { createVoiceNote, ParentGone, voiceNoteByClientId } from "@/lib/voice-notes";
 
 const PER_HOUR = 20;
 
@@ -45,11 +46,10 @@ export async function POST(request: Request) {
   const key = `recording-upload:${member.id}`;
   if (!allow(key, PER_HOUR, 3_600_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(key)) });
   if (!request.body) return refuse(400, "invalid");
-  // Reserved before any await, so uploads streaming at the same time count against the floor and the quota.
-  const release = reserve(member.id, length);
+  const room = reserveRoom(member.id, "conversation", length);
   try {
-    if ((await freeBytes()) - (inFlight.total - length) < MIN_FREE_BYTES) return refuse(507, "storage_full");
-    if ((await withoutQueryValues(recordingBytesToday(member.id))) + (inFlight.members.get(member.id) ?? 0) > DAILY_RECORDING_BYTES) return refuse(429, "recording_quota");
+    const refused = await room.refused();
+    if (refused) return refuse(refused === "storage_full" ? 507 : 429, refused);
     let received;
     try {
       received = await receiveAudio(request.body, length);
@@ -77,28 +77,13 @@ export async function POST(request: Request) {
       throw error;
     }
     if (note.created) {
+      room.keep();
       await queueTranscription([{ id: note.id, conversation: true }]).catch((error) => console.error(`recording queued later (${error instanceof Error ? error.name : "unknown"})`));
     }
     return Response.json({ ok: true, id: note.id }, { status: note.created ? 201 : 200 });
   } finally {
-    release();
+    room.release();
   }
-}
-
-/**
- * Bytes of uploads still streaming, per member and in total. shortcut: in this process's memory, correct for the single
- * web container (like rate-limit.ts); move to Postgres if web scales out.
- */
-const inFlight = { total: 0, members: new Map<string, number>() };
-function reserve(memberId: string, bytes: number) {
-  inFlight.total += bytes;
-  inFlight.members.set(memberId, (inFlight.members.get(memberId) ?? 0) + bytes);
-  return () => {
-    inFlight.total -= bytes;
-    const left = (inFlight.members.get(memberId) ?? 0) - bytes;
-    if (left > 0) inFlight.members.set(memberId, left);
-    else inFlight.members.delete(memberId);
-  };
 }
 
 const aborted = (error: unknown, request: Request) =>

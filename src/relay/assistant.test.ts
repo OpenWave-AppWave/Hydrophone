@@ -403,6 +403,40 @@ describe("realtime engine: fallback mid-conversation (FR-018–FR-020, FR-023)",
     expect(failing.browser.json().find((f) => f.type === "engine")?.reason).toBe("internal_error");
   });
 
+  it("a response without usage costs an estimate from its audio; a failed one nothing", async () => {
+    const t = setup();
+    await t.ready();
+    for (let i = 0; i < 10; i++) t.mic(); // 1 s
+    await t.turn("pytanie");
+    t.fromModel({ type: "response.created", response: { id: "r1" } });
+    t.audio("r1", 48_000); // 1 s
+    t.fromModel({ type: "response.done", response: { id: "r1", status: "cancelled" } });
+    await t.flush();
+    t.fromModel({ type: "response.created", response: { id: "r2" } });
+    t.fromModel({ type: "response.done", response: { id: "r2", status: "failed" } });
+    await t.flush();
+    const costs = t.web.reply.mock.calls.map(([r]) => (r as { costUsd: number }).costUsd);
+    expect(costs).toEqual([(10 * 32 + 20 * 64) / 1_000_000, 0]);
+  });
+
+  it("holds at most 16 calls of a response, asks web for none past its limit, and falls back when turns pile up", async () => {
+    const t = setup(fakeWeb({ tool: vi.fn(async () => ({ output: "<tool_data>{}</tool_data>", events: [], readBack: null, toolsExhausted: true })) }));
+    await t.ready();
+    await t.turn("pytanie");
+    t.fromModel({ type: "response.created", response: { id: "r1" } });
+    for (let i = 0; i < 40; i++) t.fromModel({ type: "response.function_call_arguments.done", response_id: "r1", call_id: `c${i}`, name: "list_deals", arguments: "{}" });
+    t.fromModel({ type: "response.done", response: { id: "r1", status: "completed", usage: {} } });
+    await t.flush();
+    await t.flush();
+    expect(t.web.tool).toHaveBeenCalledTimes(1);
+    expect(t.modelSent().filter((m) => m.item?.type === "function_call_output")).toHaveLength(16);
+
+    const stuck = setup(fakeWeb({ turn: vi.fn(() => new Promise(() => {})) }));
+    await stuck.ready();
+    for (let i = 0; i < 6; i++) stuck.fromModel({ type: "input_audio_buffer.committed", item_id: `i${i}` });
+    expect(stuck.browser.json().find((f) => f.type === "engine")?.reason).toBe("stalled");
+  });
+
   it("at the cost cap it switches once the answer has played", async () => {
     const t = setup(fakeWeb({ reply: vi.fn(async () => ({ capReached: true, events: [] })) }));
     await t.ready();

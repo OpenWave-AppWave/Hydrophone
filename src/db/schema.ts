@@ -999,6 +999,19 @@ export const oceanOutbox = pgTable(
   ],
 );
 
+/** Seconds of audio a member had transcribed per Europe/Warsaw day, as the provider counted them; deleting a note does not give them back. */
+export const transcribedTime = pgTable(
+  "transcribed_time",
+  {
+    memberId: text("member_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    seconds: integer("seconds").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.memberId, table.day] })],
+);
+
 /** 013: VAT list `search` calls per Europe/Warsaw day, claimed before each call (SR-012: MF allows 100 a day per IP). */
 export const registryQuota = pgTable(
   "registry_quota",

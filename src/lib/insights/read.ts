@@ -45,8 +45,9 @@ async function passages(insight: Insight) {
     })
     .from(note)
     .where(inArray(note.id, ids));
-  const found = new Map(rows.map((r) => [r.id, r]));
-  const labelled = rows.flatMap((r) => Object.values(readDiarization(r.diarization)?.labels ?? {}).flatMap((l) => (l.personId ? [l.personId] : [])));
+  // Read once: a transcript may have thousands of turns, and an analysis cites it many times.
+  const found = new Map(rows.map((r) => [r.id, { ...r, diarization: readDiarization(r.diarization) }]));
+  const labelled = [...found.values()].flatMap((r) => Object.values(r.diarization?.labels ?? {}).flatMap((l) => (l.personId ? [l.personId] : [])));
   const names = new Map(labelled.length ? (await db.select({ id: person.id, firstName: person.firstName, lastName: person.lastName }).from(person).where(inArray(person.id, labelled))).map((p) => [p.id, fullName(p)]) : []);
   const out: Record<string, Passage> = {};
   for (const c of cites) {
@@ -61,9 +62,9 @@ async function passages(insight: Insight) {
     }
     const href = `${row.dealId ? `/deals/${row.dealId}` : row.personId ? `/people/${row.personId}` : `/companies/${row.companyId}`}#note-${row.id}`;
     const audio = row.audio ? `/api/voice-notes/${row.id}/audio` : null;
-    const turn = c.turn ? readDiarization(row.diarization)?.turns[c.turn - 1] : undefined;
+    const turn = c.turn ? row.diarization?.turns[c.turn - 1] : undefined;
     if (c.turn && turn) {
-      const label = readDiarization(row.diarization)?.labels[turn.speaker] ?? null;
+      const label = row.diarization?.labels[turn.speaker] ?? null;
       out[key] = { key, alias, kind: "turn", text: turn.text.slice(0, PASSAGE * 2), speaker: { id: turn.speaker, label, person: label?.personId ? (names.get(label.personId) ?? null) : null }, start: turn.start, href, audio };
     } else {
       const text = row.text ?? "";

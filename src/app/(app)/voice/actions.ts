@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
+import { mayStartPaid } from "@/lib/paid";
 import { queueAnalyses, queueTranscription } from "@/lib/queue";
 import { requireMember } from "@/lib/session";
 import { assignVoiceNote, deleteVoiceNote, retryTranscription } from "@/lib/voice-notes";
@@ -22,8 +23,9 @@ export async function deleteVoiceNoteAction(noteId: string) {
 }
 
 export async function retryTranscriptionAction(noteId: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const id = z.uuid().safeParse(noteId);
+  if (!mayStartPaid(user.id)) return { ok: false, error: "paid_used_up" } as const;
   const retried = id.success ? await withoutQueryValues(retryTranscription(id.data)) : null;
   if (!retried) return { ok: false, error: "not_found" } as const;
   await queueTranscription([retried]);

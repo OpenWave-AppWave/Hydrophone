@@ -8,7 +8,7 @@ import { acceptPairing, closeConnection, incoming } from "./connections";
 import { receiveErased } from "./erased";
 import { receive, type Reply } from "./inbox";
 import { dealOptions, receiveLead } from "./receive";
-import { receiveRecording } from "./recordings";
+import { MAX_TURNS, receiveRecording } from "./recordings";
 
 // 017: what the other Ocean apps send. Outside the proxy: each request proves itself here, with a pairing code or a signature.
 
@@ -53,7 +53,11 @@ export const eventRoute = guarded("ocean-events", 600, async (request) => {
   if (!bytes) return refuse(413, "too_large");
   const delivery = deliveryFrom(request.headers, bytes);
   if (!connection.secret || !verify(delivery, connection.secret)) return refuse(401, "unauthorized");
-  const parsed = parseEvent(json(bytes));
+  const body = json(bytes);
+  // Counted before each one is checked.
+  const segments = (body as { data?: { transcript?: { segments?: unknown } } } | null)?.data?.transcript?.segments;
+  if (Array.isArray(segments) && segments.length > MAX_TURNS) return refuse(400, "invalid");
+  const parsed = parseEvent(body);
   if (!parsed.ok) return parsed.error === "unknown_type" ? reply("ignored", null) : refuse(400, "invalid");
   // The signed id is the event's own, and an app speaks only for itself.
   if (parsed.event.id !== delivery.id || parsed.event.origin !== connection.app) return refuse(400, "invalid");

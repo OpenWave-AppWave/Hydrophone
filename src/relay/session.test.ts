@@ -183,6 +183,37 @@ describe("relay session: audio and transcripts", () => {
     expect(steady.browser.closed).toBeNull();
   });
 
+  it("closes 1008 rate_exceeded on a stream of text frames that ask for nothing", async () => {
+    const s = setup({}, { ...SESSION, memberId: "m-text" });
+    await s.ready();
+    for (let i = 0; i < 100; i++) s.text({ type: "played", responseId: "x", playedMs: 1 });
+    expect(s.browser.closed).toBeNull();
+    s.text({ type: "played", responseId: "x", playedMs: 1 });
+    expect(s.browser.closed).toEqual({ code: 1008, reason: "rate_exceeded" });
+  });
+
+  it("audio sent faster than it was spoken ends at the reserved time and is charged as audio", async () => {
+    const s = setup({}, { ...SESSION, memberId: "m-fast", reservedSeconds: 30 });
+    await s.ready();
+    // Twice real time: 20 frames of 0.1 s every second.
+    for (let i = 0; i < 200; i++) {
+      s.audio(3200);
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    expect(s.browser.closed).toBeNull();
+    s.text({ type: "stop" });
+    expect(s.deps.measured).toHaveBeenCalledWith(SESSION.id, 20);
+    const over = setup({}, { ...SESSION, memberId: "m-over", reservedSeconds: 30 });
+    await over.ready();
+    for (let i = 0; i < 460 && !over.browser.closed; i++) {
+      over.audio(3200);
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    expect(over.browser.closed).toEqual({ code: 1000, reason: "limit" });
+    expect(over.upstream.sent.length).toBeLessThanOrEqual(450);
+    expect(over.deps.measured).toHaveBeenCalledWith(SESSION.id, 30);
+  });
+
   it("closes 1008 rate_exceeded on a stream of commit frames", async () => {
     const s = setup({}, { ...SESSION, memberId: "m-commits" });
     await s.ready();

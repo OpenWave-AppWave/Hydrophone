@@ -9,6 +9,8 @@ export const SOURCE_BUDGET = 200_000;
 export const QUIET_MS = 180_000;
 export const SWEEP_LIMIT = 20;
 export const MANUAL_PER_HOUR = 10;
+/** Analyses nobody asked for by hand (new notes, a deleted source), all together; the rest wait for the next hour. */
+export const AUTO_PER_HOUR = 100;
 // Bump when the meaning of the recording notice (messages `recordings.notice.*`) changes (SR-006).
 export const RECORDING_NOTICE_VERSION = 1;
 export const LIMITS = { summary: 6, risks: 8, nextSteps: 5, text: 600, title: 300 } as const;

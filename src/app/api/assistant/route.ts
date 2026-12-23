@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assistantConversation } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { ttsFormat } from "@/lib/ai/speech";
-import { conversationFor, MAX_OPEN_PER_MEMBER, openConversation, openCount } from "@/lib/assistant/conversations";
+import { conversationFor, openConversation, takePlace } from "@/lib/assistant/conversations";
 import { fail, guard, ok } from "@/lib/assistant/http";
 import { setPage } from "@/lib/assistant/loop";
 import type { Engine } from "@/lib/assistant/realtime";
@@ -31,15 +31,24 @@ export async function POST(request: Request) {
   const guarded = await guard(request, body, { limit: ["assistant-open", 20] });
   if ("response" in guarded) return guarded.response;
   const { member, body: input } = guarded;
-  if (input.conversationId) return listen(member, input.conversationId);
+  if (input.conversationId) return listen(member, input.conversationId.toLowerCase());
   const { turnsPerDay, engine: wanted } = await withoutQueryValues(assistantSetting());
   if (turnsPerDay === 0) return fail("assistant_off", 409);
   const config = await aiConfig();
   if (!config.assistant.key) return fail("assistant_no_key", 409);
   const turnsLeft = await withoutQueryValues(turnsLeftToday(member.id, turnsPerDay));
   if (turnsLeft === 0) return fail("assistant_used_up", 409);
-  if (openCount(member.id) >= MAX_OPEN_PER_MEMBER) return fail("assistant_busy", 409);
+  const givePlaceBack = takePlace(member.id);
+  if (!givePlaceBack) return fail("assistant_busy", 409);
+  try {
+    return await open(member, input, { config, wanted, turnsLeft });
+  } finally {
+    givePlaceBack();
+  }
+}
 
+type Member = { id: string; name: string; locale?: string | null };
+async function open(member: Member, input: z.output<typeof body>, { config, wanted, turnsLeft }: { config: Awaited<ReturnType<typeof aiConfig>>; wanted: Engine; turnsLeft: number }) {
   // 015 (FR-003): a voice conversation starts realtime when the setting asks for it and the gate passes; typed never.
   let engine: Engine = "cascaded";
   const askedRealtime = input.mode === "voice" && wanted === "realtime";

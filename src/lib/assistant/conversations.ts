@@ -67,7 +67,20 @@ function sweep(now: number) {
   for (const [id, s] of conversations) if (now - s.seenAt > IDLE_MS) void endConversation(id, s.memberId, "idle").catch(() => undefined);
 }
 
-export const openCount = (memberId: string) => [...conversations.values()].filter((s) => s.memberId === memberId).length;
+// Being opened: counted from the first check on, or many at once would each find room.
+const opening = new Map<string, number>();
+/** Takes one of the member's places for a new conversation until `openConversation` ran; null when both are taken. */
+export function takePlace(memberId: string, now = Date.now()) {
+  sweep(now);
+  const waiting = opening.get(memberId) ?? 0;
+  if ([...conversations.values()].filter((s) => s.memberId === memberId).length + waiting >= MAX_OPEN_PER_MEMBER) return null;
+  opening.set(memberId, waiting + 1);
+  return () => {
+    const left = opening.get(memberId)! - 1;
+    if (left) opening.set(memberId, left);
+    else opening.delete(memberId);
+  };
+}
 
 export function openConversation(init: Pick<ConversationState, "id" | "memberId" | "memberName" | "locale" | "mode" | "liveSessionId" | "page" | "turnsLeft"> & { engine?: Engine; sessionId?: string }, now = Date.now()) {
   sweep(now);

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { AI_NOTE_KINDS, company, deal, note, person, pipeline, pipelineStage, task, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { fullName } from "@/lib/crm-input";
@@ -127,11 +127,23 @@ async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; ta
 export async function gatherSources(subject: Subject): Promise<Gathered | null> {
   const scope = await scopeOf(subject);
   if (!scope) return null;
+  const newest = db
+    .select({
+      id: note.id,
+      // The characters of the notes newer than this one, each with a little for its heading.
+      newer: sql<number>`coalesce(sum(length(${note.body}) + 40) over (order by ${note.createdAt} desc, ${note.id} desc rows between unbounded preceding and 1 preceding), 0)`.mapWith(Number).as("newer"),
+      total: sql<number>`count(*) over ()`.mapWith(Number).as("total"),
+    })
+    .from(note)
+    .where(and(ELIGIBLE, scope.where))
+    .as("newest");
   const [rows, tasks] = await Promise.all([
+    // Only the newest ones the budget can hold: a record may have more text than the worker has memory.
     db
-      .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, recordedAt: note.recordedAt, diarization: note.diarization })
-      .from(note)
-      .where(and(ELIGIBLE, scope.where))
+      .select({ id: note.id, kind: note.kind, body: note.body, createdAt: note.createdAt, recordedAt: note.recordedAt, diarization: note.diarization, total: newest.total })
+      .from(newest)
+      .innerJoin(note, eq(note.id, newest.id))
+      .where(lt(newest.newer, SOURCE_BUDGET))
       .orderBy(desc(note.createdAt), desc(note.id)),
     db
       .select({ title: task.title, dueDate: task.dueDate })
@@ -151,8 +163,8 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
     const text = d?.turns.length ? renderTurns(d.turns, d.labels, names) : r.kind === "task_done" ? `Task done: ${r.body}` : r.body!;
     return { id: r.id, at: r.recordedAt ?? r.createdAt, type, text, turns: d ? d.turns.length : null };
   });
-  const { sources, omitted } = pickSources(all);
-  return { facts: scope.facts, tasks, sources, omitted, named: [...new Set([...names.keys(), ...scope.named.filter((id) => id !== null)])] };
+  const { sources } = pickSources(all);
+  return { facts: scope.facts, tasks, sources, omitted: (rows[0]?.total ?? 0) - sources.length, named: [...new Set([...names.keys(), ...scope.named.filter((id) => id !== null)])] };
 }
 
 /**

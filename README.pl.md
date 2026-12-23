@@ -36,6 +36,8 @@ Należy do pakietu aplikacji Ocean i korzysta ze wspólnego systemu wyglądu Oce
   zmianę można cofnąć.
 - Tryb na żywo: transkrypcja i propozycje pojawiają się, kiedy jeszcze mówisz.
 - Nagrania są domyślnie usuwane po 30 dniach. Transkrypcje zostają.
+- Dzienne limity na osobę pilnują rachunku: 10 godzin transkrypcji, po 500 MB notatek głosowych i nagranych rozmów oraz
+  100 ponownych odczytów AI, badań firm i testów modeli. Wracają o północy.
 
 **Analiza rozmów sprzedażowych**
 - Nagrywasz rozmowę albo wgrywasz nagranie. Przed pierwszym nagraniem aplikacja przypomina, co powiedzieć drugiej
@@ -221,6 +223,7 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   notatek. Nazwy firm i tytuły zadań są wysyłane zawsze.
 - Kwoty to liczby całkowite w najmniejszej jednostce waluty (`amountMinor`), daty są w ISO i w UTC, a listy kontynuuje
   `nextCursor`.
+- Długi tekst na osi czasu jest skracany (`textTruncated`): zapytaj z `limit=1`, żeby dostać go w całości.
 - `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz, a gdy to, co
   utworzyło, usunięto, odpowie `409` `erased_here`. `PATCH` wymaga odczytanej wcześniej `version`; `409` oznacza, że
   rekord zmienił się w międzyczasie.

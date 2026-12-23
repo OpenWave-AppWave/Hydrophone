@@ -88,7 +88,7 @@ export function closeCode(code: number, reason: string): RelayError | "limit" | 
 // Two authenticated sockets per member, in this process (SR-012).
 const perMember = new Map<string, number>();
 
-export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void; closed(): void } = { authenticated() {}, closed() {} }) {
+export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void } = { authenticated() {} }) {
   let state: "auth" | "connecting" | "live" | "closing" | "closed" = "auth";
   let session: Consumed | null = null;
   let upstream: Upstream | null = null;
@@ -98,6 +98,9 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
   // 015: a realtime conversation's second upstream; its audio is 24 kHz (also after a fallback).
   let engine: RealtimeEngine | null = null;
   let sampleRate: 16000 | 24000 = 16000;
+  // Bytes passed on: what is paid for is audio, which may arrive faster than it was spoken.
+  let streamed = 0;
+  const streamedSeconds = () => streamed / (sampleRate * 2);
   const timers: Record<"auth" | "idle" | "cap" | "stop", NodeJS.Timeout | undefined> = { auth: undefined, idle: undefined, cap: undefined, stop: undefined };
   // Token buckets over two seconds (SR-012), full at the start.
   const bucket = { bytes: LIMITS.bytesPerSecond * LIMITS.windowSeconds, frames: LIMITS.framesPerSecond * LIMITS.windowSeconds, at: Date.now() };
@@ -119,7 +122,7 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       else upstream.terminate();
     }
     if (socket.readyState === OPEN) socket.close(code, reason);
-    const seconds = readyAt ? Math.ceil((Date.now() - readyAt) / 1000) : 0;
+    const seconds = readyAt ? Math.ceil(Math.max((Date.now() - readyAt) / 1000, streamedSeconds())) : 0;
     if (session) {
       perMember.set(session.memberId, (perMember.get(session.memberId) ?? 1) - 1);
       if (!perMember.get(session.memberId)) perMember.delete(session.memberId);
@@ -127,7 +130,6 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
       deps.measured(id, Math.min(session.reservedSeconds, seconds)).catch(() => deps.log(`live-relay ${id} measure_failed`));
     }
     deps.log(`live-relay ${session?.id ?? "-"} ${reason} ${Math.min(session?.reservedSeconds ?? 0, seconds)}s${engine ? ` ${engine.summary()}` : ""}`);
-    hooks.closed();
   }
 
   const idle = () => {
@@ -231,16 +233,22 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     openUpstream(key, live);
   }
 
-  function audio(frame: Buffer) {
-    if (frame.length < 2 || frame.length > LIMITS.maxAudioBytes || frame.length % 2) return finish(1008, "bad_frame", "bad_frame");
+  /** Every message, text ones too: each is read and checked in the one process all members share. */
+  function withinRate(bytes: number) {
     const now = Date.now();
     const elapsed = (now - bucket.at) / 1000;
     bucket.at = now;
-    bucket.bytes = Math.min(LIMITS.bytesPerSecond * LIMITS.windowSeconds, bucket.bytes + elapsed * LIMITS.bytesPerSecond) - frame.length;
+    bucket.bytes = Math.min(LIMITS.bytesPerSecond * LIMITS.windowSeconds, bucket.bytes + elapsed * LIMITS.bytesPerSecond) - bytes;
     bucket.frames = Math.min(LIMITS.framesPerSecond * LIMITS.windowSeconds, bucket.frames + elapsed * LIMITS.framesPerSecond) - 1;
-    if (bucket.bytes < 0 || bucket.frames < 0) return finish(1008, "rate_exceeded", "rate_exceeded");
+    return bucket.bytes >= 0 && bucket.frames >= 0;
+  }
+
+  function audio(frame: Buffer) {
+    if (frame.length < 2 || frame.length > LIMITS.maxAudioBytes || frame.length % 2) return finish(1008, "bad_frame", "bad_frame");
     // 015 (FR-016): while the assistant speaks, the member's audio reaches neither model.
     if (engine && !engine.audio(frame)) return;
+    streamed += frame.length;
+    if (streamedSeconds() > session!.reservedSeconds + LIMITS.backlogSeconds) return finish(1000, "limit", "limit");
     upstream!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: frame.toString("base64"), commit: false, sample_rate: sampleRate }));
     if (overflow()) finish(1011, "buffer_overflow");
   }
@@ -249,6 +257,8 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     if (state === "closed") return;
     idle();
     const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+    // The first frame decides by itself: anything but a ticket closes the socket.
+    if (state !== "auth" && !withinRate(bytes.length)) return finish(1008, "rate_exceeded", "rate_exceeded");
     if (isBinary) {
       // Audio only once the upstream is ready; anything binary before is a protocol fault.
       if (state !== "live") return finish(1008, state === "auth" ? "auth_failed" : "bad_frame", state === "auth" ? "auth_failed" : "bad_frame");

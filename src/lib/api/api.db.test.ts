@@ -121,6 +121,16 @@ describe("reading", () => {
     expect(seen).toEqual([...ids].sort());
   });
 
+  it("a long text is cut in a list and whole when asked for alone", async () => {
+    const { id } = await created("/people", { firstName: "Długa" });
+    const body = "ż".repeat(300_000);
+    await db.insert(note).values({ personId: id, body });
+    const read = async (limit: number) => ((await call(full, "GET", `/people/${id}/timeline?limit=${limit}`)).body.items as { text: string; textTruncated: boolean }[])[0];
+    expect(await read(1)).toMatchObject({ text: body, textTruncated: false });
+    const cut = await read(100);
+    expect([cut.text.length, cut.textTruncated]).toEqual([20_000, true]);
+  });
+
   it("a deal's timeline joins notes, stage changes and received entries, newest first, across pages", async () => {
     const personId = (await created("/people", { firstName: "Oś", lastName: t })).id;
     const { id, version } = await created("/deals", { title: `Oś ${t}`, stageId: st.lead, personId });
