@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, hitHeight, signIn, tag, test, toast, wcagViolations } from "./fixtures";
+import { createMember, expect, hitHeight, signIn, tag, test, toast, wcagViolations, fillOwnPassword } from "./fixtures";
 import { callTool } from "./mcp-client";
 
 async function assistantKey(page: Page, name: string) {
@@ -8,6 +8,7 @@ async function assistantKey(page: Page, name: string) {
   await card.getByLabel("Name").fill(name);
   await card.getByLabel("For an AI assistant (MCP)").check();
   await card.getByLabel("Propose changes").check();
+  await fillOwnPassword(page, card);
   await card.getByRole("button", { name: "Create key" }).click();
   return card.getByLabel("New API key").inputValue();
 }

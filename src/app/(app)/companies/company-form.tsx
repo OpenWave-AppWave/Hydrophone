@@ -80,6 +80,7 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
 
   return (
     <form
+      method="post"
       ref={formRef}
       noValidate
       className="grid gap-4"

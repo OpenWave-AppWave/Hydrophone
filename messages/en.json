@@ -295,7 +295,7 @@
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, NIPs, custom fields, notes and transcripts, team members' names, and deal titles, which may hold names. Without it they are left out. Company names and task titles are always sent.",
-        "write": "People, companies, deals, tasks and notes. Never deleting or settings.",
+        "write": "People, companies, deals, tasks and notes. Never deleting or settings. A refused duplicate tells that an email or NIP is already in the CRM.",
         "propose": "Nothing changes until somebody on the team approves it."
       },
       "name": "Name",
@@ -389,7 +389,7 @@
       },
       "portHelp": "465 (SSL/TLS) or 587 (STARTTLS)",
       "removeTitle": "Remove the system mail server?",
-      "removeBody": "Password reset and invites by email stop until you save a server again. Open invites and reset links made since it was saved end.",
+      "removeBody": "Password reset and invites by email stop until you save a server again. All open invites and reset links end.",
       "removeConfirm": "Remove server",
       "ownPassword": "Your Hydrophone password",
       "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you.",
@@ -1323,7 +1323,9 @@
       "title": "Recordings not uploaded yet",
       "body": "{count, plural, one {# recording not uploaded yet will be deleted from this device.} other {# recordings not uploaded yet will be deleted from this device.}}",
       "upload": "Upload first",
-      "discard": "Delete and sign out"
+      "discard": "Delete and sign out",
+      "notCleared": "The recordings waiting on this device could not be deleted. Clear this site's data in the browser.",
+      "failed": "Signing out did not work: you are still signed in. Check the connection and try again."
     },
     "proposals": {
       "title": "Proposed changes",

@@ -14,7 +14,7 @@ import { type Facts, lookupRegistries, openFacts, refreshRegistry, sealFacts } f
 import { confirmResearch, dismissResearch, startResearch, type WebState } from "@/lib/research/apply";
 import { gusKey } from "@/lib/research/settings";
 import { saveForm } from "@/lib/inline-edit";
-import type { Tx } from "@/lib/team";
+import { sameSession, type Tx } from "@/lib/team";
 import { requireMember } from "@/lib/session";
 
 /** What "Fetch from registries" found, with the sealed token for the save. */
@@ -93,7 +93,7 @@ const researchInput = z.object({ companyId: z.uuid(), nip: validNip.optional() }
  * when the company has none), then the web part when it can run. Returns what happened to each.
  */
 export async function researchCompanyAction(input: z.input<typeof researchInput>): Promise<ResearchOutcome | { ok: false; error: string; owner?: { id: string; name: string } }> {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!researchAllowed(user.id)) return { ok: false, error: "rate_limited" } as const;
   const parsed = researchInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message === "nip_invalid" ? "nip_invalid" : "not_found" } as const;
@@ -107,8 +107,8 @@ export async function researchCompanyAction(input: z.input<typeof researchInput>
     if (!added) return { ok: false, error: "changed" } as const;
     nip = parsed.data.nip;
   }
-  const registry = nip ? await withoutQueryValues(refreshRegistry(companyId, nip)) : null;
-  const web = await withoutQueryValues(startResearch(companyId, user.id, (await getLocale()) === "en" ? "en" : "pl"));
+  const registry = nip ? await withoutQueryValues(refreshRegistry(companyId, nip, sameSession(user, session))) : null;
+  const web = await withoutQueryValues(startResearch(companyId, user.id, (await getLocale()) === "en" ? "en" : "pl", sameSession(user, session)));
   revalidatePath(`/companies/${companyId}`);
   return { ok: true, registry: registry && outcomeOf(registry), web };
 }
@@ -117,14 +117,14 @@ const confirmInput = z.object({ researchId: z.uuid(), description: z.string().ma
 
 /** Confirms a web research proposal (FR-009); a confirmed NIP gets the registry facts at once. */
 export async function confirmResearchAction(input: z.input<typeof confirmInput>) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!researchAllowed(user.id)) return { ok: false, error: "rate_limited" } as const;
   const parsed = confirmInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "not_found" } as const;
   const { researchId, ...values } = parsed.data;
-  const result = await withoutQueryValues(confirmResearch(researchId, values, user.id));
+  const result = await withoutQueryValues(confirmResearch(researchId, values, user.id, sameSession(user, session)));
   if (!result.ok) return result;
-  const registry = result.nip ? await withoutQueryValues(refreshRegistry(result.companyId, result.nip)) : null;
+  const registry = result.nip ? await withoutQueryValues(refreshRegistry(result.companyId, result.nip, sameSession(user, session))) : null;
   revalidatePath(`/companies/${result.companyId}`);
   return { ok: true, registry: registry && outcomeOf(registry) } as const;
 }

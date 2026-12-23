@@ -18,6 +18,7 @@ export function NoteForm({ parent }: { parent: NoteParent }) {
   const [pending, startTransition] = useTransition();
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-2"
       onSubmit={(event) => {

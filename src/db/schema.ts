@@ -535,6 +535,8 @@ export const liveSession = pgTable(
     language: text("language", { enum: ["pl", "en"] }).notNull(),
     ticketHash: text("ticket_hash").unique(),
     ticketExpiresAt: timestamp("ticket_expires_at"),
+    // The sign-in it was made with: its ticket ends with that session.
+    sessionId: text("session_id"),
     connectedAt: timestamp("connected_at"),
     measuredSeconds: integer("measured_seconds"),
     // 014: an assistant conversation's listening; the relay takes its commit cap from here (SR-014).

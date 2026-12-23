@@ -16,11 +16,11 @@ const mocks = vi.hoisted(() => ({
   receive: null as null | (() => Promise<never>),
 }));
 
-vi.mock("@/lib/api-auth", () => ({ memberForRequest: async () => mocks.member, unauthorized: () => Response.json({ ok: false }, { status: 401 }) }));
+vi.mock("@/lib/api-auth", () => ({ sessionForRequest: async () => mocks.member && { user: mocks.member, session: { id: "s" } }, unauthorized: () => Response.json({ ok: false }, { status: 401 }) }));
 vi.mock("@/lib/queue", () => ({ queueTranscription: mocks.queue }));
 vi.mock("@/lib/voice-notes", () => {
   class ParentGone extends Error {}
-  return { ParentGone, createVoiceNote: mocks.create, recordingBytesToday: async () => mocks.today, voiceNoteByClientId: async () => mocks.existing };
+  return { ParentGone, SignedOut: class extends Error {}, createVoiceNote: mocks.create, recordingBytesToday: async () => mocks.today, voiceNoteByClientId: async () => mocks.existing };
 });
 vi.mock("@/lib/recordings", async (original) => {
   const real = await original<typeof Recordings>();

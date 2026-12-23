@@ -33,6 +33,7 @@ export function AssignForm({ noteId }: { noteId: string }) {
   }
   return (
     <form
+      method="post"
       className="flex flex-wrap items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();

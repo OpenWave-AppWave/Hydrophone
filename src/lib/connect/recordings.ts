@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { externalRef, note, oceanOutbox, person } from "@/db/schema";
+import { appConnection, externalRef, note, oceanOutbox, person } from "@/db/schema";
 import { sniffMedia } from "@/lib/audio";
 import { MAX } from "@/lib/crm-input";
 import { db } from "@/lib/db";
@@ -149,6 +149,8 @@ async function fetchOne(id: string, until: number): Promise<"ready" | "failed" |
   /** Only while it is still wanted: deleted meanwhile, its file goes too. */
   const settle = async (change: Partial<typeof note.$inferInsert>, now: Partial<ReceivedRecording>, code: string | null) => {
     const kept = await db.transaction(async (tx) => {
+      // What an app that was disconnected meanwhile sent is not taken in any more.
+      if (now.state === "ready" && !(await tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.id, connectionId), eq(appConnection.state, "active"))).for("share")).length) return false;
       const rows = await tx.update(note).set({ ...change, ...patch(now) }).where(current).returning({ id: note.id });
       if (rows.length) await report(tx, connectionId, id, recordingId, code);
       return rows.length > 0;
@@ -186,6 +188,7 @@ async function fetchOne(id: string, until: number): Promise<"ready" | "failed" |
       await deleteAudio(part);
       return null;
     }
+    if (!(await peerOf(connectionId))) return later("closed");
     if ((await freeBytes()) - (facts.sizeBytes - offset) < FLOOR_BYTES) return later("no_space");
     // Cut to what is known to be whole: an interrupted part may have left more.
     const file = await openPart(id, offset);

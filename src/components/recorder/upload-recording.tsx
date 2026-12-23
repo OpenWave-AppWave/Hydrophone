@@ -106,6 +106,7 @@ export function UploadRecording({ parent, told, onBusy, onDone }: { parent: Subj
 
   return (
     <form
+      method="post"
       className="grid gap-2"
       onSubmit={(e) => {
         e.preventDefault();

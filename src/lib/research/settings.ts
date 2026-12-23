@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { RegistryError } from "@/lib/registry/clients";
 import { checkGusKey } from "@/lib/registry/gus";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { type Proven, stillProven } from "@/lib/team";
+import { actorIsActive, type Allowed, type Proven, stillProven } from "@/lib/team";
 
 /**
  * Company research settings (013): the optional GUS REGON key (encrypted like the provider keys, decrypted only by
@@ -75,20 +75,21 @@ export async function saveGusKey(key: string, by: Proven): Promise<{ ok: true } 
   });
 }
 
-export async function removeGusKey(memberId: string): Promise<{ ok: true } | { ok: false; error: "not_found" }> {
-  const removed = await db.transaction(async (tx) => {
+export async function removeGusKey(memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<{ ok: true } | { ok: false; error: "not_found" | "unauthorized" }> {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
     const [row] = await tx.delete(appSetting).where(eq(appSetting.name, "gus_bir")).returning({ name: appSetting.name });
     if (row) await tx.insert(accountEvent).values({ type: "registry_key_removed", actorId: memberId, detail: "gus_bir" });
-    return Boolean(row);
+    return row ? ({ ok: true } as const) : ({ ok: false, error: "not_found" } as const);
   });
-  return removed ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-export async function saveResearchSettings({ webSearch }: { webSearch: boolean }, memberId: string) {
-  await db.transaction(async (tx) => {
+export async function saveResearchSettings({ webSearch }: { webSearch: boolean }, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)) {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const row = { value: JSON.stringify({ webSearch }), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "company_research", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "research_settings_saved", actorId: memberId, detail: `web search ${webSearch ? "on" : "off"}` });
+    return true;
   });
-  return { ok: true } as const;
 }

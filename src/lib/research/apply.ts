@@ -9,7 +9,7 @@ import { mayStartPaid } from "@/lib/paid";
 import { queueResearch } from "@/lib/queue";
 import { domainOf, failResearch } from "@/lib/research/run";
 import { webSearchOn } from "@/lib/research/settings";
-import { isUniqueViolation } from "@/lib/team";
+import { actorIsActive, type Allowed, isUniqueViolation } from "@/lib/team";
 
 /**
  * The web part of company research around the job (013): start (one pending run per company), the latest run for the
@@ -21,7 +21,7 @@ export type WebState = "queued" | "pending" | "off" | "no_llm" | "no_website" | 
 const STALE = sql`now() - interval '10 minutes'`;
 
 /** Starts a run when web research is on, an LLM is set and the company has a usable website. */
-export async function startResearch(companyId: string, memberId: string, locale: "pl" | "en"): Promise<WebState> {
+export async function startResearch(companyId: string, memberId: string, locale: "pl" | "en", allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<WebState> {
   if (!(await webSearchOn())) return "off";
   if (!(await aiConfig()).llm.key) return "no_llm";
   const [found] = await db.select({ website: company.website }).from(company).where(eq(company.id, companyId));
@@ -30,7 +30,8 @@ export async function startResearch(companyId: string, memberId: string, locale:
   if (!mayStartPaid(memberId)) return "limit";
   let id: string;
   try {
-    id = await db.transaction(async (tx) => {
+    const started = await db.transaction(async (tx) => {
+      if (!(await allowed(tx))) return null;
       await tx
         .update(companyResearch)
         .set({ status: "failed", error: "timeout", updatedAt: new Date() })
@@ -43,6 +44,9 @@ export async function startResearch(companyId: string, memberId: string, locale:
       const [row] = await tx.insert(companyResearch).values({ companyId, domain, locale, requestedById: memberId }).returning({ id: companyResearch.id });
       return row.id;
     });
+    // Signed out while the registries answered: nobody is there to see what the paid run finds.
+    if (!started) return "off";
+    id = started;
   } catch (error) {
     if (isUniqueViolation(error)) return "pending";
     throw error;
@@ -98,20 +102,21 @@ export async function confirmedBy(companyId: string) {
   return row ?? null;
 }
 
-export type ConfirmResult = { ok: true; companyId: string; nip: string | null } | { ok: false; error: "changed" | "not_found" | "too_long" | "required" } | { ok: false; error: "nip_taken"; owner: { id: string; name: string } };
+export type ConfirmResult = { ok: true; companyId: string; nip: string | null } | { ok: false; error: "changed" | "not_found" | "too_long" | "required" | "unauthorized" } | { ok: false; error: "nip_taken"; owner: { id: string; name: string } };
 
 /**
  * Writes the (possibly edited) description with its cited sources and, when ticked, the NIP found on the site, in one
  * transaction with the run locked (SR-009); a second confirm or dismiss is `changed`, a NIP another company has rolls
  * the whole confirm back (`nip_taken`). The caller runs the registry chain for a confirmed NIP after the commit.
  */
-export async function confirmResearch(id: string, input: { description: string; includeNip: boolean }, actorId: string): Promise<ConfirmResult> {
+export async function confirmResearch(id: string, input: { description: string; includeNip: boolean }, actorId: string, allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<ConfirmResult> {
   const description = input.description.trim();
   if (!description) return { ok: false, error: "required" };
   if (description.length > MAX.description) return { ok: false, error: "too_long" };
   let nip: string | null = null;
   try {
     return await db.transaction(async (tx) => {
+      if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
       const [run] = await tx.select({ status: companyResearch.status, companyId: companyResearch.companyId, proposal: companyResearch.proposal }).from(companyResearch).where(eq(companyResearch.id, id)).for("update");
       if (!run) return { ok: false, error: "not_found" } as const;
       if (run.status !== "proposed" || !run.proposal) return { ok: false, error: "changed" } as const;

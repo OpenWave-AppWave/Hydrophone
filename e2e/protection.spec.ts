@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { connect } from "node:net";
 import { expect, test } from "@playwright/test";
 import { createMember, signIn, test as memberTest } from "./fixtures";
 
@@ -29,6 +30,20 @@ test("public routes stay reachable", async ({ request }) => {
   for (const path of ["/sign-in", "/invite/not-a-real-token", "/api/health", "/robots.txt", "/manifest.webmanifest", "/sw.js", "/offline"]) {
     expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(200);
   }
+});
+
+test("the web app answers every upgrade at once: live voice has a server of its own", async ({ baseURL }) => {
+  const { hostname, port } = new URL(baseURL!);
+  for (const path of ["/", "/live", "/api/health"]) {
+    const socket = connect(Number(port), hostname, () => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`));
+    let answer = "";
+    await new Promise((done) => socket.on("data", (d) => (answer += d)).on("error", done).on("close", done));
+    expect(answer, path).toMatch(/^HTTP\/1\.1 400 /);
+  }
+});
+
+test("the image optimizer is not served", async ({ request }) => {
+  expect((await request.get("/_next/image?url=%2Ficon-192.png&w=256&q=75")).status()).toBe(404);
 });
 
 test("better-auth endpoints that bypass the app's rules are not served", async ({ request }) => {

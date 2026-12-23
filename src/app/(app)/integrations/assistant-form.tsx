@@ -26,6 +26,7 @@ export function AssistantForm({ turns, engine: saved, unavailable }: { turns: nu
   const [pending, startTransition] = useTransition();
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-4"
       onSubmit={(event) => {

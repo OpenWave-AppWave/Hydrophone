@@ -17,7 +17,7 @@ import { createPerson, updatePerson } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import type { Subject } from "@/lib/queue";
 import { createTask } from "@/lib/tasks";
-import { isForeignKeyViolation, type Tx } from "@/lib/team";
+import { actorIsActive, type Allowed, isForeignKeyViolation, type Tx } from "@/lib/team";
 
 /**
  * Confirm, Undo and Dismiss of a voice note's proposals (constitution IV). Confirm writes the ticked proposals, as the
@@ -29,7 +29,7 @@ export type ChangeType = RecordType | "task" | "note";
 export type UndoData = { noteId: string; version: number; changes: string[]; stamps: { type: ChangeType; id: string; at: string }[]; attached: boolean };
 export type ConfirmResult =
   | { ok: true; undo: UndoData; applied: number }
-  | { ok: false; error: "changed" }
+  | { ok: false; error: "changed" | "unauthorized" }
   | { ok: false; error: "invalid"; fields: Record<string, Record<string, string>>; failed: Record<string, string> };
 
 const RANK: Record<ProposalKind, number> = { create_company: 0, update_company: 0, create_person: 1, update_person: 1, create_deal: 2, update_deal: 2, create_task: 3, add_note: 4 };
@@ -63,9 +63,10 @@ async function customOf(tx: Tx, entity: CustomEntity, values: Record<string, str
   return checked.ok ? { values: checked.values } : { errors: checked.errors };
 }
 
-export async function confirmProposals(noteId: string, version: number, items: ConfirmItem[], actorId: string): Promise<ConfirmResult> {
+export async function confirmProposals(noteId: string, version: number, items: ConfirmItem[], actorId: string, allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<ConfirmResult> {
   try {
     return await db.transaction(async (tx) => {
+      if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
       const [current] = await tx
         .select({ status: note.extractionStatus, version: note.extractionVersion, personId: note.personId, companyId: note.companyId, dealId: note.dealId })
         .from(note)
@@ -355,8 +356,9 @@ async function diff(tx: Tx, type: RecordType, id: string, before: Record<string,
  * and its proposals can be confirmed again. `purged` collects the analyses that read a note it created, for the caller to
  * queue.
  */
-export async function undoConfirm(undo: UndoData, actorId: string, purged: Subject[] = []): Promise<{ ok: true } | { ok: false; error: "changed" }> {
+export async function undoConfirm(undo: UndoData, actorId: string, purged: Subject[] = [], allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<{ ok: true } | { ok: false; error: "changed" | "unauthorized" }> {
   return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
     const [current] = await tx
       .select({ status: note.extractionStatus, version: note.extractionVersion })
       .from(note)

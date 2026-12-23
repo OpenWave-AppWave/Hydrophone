@@ -7,7 +7,7 @@ import { type KrsFacts, krsLookup, RegistryError, type VatFacts, vatLookup } fro
 import { type GusFacts, gusLookup } from "@/lib/registry/gus";
 import { gusKey } from "@/lib/research/settings";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import type { Conn } from "@/lib/team";
+import { type Allowed, type Conn } from "@/lib/team";
 import { warsawToday } from "@/lib/warsaw";
 
 /**
@@ -143,8 +143,11 @@ export function openFacts(token: string | null | undefined, nip: string | null |
 }
 
 /** "Research company" and a confirmed NIP: the chain for the company's NIP, written at once (FR-003, FR-004). */
-export async function refreshRegistry(companyId: string, nip: string): Promise<RegistryResult> {
+/** `allowed`: asked again after the registries answered; without it nothing is written. */
+export async function refreshRegistry(companyId: string, nip: string, allowed: Allowed): Promise<RegistryResult> {
   const result = await lookupRegistries(nip, await gusKey());
-  await writeRegistry(db, companyId, nip, result);
+  await db.transaction(async (tx) => {
+    if (await allowed(tx)) await writeRegistry(tx, companyId, nip, result);
+  });
   return result;
 }

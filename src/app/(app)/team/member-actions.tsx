@@ -8,7 +8,6 @@ import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -78,7 +77,7 @@ export function MemberActions({ id, name, deactivated, hours }: { id: string; na
 
       <AlertDialog open={dialog === "temporary"} onOpenChange={closeDialog}>
         <AlertDialogContent onOpenAutoFocus={toOwnField}>
-          <form className="contents" onSubmit={(e) => (e.preventDefault(), run(() => setTemporaryPasswordAction(id, own), false))}>
+          <form method="post" className="contents" onSubmit={(e) => (e.preventDefault(), run(() => setTemporaryPasswordAction(id, own), false))}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("team.temporaryPassword.title", { name })}</AlertDialogTitle>
             <AlertDialogDescription>{password ? t("team.temporaryPassword.result", { name, hours }) : t("team.temporaryPassword.body", { hours })}</AlertDialogDescription>
@@ -104,7 +103,7 @@ export function MemberActions({ id, name, deactivated, hours }: { id: string; na
 
       <AlertDialog open={dialog === "reactivate"} onOpenChange={closeDialog}>
         <AlertDialogContent onOpenAutoFocus={toOwnField}>
-          <form className="contents" onSubmit={(e) => (e.preventDefault(), run(() => reactivateMemberAction(id, own)))}>
+          <form method="post" className="contents" onSubmit={(e) => (e.preventDefault(), run(() => reactivateMemberAction(id, own)))}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("team.reactivate.title", { name })}</AlertDialogTitle>
               <AlertDialogDescription>{t("team.reactivate.body")}</AlertDialogDescription>
@@ -122,25 +121,21 @@ export function MemberActions({ id, name, deactivated, hours }: { id: string; na
       </AlertDialog>
 
       <AlertDialog open={dialog === "deactivate"} onOpenChange={closeDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("team.deactivate.title", { name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("team.deactivate.body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {error && <FormMessage error={error} />}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={pending}
-              onClick={(event) => {
-                event.preventDefault();
-                run(() => deactivateMemberAction(id));
-              }}
-            >
-              {t("team.deactivate.confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+        <AlertDialogContent onOpenAutoFocus={toOwnField}>
+          <form method="post" className="contents" onSubmit={(e) => (e.preventDefault(), run(() => deactivateMemberAction(id, own)))}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("team.deactivate.title", { name })}</AlertDialogTitle>
+              <AlertDialogDescription>{t("team.deactivate.body")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            {ownField}
+            {error && <FormMessage error={error} />}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
+              <Button type="submit" variant="destructive" pending={pending}>
+                {t("team.deactivate.confirm")}
+              </Button>
+            </AlertDialogFooter>
+          </form>
         </AlertDialogContent>
       </AlertDialog>
     </>

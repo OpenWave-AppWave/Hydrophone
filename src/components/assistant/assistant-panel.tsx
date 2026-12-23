@@ -211,6 +211,7 @@ export function AssistantPanel({ c }: { c: Conversation }) {
         {c.pending && <PendingCard pending={c.pending} focus={c.mode === "typed" || !c.listening} onConfirm={() => c.confirm(c.pending!.id)} onCancel={() => void c.cancel(c.pending!.id)} />}
         {active && (
           <form
+            method="post"
             className="flex items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();

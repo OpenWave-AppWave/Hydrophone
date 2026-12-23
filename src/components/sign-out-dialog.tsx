@@ -34,15 +34,19 @@ export function useSignOut(after: () => void): [() => Promise<void>, ReactNode] 
   const finish = async () => {
     // One may have started behind the dialog.
     await stopMicrophones();
-    await clearQueue().catch(() => {});
+    if (!(await clearQueue().then(() => true, () => false))) toast({ variant: "error", title: t("voice.signOut.notCleared") });
     // This device stops getting the member's pushes before the session ends (FR-012).
     const subscription = await current().catch(() => null);
     if (subscription) {
       await removePushAction(subscription.endpoint).catch(() => {});
       await subscription.unsubscribe().catch(() => {});
     }
-    await authClient.signOut();
+    // Reminders already shown would stay on the screen of a shared device.
+    const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+    for (const shown of (await registration?.getNotifications().catch(() => [])) ?? []) shown.close();
+    const ended = await authClient.signOut().then(({ error }) => !error, () => false);
     setCount(0);
+    if (!ended) return toast({ variant: "error", title: t("voice.signOut.failed") });
     after();
   };
   const signOut = async () => {

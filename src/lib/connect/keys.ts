@@ -4,7 +4,7 @@ import { accountEvent, apiKey, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor, SCOPES } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
-import { actorIsActive, type Result, stillSignedIn } from "@/lib/team";
+import { actorIsActive, type Allowed, type Result, stillSignedIn } from "@/lib/team";
 
 /**
  * 017 (FR-026, FR-027): keys of two kinds that share nothing (K20, `isKeyFor`): for a tool (`read`, with `pii:read` and
@@ -26,13 +26,13 @@ export type KeyInput = z.input<typeof keyInput>;
  * Makes a key. The key itself is in this answer only. The session is checked again under the lock: a password reset that
  * just ended it (and revoked the keys) must not be outlived by a key made at the same moment.
  */
-export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {
+export async function createKey(memberId: string, sessionId: string, input: unknown, allowed: Allowed = (tx) => stillSignedIn(tx, memberId, sessionId)): Promise<Result<{ key: string }>> {
   const parsed = keyInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues.some((i) => i.path[0] === "name") ? "key_name_invalid" : "generic" };
   const { name, scopes, days } = parsed.data;
   const made = createApiKey("hydrophone");
   return db.transaction(async (tx) => {
-    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
     await tx.insert(accountEvent).values({ type: "api_key_created", actorId: memberId, detail: `${name} …${made.last4}` });
     return { ok: true, key: made.key };

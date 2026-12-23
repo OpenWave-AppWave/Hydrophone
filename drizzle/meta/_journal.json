@@ -295,6 +295,13 @@
       "when": 1798002566355,
       "tag": "0041_transcribed_time",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798003201223,
+      "tag": "0042_live_session_sign_in",
+      "breakpoints": true
     }
   ]
 }

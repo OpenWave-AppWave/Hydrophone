@@ -5,6 +5,7 @@ import { forged } from "@/test/forge";
 
 vi.stubEnv("ENCRYPTION_KEYS", `k1:${Buffer.alloc(32, 7).toString("base64")}`);
 vi.mock("@/lib/db", async () => (await import("@/test/fake-db")).fakeDb());
+vi.mock("@/lib/team", async (original) => ({ ...(await original<object>()), actorIsActive: async () => true }));
 vi.mock("@/lib/live/sessions", () => ({ endSession: vi.fn(async () => true) }));
 const apply = vi.fn(async () => ({ stamps: [], changeIds: [] }));
 vi.mock("@/lib/assistant/changes", async (original) => ({ ...(await original<typeof import("@/lib/assistant/changes")>()), applyChange: (...args: unknown[]) => apply(...(args as [])), countWrite: async () => undefined }));

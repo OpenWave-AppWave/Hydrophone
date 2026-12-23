@@ -245,6 +245,7 @@ export function FilterSheet({ entity, path, query, fields, filters, baseFilters,
           <SheetDescription>{t("filters.intro")}</SheetDescription>
         </SheetHeader>
         <form
+          method="post"
           noValidate
           className="grid gap-4 p-6 pt-4"
           onSubmit={(e) => {

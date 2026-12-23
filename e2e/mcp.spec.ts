@@ -1,4 +1,4 @@
-import { createMember, expect, hitHeight, signIn, tag, test, wcagViolations } from "./fixtures";
+import { createMember, expect, hitHeight, signIn, tag, test, wcagViolations, fillOwnPassword } from "./fixtures";
 import { rpc } from "./mcp-client";
 
 // 017 (US6): an AI client reads the CRM with tokens for people; a member turns them back into names.
@@ -10,6 +10,7 @@ test("an AI assistant reads with its own key and a member decodes its tokens", a
   const makeKey = async (kind: string, name: string) => {
     await card.getByLabel("Name").fill(name);
     await card.getByLabel(kind).check();
+    await fillOwnPassword(page, card);
     await card.getByRole("button", { name: "Create key" }).click();
     await expect(card.getByRole("listitem").filter({ hasText: name })).toBeVisible();
     return card.getByLabel("New API key").inputValue();

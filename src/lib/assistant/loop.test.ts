@@ -9,6 +9,7 @@ import { MAX_REQUESTS, runTurn } from "@/lib/assistant/loop";
 import type * as Tools from "@/lib/assistant/tools";
 
 vi.mock("@/lib/db", async () => (await import("@/test/fake-db")).fakeDb());
+vi.mock("@/lib/team", async (original) => ({ ...(await original<object>()), actorIsActive: async () => true }));
 vi.mock("@/lib/live/sessions", () => ({ endSession: vi.fn(async () => true) }));
 vi.mock("@/lib/ai/settings", () => ({ aiConfig: async () => ({ assistant: { provider: "openrouter", model: "anthropic/claude-haiku-5.5", key: "sk-or" } }) }));
 const counters = vi.fn(async () => undefined);

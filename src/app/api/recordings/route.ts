@@ -1,5 +1,6 @@
+import { sameSession } from "@/lib/team";
 import { z } from "zod";
-import { memberForRequest, unauthorized } from "@/lib/api-auth";
+import { sessionForRequest, unauthorized } from "@/lib/api-auth";
 import { MAX_RECORDING_BYTES, MAX_RECORDING_MS, sniffAudio } from "@/lib/audio";
 import { withoutQueryValues } from "@/lib/db";
 import { RECORDING_NOTICE_VERSION } from "@/lib/insights/schema";
@@ -7,7 +8,7 @@ import { queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { dropTemp, receiveAudio, TooLarge } from "@/lib/recordings";
 import { reserveRoom } from "@/lib/upload-room";
-import { createVoiceNote, ParentGone, voiceNoteByClientId } from "@/lib/voice-notes";
+import { createVoiceNote, ParentGone, SignedOut, voiceNoteByClientId } from "@/lib/voice-notes";
 
 const PER_HOUR = 20;
 
@@ -30,8 +31,9 @@ const refuse = (status: number, error: string, headers?: HeadersInit) => Respons
  * with a hard cap. Idempotent by `clientId` like voice notes. The proxy skips this path (src/proxy.ts).
  */
 export async function POST(request: Request) {
-  const member = await memberForRequest(request);
-  if (!member) return unauthorized();
+  const signedIn = await sessionForRequest(request);
+  if (!signedIn) return unauthorized();
+  const member = signedIn.user;
   const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return refuse(400, "invalid");
   const { clientId, parentType, parentId, durationMs, recordedAt, notice } = parsed.data;
@@ -65,14 +67,16 @@ export async function POST(request: Request) {
       await dropTemp(received.temp);
       return refuse(415, "audio_unsupported");
     }
+    const allowed = sameSession(member, signedIn.session);
     const parent = parentType === "deal" ? { dealId: parentId } : { personId: parentId };
     let note;
     try {
       note = await withoutQueryValues(
-        createVoiceNote({ clientId, parent, authorId: member.id, audio: { temp: received.temp, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), notice }),
+        createVoiceNote({ clientId, parent, authorId: member.id, audio: { temp: received.temp, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), notice, allowed }),
       );
     } catch (error) {
       if (error instanceof ParentGone) return refuse(404, "not_found");
+      if (error instanceof SignedOut) return unauthorized();
       await dropTemp(received.temp);
       throw error;
     }

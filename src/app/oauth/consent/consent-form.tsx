@@ -28,6 +28,7 @@ export function ConsentForm({ write, stay }: { write: boolean; stay: boolean }) 
 
   return (
     <form
+      method="post"
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
