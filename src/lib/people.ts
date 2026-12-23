@@ -180,12 +180,14 @@ async function forgetInViews(tx: Tx, held: Held) {
 const STAYS_SHOWN = 20;
 /** Titles of the open tasks and deals a person's deletion leaves behind, for its dialog; `more`: how many are not listed. */
 export async function staysWithout(personId: string) {
-  const rows = await db
-    .select({ title: task.title })
-    .from(task)
-    .where(and(eq(task.personId, personId), isNull(task.doneAt)))
-    .unionAll(db.select({ title: deal.title }).from(deal).where(eq(deal.personId, personId)));
-  return { titles: rows.slice(0, STAYS_SHOWN).map((r) => r.title), more: Math.max(0, rows.length - STAYS_SHOWN) };
+  const open = and(eq(task.personId, personId), isNull(task.doneAt));
+  const theirs = eq(deal.personId, personId);
+  const [rows, tasks, deals] = await Promise.all([
+    db.select({ title: task.title }).from(task).where(open).unionAll(db.select({ title: deal.title }).from(deal).where(theirs)).limit(STAYS_SHOWN),
+    db.$count(task, open),
+    db.$count(deal, theirs),
+  ]);
+  return { titles: rows.map((r) => r.title), more: tasks + deals - rows.length };
 }
 export type Stays = Awaited<ReturnType<typeof staysWithout>>;
 

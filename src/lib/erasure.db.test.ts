@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
+import { PgBoss } from "pg-boss";
 import { afterAll, expect, it } from "vitest";
 import { appConnection, company, deal, externalRef, note, oceanProposal, person, savedView, task, voiceChange, voiceProposal } from "@/db/schema";
 import { personInput } from "@/lib/crm-input";
@@ -9,6 +10,7 @@ import { unknownSignals } from "@/lib/insights/schema";
 import { deletePerson, staysWithout, updatePerson } from "@/lib/people";
 import { createMember } from "@/lib/team";
 import { sales } from "@/test/sales";
+import { safely } from "@/worker/safely";
 
 afterAll(() => db.$client.end());
 
@@ -75,17 +77,33 @@ it("a deleted person is nowhere in the database but where the dialog says", asyn
   await db.insert(task).values([{ title: `Wysłać umowę: ${name}`, personId: id }, { title: `Zrobione dla ${name}`, personId: id, doneAt: new Date() }]);
   const [{ id: open }] = await db.insert(task).values({ title: "Zadzwonić do klientki", personId: id }).returning({ id: task.id });
   await db.insert(voiceChange).values([{ recordType: "task", recordId: open, field: "title", before: `Zadzwonić do ${name}`, after: "Zadzwonić do klientki", source: "inline" }, { recordType: "deal", recordId: corrected, field: "title", before: `Umowa ${name}`, after: "Umowa z klientką", source: "inline" }]);
+  const many = await db.insert(task).values(Array.from({ length: 25 }, (_, i) => ({ title: `Zadanie ${i}`, personId: id }))).returning({ id: task.id });
+  const stays = await staysWithout(id);
+  expect([stays.titles.length, stays.titles.length + stays.more]).toEqual([20, 25 + 6]);
+  await db.delete(task).where(inArray(task.id, many.map((m) => m.id)));
   expect(await staysWithout(id)).toMatchObject({ titles: expect.arrayContaining([`Wysłać umowę: ${name}`, `Umowa ${name}`]), more: 0 });
   const view = (label: string, filters: unknown[]) => ({ entity: "person" as const, name: label, ownerId: member.userId, shared: true, config: { columns: [], sort: [], filters } as never });
   await db.insert(savedView).values([{ ...view(`Szanse ${letters.slice(0, 2)}`, [{ field: "title", op: "contains", value: name }]), entity: "deal" as const }, view(`Klientka ${last}`, [{ field: "name", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
 
+  // A job that fails while it handles them, as the worker runs it.
+  const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, supervise: false, schedule: false });
+  await boss.start();
+  await boss.createQueue("erasure", { retryLimit: 0 });
+  const fails = Object.assign(new Error(`Key (email)=(${email}) already exists.`), { code: "23505", detail: name, cause: new Error(phone) });
+  await boss.work("erasure", { pollingIntervalSeconds: 0.5 }, safely(async () => Promise.reject(fails)));
+  const job = (await boss.send("erasure", { personId: id }))!;
+  await expect.poll(async () => (await boss.getJobById("erasure", job))?.output, { timeout: 10_000 }).toMatchObject({ message: "Error (23505)" });
+  await boss.stop({ graceful: false });
+
   const where = async () => {
-    const { rows } = await db.execute<{ t: string; c: string }>(sql`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`);
+    // Every schema of ours: pg-boss keeps the errors of failed jobs in its own.
+    const { rows } = await db.execute<{ s: string; t: string; c: string }>(sql`select table_schema as s, table_name as t, column_name as c from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') and data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2, 3`);
+    expect(new Set(rows.map((r) => r.s))).toEqual(new Set(["drizzle", "pgboss", "public"]));
     const found: string[] = [];
-    for (const { t, c } of rows) {
+    for (const { s, t, c } of rows) {
       const column = sql`${sql.identifier(c)}::text`;
-      const { rows: hits } = await db.execute(sql`select 1 from ${sql.identifier(t)} where ${column} ilike any(${sql.param([last, former, email].map((v) => `%${v}%`))}::text[]) or regexp_replace(${column}, '\\D', '', 'g') like ${`%${digits}%`} limit 1`);
-      if (hits.length) found.push(`${t}.${c}`);
+      const { rows: hits } = await db.execute(sql`select 1 from ${sql.identifier(s)}.${sql.identifier(t)} where ${column} ilike any(${sql.param([last, former, email].map((v) => `%${v}%`))}::text[]) or regexp_replace(${column}, '\\D', '', 'g') like ${`%${digits}%`} limit 1`);
+      if (hits.length) found.push(`${s === "public" ? "" : `${s}.`}${t}.${c}`);
     }
     return found;
   };
