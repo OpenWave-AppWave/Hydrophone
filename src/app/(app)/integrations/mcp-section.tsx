@@ -86,6 +86,7 @@ export function McpSection({ address, assistants, signIn }: { address: string; a
         )}
       </section>
       <form
+        method="post"
         aria-labelledby="decode-title"
         className="grid gap-4 border-t border-border pt-5"
         onSubmit={(event) => {

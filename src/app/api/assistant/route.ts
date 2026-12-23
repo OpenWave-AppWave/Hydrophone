@@ -12,7 +12,6 @@ import { recordFallback } from "@/lib/assistant/relay-ops";
 import { assistantSetting, turnsLeftToday } from "@/lib/assistant/settings";
 import { db, withoutQueryValues } from "@/lib/db";
 import { mintLive } from "@/lib/live/mint";
-import { getSession } from "@/lib/session";
 
 const body = z.strictObject({
   mode: z.enum(["voice", "typed"]),
@@ -30,7 +29,8 @@ const body = z.strictObject({
 export async function POST(request: Request) {
   const guarded = await guard(request, body, { limit: ["assistant-open", 20] });
   if ("response" in guarded) return guarded.response;
-  const { member, body: input } = guarded;
+  const { body: input } = guarded;
+  const member = { ...guarded.member, sessionId: guarded.sessionId };
   if (input.conversationId) return listen(member, input.conversationId.toLowerCase());
   const { turnsPerDay, engine: wanted } = await withoutQueryValues(assistantSetting());
   if (turnsPerDay === 0) return fail("assistant_off", 409);
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   }
 }
 
-type Member = { id: string; name: string; locale?: string | null };
+type Member = { id: string; name: string; locale?: string | null; sessionId: string };
 async function open(member: Member, input: z.output<typeof body>, { config, wanted, turnsLeft }: { config: Awaited<ReturnType<typeof aiConfig>>; wanted: Engine; turnsLeft: number }) {
   // 015 (FR-003): a voice conversation starts realtime when the setting asks for it and the gate passes; typed never.
   let engine: Engine = "cascaded";
@@ -69,14 +69,14 @@ async function open(member: Member, input: z.output<typeof body>, { config, want
   const { tts } = config;
   const speech = !tts.key ? { available: false, reason: tts.state === "unreadable" ? "unreadable" : "not_configured" } : !tts.voice ? { available: false, reason: "voice_required" } : { available: true, sampleRate: ttsFormat(tts).sampleRate };
   const locale = member.locale === "en" ? "en" : "pl";
-  const state = openConversation({ id: row.id, memberId: member.id, memberName: member.name, locale, mode, liveSessionId: mint?.ok ? mint.sessionId : null, page: null, turnsLeft, engine, sessionId: (await getSession())?.session.id });
+  const state = openConversation({ id: row.id, memberId: member.id, memberName: member.name, locale, mode, liveSessionId: mint?.ok ? mint.sessionId : null, page: null, turnsLeft, engine, sessionId: member.sessionId });
   if (input.parentType && input.parentId) await withoutQueryValues(setPage(state, { type: input.parentType, id: input.parentId }));
   console.info(`assistant ${row.id} open ${mode} ${engine}${fallback ? ` fallback ${fallback}` : ""}${mint && !mint.ok ? ` live_refused ${mint.error}` : ""}`);
   return ok({ conversationId: row.id, mode, engine, ...(fallback && { fallback }), live: mint?.ok ? mint : null, ...(mint && !mint.ok && { liveRefusal: mint }), tts: speech, turnsLeft }, 201);
 }
 
 /** Typed → voice: a live session for the member's own typed conversation; a refusal keeps it typed with the reason. */
-async function listen(member: { id: string; locale?: string | null }, id: string) {
+async function listen(member: Omit<Member, "name">, id: string) {
   const state = conversationFor(id, member.id);
   if (!state) return fail("not_found", 404);
   if (state.liveSessionId) return fail("busy", 409);

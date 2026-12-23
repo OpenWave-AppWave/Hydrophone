@@ -26,7 +26,7 @@ let member = 0;
 beforeEach(() => {
   vi.clearAllMocks();
   // A new member each test: the rate limit is per member.
-  mocks.requireMember.mockResolvedValue({ user: { id: `member-${++member}` } });
+  mocks.requireMember.mockResolvedValue({ user: { id: `member-${++member}` }, session: { id: "s" } });
   mocks.nipOwner.mockResolvedValue(undefined);
   mocks.lookupRegistries.mockResolvedValue({ facts: { legalName: "ACME" }, answered: ["vat"], failed: [], limit: false, found: true });
   mocks.refreshRegistry.mockResolvedValue({ facts: {}, answered: ["vat"], failed: [], limit: false, found: true });
@@ -78,8 +78,8 @@ describe("company research actions", () => {
 
   it("research refreshes the registries of the company's NIP and reports the web state; a malformed id is not found", async () => {
     expect(await researchCompanyAction({ companyId: COMPANY })).toEqual({ ok: true, registry: { answered: ["vat"], failed: [], limit: false, found: true }, web: "off" });
-    expect(mocks.refreshRegistry).toHaveBeenCalledWith(COMPANY, "7251234561");
-    expect(mocks.startResearch).toHaveBeenCalledWith(COMPANY, `member-${member}`, "pl");
+    expect(mocks.refreshRegistry).toHaveBeenCalledWith(COMPANY, "7251234561", expect.any(Function));
+    expect(mocks.startResearch).toHaveBeenCalledWith(COMPANY, `member-${member}`, "pl", expect.any(Function));
     expect(await researchCompanyAction({ companyId: "x' or 1=1" })).toEqual({ ok: false, error: "not_found" });
   });
 

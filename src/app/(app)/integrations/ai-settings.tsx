@@ -55,6 +55,7 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
 
   return (
     <form
+      method="post"
       className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault();
@@ -190,6 +191,7 @@ export function FunctionsForm({ saved, keys }: { saved: AiFunctions; keys: Recor
 
   return (
     <form
+      method="post"
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { accountEvent, appSetting, connectionCode, session, user } from "@/db/schema";
+import { accountEvent, appSetting, connectionCode, pushSubscription, session, user } from "@/db/schema";
 import { saveKey } from "@/lib/ai/settings";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -34,11 +34,11 @@ let memberId = "";
 let adminId = "";
 let password = fresh();
 
-const signIn = (pass: string) =>
+const signIn = (pass: string, cookie = "") =>
   auth.handler(
     new Request(new URL("/api/auth/sign-in/email", process.env.BETTER_AUTH_URL), {
       method: "POST",
-      headers: { "content-type": "application/json", origin: new URL(process.env.BETTER_AUTH_URL as string).origin, "x-forwarded-for": `198.51.100.${randomBytes(1)[0]}` },
+      headers: { "content-type": "application/json", cookie, origin: new URL(process.env.BETTER_AUTH_URL as string).origin, "x-forwarded-for": `198.51.100.${randomBytes(1)[0]}` },
       body: JSON.stringify({ email: address, password: pass }),
     }),
   );
@@ -235,6 +235,23 @@ it("a temporary password replaced while its setter's access ends: the member's o
   );
   expect([replaced, used]).toMatchObject([{ ok: true }, { ok: true }]);
   expect((await signIn(password)).status).toBe(200);
+});
+
+it("signing in again in the same browser ends the session it had, and only that one", async () => {
+  const cookieOf = (response: Response) => response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const [here, elsewhere] = [await signIn(password), await signIn(password)];
+  const [{ id: old }] = await db.select({ id: session.id }).from(session).where(eq(session.token, decodeURIComponent(cookieOf(here).split("session_token=")[1]).split(".")[0]));
+  const endpoint = `https://push.example/${old}`;
+  await db.insert(pushSubscription).values({ userId: memberId, sessionId: old, endpoint, p256dh: "x", auth: "x", vapidKeyId: "k" });
+  const again = await signIn(password, cookieOf(here));
+  expect([await works(here), await works(elsewhere), await works(again)]).toEqual([false, true, true]);
+  // The reminders of this device go on with the new one.
+  const [device] = await db.select({ userId: session.userId }).from(pushSubscription).innerJoin(session, eq(session.id, pushSubscription.sessionId)).where(eq(pushSubscription.endpoint, endpoint));
+  expect(device).toEqual({ userId: memberId });
+  await db.delete(pushSubscription).where(eq(pushSubscription.endpoint, endpoint));
+  // A wrong password ends nothing.
+  expect((await signIn(fresh(), cookieOf(again))).status).toBe(401);
+  expect(await works(again)).toBe(true);
 });
 
 describe("what somebody in the account left behind", () => {

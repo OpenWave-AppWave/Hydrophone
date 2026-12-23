@@ -11,13 +11,14 @@ export function InviteForm({ canEmail }: { canEmail: boolean }) {
   const t = useTranslations();
   const format = useFormatter();
   const [state, action, pending] = useActionState(createInviteAction, {});
+  const ofPassword = state.error === "wrong_password";
   return (
     <div className="grid gap-4">
-      <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="flex-1">
-          <Field id="invite-email" name="email" type="email" required maxLength={254} label={t("common.email")} error={state.error && t(`errors.${state.error}`)} />
-        </div>
-        <Button pending={pending} type="submit">
+      {/* The button sits on the fields' line (label 20 px + 10 px gap above it), so an error under a field never moves it. */}
+      <form action={action} className="grid gap-3 @2xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @2xl/main:items-start">
+        <Field id="invite-email" name="email" type="email" required maxLength={254} label={t("common.email")} defaultValue={state.error && state.email} error={state.error && !ofPassword ? t(`errors.${state.error}`) : undefined} />
+        <Field id="invite-own-password" name="ownPassword" type="password" required maxLength={1024} autoComplete="current-password" label={t("team.ownPassword")} error={ofPassword ? t("errors.wrong_password") : undefined} />
+        <Button pending={pending} type="submit" className="justify-self-start @2xl/main:mt-7.5">
           {pending ? t("common.saving") : canEmail ? t("team.invite.submitMail") : t("team.invite.submit")}
         </Button>
         {canEmail && <input type="hidden" name="send" value="on" />}

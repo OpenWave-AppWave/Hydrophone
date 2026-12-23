@@ -18,11 +18,12 @@ import { HOSTNAME } from "@/lib/net-guard";
 import { revokeGrant } from "@/lib/oauth-grants";
 import { queueTranscription } from "@/lib/queue";
 import { mayStartPaid } from "@/lib/paid";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { removeGusKey, saveGusKey, saveResearchSettings } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { clearSmtp, confirmSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
-import { provePassword, stillSignedIn } from "@/lib/team";
+import { provePassword, sameSession } from "@/lib/team";
 import { retentionSchema, saveRecordingRetention, resumeTranscriptions } from "@/lib/voice-notes";
 
 // Header-safe one-line text: no control characters (CR/LF would split mail headers).
@@ -39,10 +40,10 @@ const smtpInput = z.object({
 export type SmtpInput = z.input<typeof smtpInput>;
 
 /** 017: makes an API key; the answer is the only place the key itself appears. */
-export async function createApiKeyAction(input: KeyInput) {
-  const { user, session } = await requireMember();
+export async function createApiKeyAction(input: KeyInput, ownPassword: string) {
+  const { user } = await requireMember();
   if (!allow(`api-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(createKey(user.id, session.id, input));
+  const result = await withOwnPassword(ownPassword, (by, allowed) => createKey(by.id, by.sessionId, input, allowed));
   revalidatePath("/integrations");
   return result;
 }
@@ -63,21 +64,21 @@ export async function disconnectAssistantAction(id: string) {
 }
 
 /** 017: a one-time code for another Ocean app; the answer is the only place the code itself appears. */
-export async function createConnectionCodeAction(app: string, address: string) {
-  const { user, session } = await requireMember();
+export async function createConnectionCodeAction(app: string, address: string, ownPassword: string) {
+  const { user } = await requireMember();
   if (!allow(`ocean-code:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = z.object({ app: z.string(), address: z.string().max(300) }).safeParse({ app, address });
   if (!parsed.success) return { ok: false, error: "invalid_address" } as const;
-  return withoutQueryValues(createCode(user.id, session.id, parsed.data.app, parsed.data.address));
+  return withOwnPassword(ownPassword, (by, allowed) => createCode(by.id, by.sessionId, parsed.data.app, parsed.data.address, allowed));
 }
 
 /** Connects with the address and code another Ocean app gave; waits for it. */
-export async function connectAppAction(app: string, address: string, code: string) {
-  const { user, session } = await requireMember();
+export async function connectAppAction(app: string, address: string, code: string, ownPassword: string) {
+  const { user } = await requireMember();
   if (!allow(`ocean-connect:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = z.object({ app: z.string(), address: z.string().max(300), code: z.string().max(300) }).safeParse({ app, address, code });
   if (!parsed.success) return { ok: false, error: "code_invalid" } as const;
-  return withoutQueryValues(connect(user.id, session.id, parsed.data.app, parsed.data.address, parsed.data.code));
+  return withOwnPassword(ownPassword, (by, allowed) => connect(by.id, by.sessionId, parsed.data.app, parsed.data.address, parsed.data.code, allowed));
 }
 
 export async function testAppConnectionAction(id: string) {
@@ -135,7 +136,7 @@ export async function confirmSmtpAction(ownPassword: string, seen: string) {
 /** Waits on the network: the team is told through the server that goes. */
 export async function clearSmtpAction() {
   const { user, session } = await requireMember();
-  const result = await withoutQueryValues(clearSmtp(user.id, (tx) => stillSignedIn(tx, user.id, session.id)));
+  const result = await withoutQueryValues(clearSmtp(user.id, sameSession(user, session)));
   revalidatePath("/", "layout");
   return result;
 }
@@ -158,7 +159,7 @@ export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>, ownPass
   const parsed = aiKeyInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_key_invalid" } as const;
   // Recordings and CRM text go to the account behind this key.
-  const own = await withoutQueryValues(provePassword(user.id, String(ownPassword).slice(0, 1024)));
+  const own = await withoutQueryValues(provePassword({ id: user.id, sessionId: session.id }, String(ownPassword).slice(0, 1024)));
   if (!own.ok) return own;
   const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, { id: user.id, sessionId: session.id, hash: own.hash }, parsed.data.eu));
   if (result.ok) await requeueVoiceNotes();
@@ -175,19 +176,19 @@ async function requeueVoiceNotes() {
 }
 
 export async function removeAiKeyAction(provider: AiProvider) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = z.enum(AI_PROVIDERS).safeParse(provider);
   if (!parsed.success) return { ok: false, error: "not_found" } as const;
-  const result = await withoutQueryValues(removeKey(parsed.data, user.id));
+  const result = await withoutQueryValues(removeKey(parsed.data, user.id, sameSession(user, session)));
   revalidatePath("/", "layout");
   return result;
 }
 
 export async function saveAiFunctionsAction(input: AiFunctions) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = functionsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_model_invalid" } as const;
-  const result = await withoutQueryValues(saveFunctions(parsed.data, user.id));
+  const result = await withoutQueryValues(saveFunctions(parsed.data, user.id, sameSession(user, session)));
   await requeueVoiceNotes();
   revalidatePath("/", "layout");
   return result;
@@ -195,20 +196,20 @@ export async function saveAiFunctionsAction(input: AiFunctions) {
 
 /** How long voice note audio is kept: whole days, or null for forever. */
 export async function saveRetentionAction(days: number | null) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = retentionSchema.safeParse({ days });
   if (!parsed.success) return { ok: false, error: "retention_invalid" } as const;
-  await withoutQueryValues(saveRecordingRetention(parsed.data.days, user.id));
+  if (!(await withoutQueryValues(saveRecordingRetention(parsed.data.days, user.id, sameSession(user, session))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/", "layout");
   return { ok: true } as const;
 }
 
 /** 011: live minutes per member and day (0–600) and the explicit opt-in for path (b) without confirmed ZDR; audited. */
 export async function saveLiveVoiceAction(input: { minutesPerDay: number; allowNonZdr: boolean }) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = liveVoiceSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "live_minutes_invalid" } as const;
-  await withoutQueryValues(saveLiveVoiceSetting(parsed.data, user.id));
+  if (!(await withoutQueryValues(saveLiveVoiceSetting(parsed.data, user.id, sameSession(user, session))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/integrations");
   return { ok: true } as const;
 }
@@ -219,11 +220,11 @@ export async function saveLiveVoiceAction(input: { minutesPerDay: number; allowN
  * Audited.
  */
 export async function saveAssistantAction(input: { turnsPerDay: number; engine: "cascaded" | "realtime" }) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = assistantSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "assistant_turns_invalid" } as const;
   if (parsed.data.engine === "realtime" && (await assistantSetting()).engine !== "realtime" && !(await realtimeAvailable()).ok) return { ok: false, error: "assistant_engine_unavailable" } as const;
-  await withoutQueryValues(saveAssistantSetting(parsed.data, user.id));
+  if (!(await withoutQueryValues(saveAssistantSetting(parsed.data, user.id, sameSession(user, session))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/integrations");
   revalidatePath("/", "layout");
   return { ok: true } as const;
@@ -255,7 +256,7 @@ export async function saveGusKeyAction(key: string, ownPassword: string) {
   if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = gusKeyInput.safeParse(key);
   if (!parsed.success) return { ok: false, error: "gus_key_invalid" } as const;
-  const own = await withoutQueryValues(provePassword(user.id, String(ownPassword).slice(0, 1024)));
+  const own = await withoutQueryValues(provePassword({ id: user.id, sessionId: session.id }, String(ownPassword).slice(0, 1024)));
   if (!own.ok) return own;
   const result = await withoutQueryValues(saveGusKey(parsed.data, { id: user.id, sessionId: session.id, hash: own.hash }));
   revalidatePath("/", "layout");
@@ -263,20 +264,20 @@ export async function saveGusKeyAction(key: string, ownPassword: string) {
 }
 
 export async function removeGusKeyAction() {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(removeGusKey(user.id));
+  const result = await withoutQueryValues(removeGusKey(user.id, sameSession(user, session)));
   revalidatePath("/", "layout");
   return result;
 }
 
 /** The web research switch (013, SR-008): off stops every queued run before it calls OpenRouter. */
 export async function saveResearchSettingsAction(webSearch: boolean) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`research-settings:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = z.boolean().safeParse(webSearch);
   if (!parsed.success) return { ok: false, error: "generic" } as const;
-  await withoutQueryValues(saveResearchSettings({ webSearch: parsed.data }, user.id));
+  if (!(await withoutQueryValues(saveResearchSettings({ webSearch: parsed.data }, user.id, sameSession(user, session))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/", "layout");
   return { ok: true } as const;
 }

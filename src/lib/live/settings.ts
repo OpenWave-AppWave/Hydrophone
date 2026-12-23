@@ -5,6 +5,7 @@ import { accountEvent, appSetting, liveSession, user } from "@/db/schema";
 import { aiRequest, readJson } from "@/lib/ai/providers";
 import { db } from "@/lib/db";
 import type { Conn } from "@/lib/team";
+import { actorIsActive, type Allowed } from "@/lib/team";
 import { warsawMidnight, warsawToday } from "@/lib/warsaw";
 
 /**
@@ -38,11 +39,13 @@ export async function liveVoiceSetting() {
 /** Minutes per member and day on a path: the saved value, or the gate default. */
 export const liveMinutes = (setting: { minutesPerDay: number | null }, transport: LiveTransport) => setting.minutesPerDay ?? LIVE_DEFAULT_MINUTES[transport];
 
-export async function saveLiveVoiceSetting(value: LiveVoiceValue, memberId: string) {
-  await db.transaction(async (tx) => {
+export async function saveLiveVoiceSetting(value: LiveVoiceValue, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)) {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const row = { value: JSON.stringify(value), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "live_voice", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "live_voice_saved", actorId: memberId, detail: `${value.minutesPerDay} min/day${value.allowNonZdr ? ", without confirmed ZDR" : ""}` });
+    return true;
   });
 }
 

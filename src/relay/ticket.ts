@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { assistantConversation, liveSession, user } from "@/db/schema";
+import { and, eq, exists, gt, isNull, or, sql } from "drizzle-orm";
+import { assistantConversation, liveSession, session, user } from "@/db/schema";
 import { db, withoutQueryValues } from "@/lib/db";
 import { ticketSchema } from "@/relay/protocol";
 
 /**
  * 011 (SR-010): relay tickets. Only the SHA-256 (base64url) of a ticket is stored; consuming it is one atomic update
- * that also needs an unexpired ticket, a session neither connected nor ended and an active member, so a ticket works
+ * that also needs an unexpired ticket, a session neither connected nor ended, an active member and the sign-in it was made with, so a ticket works
  * once and only for its own member and session.
  */
 export const hashTicket = (ticket: string) => createHash("sha256").update(ticket).digest("base64url");
@@ -30,6 +30,7 @@ export async function consumeTicket(ticket: string): Promise<Consumed | null> {
           isNull(liveSession.connectedAt),
           eq(user.id, liveSession.memberId),
           isNull(user.deactivatedAt),
+          or(isNull(liveSession.sessionId), exists(db.select({ one: sql`1` }).from(session).where(and(eq(session.id, liveSession.sessionId), gt(session.expiresAt, sql`now()`))))),
         ),
       )
       .returning({ id: liveSession.id, memberId: liveSession.memberId, reservedSeconds: liveSession.reservedSeconds, language: liveSession.language, purpose: liveSession.purpose }),

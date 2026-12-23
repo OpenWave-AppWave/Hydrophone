@@ -13,7 +13,7 @@ import { forgetSources } from "@/lib/insights/sources";
 import { type NoteParent, voiceColumns } from "@/lib/notes";
 import type { Subject } from "@/lib/queue";
 import { adoptAudio, audioBlob, audioSize, deleteAudio, dropTemp, readAudio, saveAudio, strayRecordings } from "@/lib/recordings";
-import { isForeignKeyViolation } from "@/lib/team";
+import { actorIsActive, type Allowed, isForeignKeyViolation } from "@/lib/team";
 import { warsawMidnight, warsawToday } from "@/lib/warsaw";
 
 /**
@@ -43,6 +43,8 @@ export type VoiceUpload = {
   live?: LiveNote;
   // 012: the version of the recording notice the member confirmed: a recording of a whole conversation.
   notice?: number;
+  /** Asked when the note is saved: an upload may take over an hour. */
+  allowed?: Allowed;
 };
 
 export const voiceNoteByClientId = async (clientId: string) => (await db.select({ id: note.id }).from(note).where(eq(note.clientId, clientId)))[0];
@@ -53,7 +55,7 @@ export const voiceNoteByClientId = async (clientId: string) => (await db.select(
  * note of a deleted person and a recording (012) never go there: ParentGone, and its file is removed. A live note (011) is stored transcribed, with
  * its proposals and the link from its live session, in the same transaction.
  */
-export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live, notice }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
+export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live, notice, allowed }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
   const existing = await voiceNoteByClientId(clientId);
   if (existing) {
     if ("temp" in audio) await dropTemp(audio.temp);
@@ -85,6 +87,7 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
   const row = { id, clientId, authorId, kind: "voice" as const, audioPath, audioMime: audio.mime, durationMs, recordedAt: recorded, noticeVersion: notice ?? null };
   const insert = (withParent: boolean, attach: LiveNote | undefined) =>
     db.transaction(async (tx) => {
+      if (allowed && !(await allowed(tx))) throw new SignedOut();
       const rows = await tx
         .insert(note)
         .values({ ...row, ...(withParent && parent), ...transcript(attach) })
@@ -148,6 +151,7 @@ export async function recordingBytesToday(memberId: string, kind: "voice" | "con
 
 class LiveTaken extends Error {}
 export class ParentGone extends Error {}
+export class SignedOut extends Error {}
 
 /** The file of a voice note, or of a recording a connected app sent (017): its stored name and type, or null (no such note, or the audio is gone). */
 export async function voiceAudio(id: string) {
@@ -383,11 +387,13 @@ export async function recordingRetention() {
   return { days: parsed?.success ? parsed.data.days : DEFAULT_RETENTION_DAYS, updatedAt: row?.updatedAt, updatedBy: row?.updatedBy };
 }
 
-export async function saveRecordingRetention(days: number | null, memberId: string) {
-  await db.transaction(async (tx) => {
+export async function saveRecordingRetention(days: number | null, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)) {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const row = { value: JSON.stringify({ days }), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "recording_retention", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "recording_retention_saved", actorId: memberId, detail: days === null ? "forever" : `${days} days` });
+    return true;
   });
 }
 

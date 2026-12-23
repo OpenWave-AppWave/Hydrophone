@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { FormMessage } from "@/components/form-message";
 import { useToast } from "@/components/toast";
 import {
@@ -41,6 +42,7 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
   const [extra, setExtra] = useState<(typeof EXTRA)["api"][number][]>([]);
   const [days, setDays] = useState<string>("90");
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
+  const [own, setOwn] = useState("");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
@@ -93,13 +95,15 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
       )}
 
       <form
+        method="post"
         className="grid gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           startTransition(async () => {
             setError(undefined);
             setMade(null);
-            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) });
+            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) }, own);
+            setOwn("");
             if (!result.ok) return setError(tErrors(result.error));
             setMade({ name: name.trim(), key: result.key });
             setName("");
@@ -152,6 +156,7 @@ export function ApiKeys({ keys }: { keys: KeyRow[] }) {
           <Label htmlFor="api-key-days">{t("expiry")}</Label>
           <Select id="api-key-days" value={days} onValueChange={setDays} options={DAYS.map((d) => ({ value: d, label: d === "never" ? t("never") : t("days", { days: Number(d) }) }))} className={TAP} />
         </div>
+        <OwnPasswordField id="api-key-own-password" value={own} onChange={setOwn} />
         <Button type="submit" pending={pending} className={`justify-self-start ${TAP}`}>
           {t("create")}
         </Button>

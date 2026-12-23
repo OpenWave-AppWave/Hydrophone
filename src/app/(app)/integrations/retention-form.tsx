@@ -17,6 +17,7 @@ export function RetentionForm({ days }: { days: number | null }) {
   const [pending, startTransition] = useTransition();
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-3"
       onSubmit={(event) => {

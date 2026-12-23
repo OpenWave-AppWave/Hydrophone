@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, expectSignedIn, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
+import { createMember, expect, expectSignedIn, fillOwnPassword, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
 
 async function createInvite(page: Page, email: string) {
   await page.goto("/team");
   await page.getByLabel("Email").fill(email);
+  await fillOwnPassword(page, page.locator("main"));
   await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   const link = page.getByRole("textbox", { name: `Invite link for ${email}` });
   // Creating the invite may also send it over SMTP: give the round trip time under a loaded test run.
@@ -39,10 +40,12 @@ test("duplicate and existing-member invites are refused", async ({ page }) => {
   const email = uniqueEmail("dup");
   await createInvite(page, email);
   await page.getByLabel("Email").fill(email);
+  await fillOwnPassword(page, page.locator("main"));
   await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   await expect(page.getByText("There is already an open invite for this address.")).toBeVisible();
 
   await page.getByLabel("Email").fill(owner.email);
+  await fillOwnPassword(page, page.locator("main"));
   await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   await expect(page.getByText("This person already has an account.")).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { memberForRequest, unauthorized } from "@/lib/api-auth";
+import { sessionForRequest, unauthorized } from "@/lib/api-auth";
 import { withoutQueryValues } from "@/lib/db";
 import { mintLive } from "@/lib/live/mint";
 import { allow, secondsLeft } from "@/lib/rate-limit";
@@ -12,8 +12,9 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * never cached. 30 per member per 10 minutes. `parent`: the record whose page is open (the note's context).
  */
 export async function POST(request: Request) {
-  const member = await memberForRequest(request);
-  if (!member) return unauthorized();
+  const signedIn = await sessionForRequest(request);
+  if (!signedIn) return unauthorized();
+  const member = { ...signedIn.user, sessionId: signedIn.session.id };
   const key = `live-token:${member.id}`;
   if (!allow(key, 30, 600_000)) return Response.json({ ok: false, error: "rate_limited" }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(secondsLeft(key)) } });
   if (Number(request.headers.get("content-length") ?? 0) > 1024) return Response.json({ ok: false, error: "invalid" }, { status: 413, headers: NO_STORE });

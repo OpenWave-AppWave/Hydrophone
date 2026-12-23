@@ -1,14 +1,15 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { apiKey, company, deal, note, oceanProposal, person, piiToken, piiTokenRef, session, task, voiceChange } from "@/db/schema";
 import { createKey } from "@/lib/connect/keys";
-import { cleanupTokens, decodeTokens } from "@/lib/connect/tokens";
+import { cleanupTokens, decodeTokens, tokens } from "@/lib/connect/tokens";
 import { db } from "@/lib/db";
 import { unknownSignals } from "@/lib/insights/schema";
 import { deletePerson } from "@/lib/people";
-import { findTokens } from "@/lib/ocean/pii";
+import { findTokens, piiHmac } from "@/lib/ocean/pii";
 import { saveReceived } from "@/lib/received";
+import { encryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
 import { type Sales, sales } from "@/test/sales";
 import { mcp, tools } from "./mcp";
@@ -194,6 +195,18 @@ describe("tokens", () => {
     expect(await db.$count(piiToken, inArray(piiToken.token, found))).toBe(0);
     expect(await db.$count(piiTokenRef, eq(piiTokenRef.subject, p.id))).toBe(0);
     expect(await decodeTokens(found[0])).toEqual({ text: found[0], unknown: 1 });
+  });
+
+  it("a deletion also takes a token whose fingerprint an older version counted in another way", async () => {
+    const phone = "600 100 200, po 17";
+    const [p] = await db.insert(person).values({ firstName: "Ola", lastName: `Dawna${letters}`, phone }).returning({ id: person.id });
+    // Every digit, the hour too: found by the person it is linked to, not by its value.
+    const [token, hmac] = [`[TELEFON_${randomBytes(3).toString("hex").toUpperCase().replace(/[01]/g, "A")}]`, createHmac("sha256", tokens.hmacKey).update("TELEFON\u000060010020017").digest("hex")];
+    expect(hmac).not.toBe(piiHmac(tokens.hmacKey, "TELEFON", phone));
+    await db.insert(piiToken).values({ token, kind: "TELEFON", valueHmac: hmac, valueEnc: encryptSecret(phone, `pii_token:${token}:value`) });
+    await db.insert(piiTokenRef).values({ token, subject: p.id });
+    expect(await deletePerson(p.id)).toBe(true);
+    expect(await db.$count(piiToken, eq(piiToken.token, token))).toBe(0);
   });
 
   it("an earlier name in an old note is the same person's token (a rename)", async () => {

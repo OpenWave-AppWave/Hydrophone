@@ -44,6 +44,7 @@ export function TaskForm({
   const assigneeError = error("assigneeId");
   return (
     <form
+      method="post"
       noValidate
       // Sized by its panel, not the window: the home page puts it in a narrow column.
       className="@container grid gap-3"

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { FormMessage } from "@/components/form-message";
 import { useToast } from "@/components/toast";
 import {
@@ -158,6 +159,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
   const router = useRouter();
   const [made, setMade] = useState<{ code: string; address: string; worksFor: string; expiresAt: Date } | null>(null);
   const [making, startMaking] = useTransition();
+  const [own, setOwn] = useState("");
   const [codeError, setCodeError] = useState<string>();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
@@ -165,8 +167,9 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
   const [error, setError] = useState<string>();
   return (
     <div className="grid gap-5">
-      {/* One address for both ways: a code made here works only for the app at this address. */}
+      {/* Both ways need these: a code works only for the app at this address, and a session alone connects nothing. */}
       <Field id={`ocean-${app}-address`} label={t("theirAddress", { name })} type="url" inputMode="url" placeholder="https://" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} help={t("theirAddressHelp", { name })} className={TAP} />
+      <OwnPasswordField id={`ocean-${app}-own-password`} value={own} onChange={setOwn} required={false} />
       <div className="grid gap-3">
         <p className="max-w-prose text-sm text-text-secondary">{t("give", { name })}</p>
         <div>
@@ -179,7 +182,8 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
             onClick={() =>
               startMaking(async () => {
                 setCodeError(undefined);
-                const result = await createConnectionCodeAction(app, address);
+                const result = await createConnectionCodeAction(app, address, own);
+                setOwn("");
                 if (result.ok) setMade(result);
                 else setCodeError(errorText(result.error));
               })
@@ -204,6 +208,7 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
         <FormMessage error={codeError} />
       </div>
       <form
+        method="post"
         noValidate
         aria-label={t("haveCode", { name })}
         className="grid gap-4"
@@ -211,7 +216,8 @@ function Connect({ app, name }: { app: ConnectedApp; name: string }) {
           e.preventDefault();
           startConnecting(async () => {
             setError(undefined);
-            const result = await runLong("connectApp", app, address, code);
+            const result = await runLong("connectApp", app, address, code, own);
+            setOwn("");
             if (!result.ok) return setError(errorText(result.error));
             toast({ title: t("connectedNow", { name }) });
             router.refresh();

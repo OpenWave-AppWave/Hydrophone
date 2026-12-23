@@ -17,6 +17,7 @@ export function LiveVoiceForm({ minutes, allowNonZdr, showOptIn }: { minutes: nu
   const [pending, startTransition] = useTransition();
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-3"
       onSubmit={(event) => {

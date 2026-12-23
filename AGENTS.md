@@ -158,8 +158,11 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 - Everything in `team.ts` and `system-mail.ts` that ends or gives access, or changes the mail server, takes `lockAccess`
   first in its transaction (shared for new invites and reset links): these steps reach other members' rows.
 - The relay has no cookie: its route asks `stillSignedIn` for the conversation's `sessionId` on every call.
-- Saving a place where data goes (mail server, provider key, GUS key) takes the member's own password: `provePassword` in the
-  action, `stillProven` in the transaction. Removing one does not.
+- What lets somebody in or out, or outlives a session (an invite, a deactivation, an API key, a connected app, the mail
+  server, a provider key) takes the member's own password: `withOwnPassword` (`src/lib/own-password.ts`), whose `allowed`
+  is asked again in the transaction. Removing one does not.
+- A write that comes after a wait takes `allowed` and gets `sameSession(user, session)`; its test is
+  `signed-out.db.test.ts`.
 - An action that waits on the network before it saves a secret passes `SignedIn` (member and session) and asks
   `stillSignedIn` again inside the transaction that saves.
 - Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the
@@ -167,7 +170,7 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   (`src/lib/sign-in-guard.ts`), which counts failed sign-ins per address (10 per visitor, 30 per IPv6 /48, 300 in total,
   15 min); a browser that signed in before has a cookie (`known-device.ts`) and 10 tries of its own. There is no public
   sign-up: the first member comes from the CLI, the rest by invite.
-- `rate-limit.ts`, `known-device.ts`, `sign-in-guard.ts` and `each-alone.ts` are the same as in ADTsunami. A rate-limit
+- `rate-limit.ts`, `known-device.ts`, `sign-in-guard.ts`, `own-password.ts`, `ocean/pii.ts`, `limit-requests.cjs` and `each-alone.ts` are the same as in ADTsunami. A rate-limit
   key a stranger can choose goes into `PUBLIC_KINDS`; text a stranger typed is the last part of a key.
 - Paid calls a member can start over and over count through `mayStartPaid` (`src/lib/paid.ts`); transcription time is
   counted in `transcribed_time` from the provider's answer; uploads reserve their place with `reserveRoom`

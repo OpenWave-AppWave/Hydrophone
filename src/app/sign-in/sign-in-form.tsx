@@ -40,7 +40,7 @@ export function SignInForm({ next, canReset }: { next: string; canReset: boolean
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4">
+    <form method="post" onSubmit={onSubmit} className="grid gap-4">
       <Field id="email" name="email" type="email" autoComplete="username" required maxLength={254} label={t("common.email")} />
       <Field id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} label={t("common.password")} />
       {error && <FormMessage error={error} />}

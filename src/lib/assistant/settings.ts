@@ -4,6 +4,7 @@ import { accountEvent, appSetting, assistantConversation, user } from "@/db/sche
 import { ENGINES } from "@/lib/assistant/realtime";
 import { db } from "@/lib/db";
 import type { Conn } from "@/lib/team";
+import { actorIsActive, type Allowed } from "@/lib/team";
 import { warsawMidnight, warsawToday } from "@/lib/warsaw";
 
 /**
@@ -30,11 +31,13 @@ export async function assistantSetting() {
   };
 }
 
-export async function saveAssistantSetting(value: AssistantValue, memberId: string) {
-  await db.transaction(async (tx) => {
+export async function saveAssistantSetting(value: AssistantValue, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)) {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const row = { value: JSON.stringify(value), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "assistant", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "assistant_saved", actorId: memberId, detail: `${value.turnsPerDay} turns/day, engine ${value.engine ?? "cascaded"}` });
+    return true;
   });
 }
 

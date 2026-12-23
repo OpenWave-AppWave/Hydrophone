@@ -31,7 +31,7 @@ export type Mint =
  * `realtime` (015): the relay path whatever the speech provider (the relay uses the OpenRouter key; the gate checked
  * it), with 24 kHz audio.
  */
-export async function mintLive(member: { id: string; locale?: string | null }, parent: NoteParentIds, purpose: "note" | "assistant" = "note", realtime = false): Promise<Mint> {
+export async function mintLive(member: { id: string; locale?: string | null; sessionId?: string }, parent: NoteParentIds, purpose: "note" | "assistant" = "note", realtime = false): Promise<Mint> {
   const { stt } = await aiConfig();
   const sttKey = realtime ? (await providerKey("openrouter")).key : stt.key;
   if (!sttKey) return { ok: false, error: "live_unavailable", reason: "no_key" };
@@ -51,7 +51,7 @@ export async function mintLive(member: { id: string; locale?: string | null }, p
     const reserved = Math.min(MAX_SECONDS, left);
     const [row] = await tx
       .insert(liveSession)
-      .values({ memberId: member.id, reservedSeconds: reserved, transport, language, purpose, ...(ticket && { ticketHash: hashTicket(ticket), ticketExpiresAt: sql`now() + make_interval(secs => ${TICKET_SECONDS})` }) })
+      .values({ memberId: member.id, sessionId: member.sessionId, reservedSeconds: reserved, transport, language, purpose, ...(ticket && { ticketHash: hashTicket(ticket), ticketExpiresAt: sql`now() + make_interval(secs => ${TICKET_SECONDS})` }) })
       .returning({ id: liveSession.id });
     return { id: row.id, left, reserved };
   });

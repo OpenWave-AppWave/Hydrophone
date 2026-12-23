@@ -53,6 +53,7 @@ export function PersonForm({
 
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-4"
       onSubmit={(event) => {

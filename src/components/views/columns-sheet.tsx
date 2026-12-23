@@ -75,6 +75,7 @@ export function ColumnsSheet({ entity, path, query, fields, columns, sort, baseC
           <SheetDescription>{t("intro", { name: fieldLabel(fields.find((f) => f.first)!) })}</SheetDescription>
         </SheetHeader>
         <form
+          method="post"
           noValidate
           className="grid gap-5 p-6 pt-4"
           onSubmit={(e) => {

@@ -46,6 +46,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/voic
   const proposals = final.proposals ?? [];
   const resolved = resolveIntent(s.answer, s.context, text, audioSeconds, proposals.map((p) => p.kind));
   await withoutQueryValues(endSession(id, member.id, resolved.intent));
+  // The model took its time: whoever was signed out meanwhile gets nothing from the CRM.
+  if (!(await memberForRequest(request))) return unauthorized();
   switch (resolved.intent) {
     case "note":
       return Response.json({ ok: true, intent: "note", proposals: proposalViews(proposals), failed: final.proposals === null });

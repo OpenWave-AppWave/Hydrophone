@@ -19,6 +19,7 @@ export function WebResearchForm({ webSearch }: { webSearch: boolean }) {
   const [pending, startTransition] = useTransition();
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-3"
       onSubmit={(event) => {

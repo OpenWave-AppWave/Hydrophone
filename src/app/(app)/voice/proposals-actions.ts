@@ -1,5 +1,6 @@
 "use server";
 
+import { sameSession } from "@/lib/team";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
@@ -38,19 +39,19 @@ const undoToken = z.object({
 
 /** Writes the ticked proposals as edited; the answer carries a sealed token for Undo, or the errors per proposal. */
 export async function confirmProposalsAction(noteId: string, version: number, input: unknown) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const id = z.uuid().safeParse(noteId);
   const v = z.number().int().safeParse(version);
   const list = items.safeParse(input);
   if (!id.success || !v.success || !list.success) return { ok: false, error: "not_found" } as const;
-  const result = await withoutQueryValues(confirmProposals(id.data, v.data, list.data, user.id));
+  const result = await withoutQueryValues(confirmProposals(id.data, v.data, list.data, user.id, sameSession(user, session)));
   refresh();
   if (!result.ok) return result;
   return { ok: true, applied: result.applied, undo: encryptSecret(JSON.stringify({ ...result.undo, confirmedAt: Date.now() }), UNDO_AAD) } as const;
 }
 
 export async function undoProposalsAction(token: string) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   let undo: UndoData & { confirmedAt: number };
   try {
     undo = undoToken.parse(JSON.parse(decryptSecret(z.string().max(100_000).parse(token), UNDO_AAD)));
@@ -59,7 +60,7 @@ export async function undoProposalsAction(token: string) {
   }
   if (Date.now() - undo.confirmedAt > UNDO_MS) return { ok: false, error: "undo_expired" } as const;
   const purged: Subject[] = [];
-  const result = await withoutQueryValues(undoConfirm(undo, user.id, purged));
+  const result = await withoutQueryValues(undoConfirm(undo, user.id, purged, sameSession(user, session)));
   await queueAnalyses(purged);
   refresh();
   return result;

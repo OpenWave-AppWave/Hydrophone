@@ -121,6 +121,21 @@ describe("masking text", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
+  it("finds the case forms of short names in another alphabet", async () => {
+    for (const [name, forms] of [["Иван Петров", ["Иван Петров", "Ивану Петрову", "Ивана", "Иваном"]], ["Олег", ["Олега", "Олегу"]], ["Анна Ли", ["Анной", "Анне", "Анны"]]] as const)
+      for (const form of forms) expect([form, kindsOnly(await mask(text(`Встреча: ${form}, завтра`, { id: "1", name }), { store: memoryStore().store, hmacKey }))]).toEqual([form, "Встреча: [OSOBA], завтра"]);
+  });
+
+  it("stays fast on long names in another alphabet, each written by a stranger", async () => {
+    const word = (n: number) => [...n.toString(8).padStart(5, "0")].map((d) => "бвгджзкл"[Number(d)]).join("");
+    const people = Array.from({ length: 40 }, (_, p) => ({ id: `${p}`, name: Array.from({ length: 16 }, (_, i) => word(p * 16 + i + 1)).join(" ") }));
+    const started = performance.now();
+    const masked = String(await mask(text(people.map((p) => p.name).join(", "), people, 10_000), { store: memoryStore().store, hmacKey }));
+    expect(masked).not.toMatch(/[а-я]/);
+    // Some 60 ms; a pattern with `\p{L}` for each person took 1.1 s.
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("stays fast on texts full of addresses about hundreds of people", async () => {
     const people = Array.from({ length: 600 }, (_, i) => ({ id: `${i}`, name: `Osoba${i} Nazwisko${i}`, email: `osoba${i}@klient.example`, phone: `+48 ${600_000_000 + i * 7919}` }));
     const addresses = (from: number, length: number) => Array.from({ length: length / 4 }, (_, i) => `a${from + i}@`).join(" ").slice(0, length);
@@ -218,6 +233,15 @@ describe("masking a result", () => {
     expect(calls).toHaveLength(1);
     // Both people are linked to the shared address, so erasing either removes the token.
     expect(calls[0].filter((v) => v.kind === "EMAIL").map((v) => v.subject)).toEqual(["1", "2"]);
+  });
+
+  it("a phone written with more words is that phone's token, and stands for the number alone", async () => {
+    const { store, calls } = memoryStore();
+    const [a, b] = (await mask([pii("TELEFON", "600 100 200, po 17, pytać o Annę", "1"), pii("TELEFON", "+48 600 100 200", "2")], { store, hmacKey })) as string[];
+    // One person's words are never shown in place of another's phone.
+    expect(a).toBe(b);
+    expect(calls[0].map((v) => v.value)).toEqual(["600 100 200", "+48 600 100 200"]);
+    expect(piiHmac(hmacKey, "TELEFON", "600 100 200, po 17, pytać o Annę")).toBe(piiHmac(hmacKey, "TELEFON", "600100200"));
   });
 
   it("keeps apart people who wrote no number as their phone", async () => {

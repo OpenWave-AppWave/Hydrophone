@@ -1,12 +1,13 @@
+import { type Allowed, sameSession } from "@/lib/team";
 import { z } from "zod";
-import { memberForRequest, unauthorized } from "@/lib/api-auth";
+import { sessionForRequest, unauthorized } from "@/lib/api-auth";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_MS, sniffAudio } from "@/lib/audio";
 import { withoutQueryValues } from "@/lib/db";
 import { takeFinal } from "@/lib/live/sessions";
 import { queueExtraction, queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { reserveRoom } from "@/lib/upload-room";
-import { createVoiceNote, ParentGone } from "@/lib/voice-notes";
+import { createVoiceNote, ParentGone, SignedOut } from "@/lib/voice-notes";
 
 // The file plus the form fields and multipart framing.
 const MAX_BODY = MAX_AUDIO_BYTES + 64 * 1024;
@@ -34,8 +35,9 @@ const refuse = (status: number, error: string, headers?: HeadersInit) => Respons
  * path (src/proxy.ts), so nothing buffers the body before the member and size checks here.
  */
 export async function POST(request: Request) {
-  const member = await memberForRequest(request);
-  if (!member) return unauthorized();
+  const signedIn = await sessionForRequest(request);
+  if (!signedIn) return unauthorized();
+  const member = signedIn.user;
   const key = `voice-upload:${member.id}`;
   if (!allow(key, PER_HOUR, 3_600_000)) return refuse(429, "rate_limited", { "Retry-After": String(secondsLeft(key)) });
   // Browsers always send the length of a FormData body; Node's server reads no more than it announces.
@@ -46,14 +48,14 @@ export async function POST(request: Request) {
   try {
     const refused = await room.refused();
     if (refused) return refuse(refused === "storage_full" ? 507 : 429, refused);
-    return await store(request, member.id, room.keep);
+    return await store(request, member.id, room.keep, sameSession(member, signedIn.session));
   } finally {
     room.release();
   }
 }
 
 /** `stored`: called once the note is there. */
-async function store(request: Request, memberId: string, stored: () => void) {
+async function store(request: Request, memberId: string, stored: () => void, allowed: Allowed) {
   let form: FormData;
   try {
     form = await request.formData();
@@ -75,9 +77,10 @@ async function store(request: Request, memberId: string, stored: () => void) {
   const live = final && liveSessionId ? { sessionId: liveSessionId, transcript: final.text, proposals: final.proposals } : undefined;
   let note;
   try {
-    note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: memberId, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }));
+    note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: memberId, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live, allowed }));
   } catch (error) {
     if (error instanceof ParentGone) return refuse(404, "not_found");
+    if (error instanceof SignedOut) return unauthorized();
     throw error;
   }
   if (note.created) {

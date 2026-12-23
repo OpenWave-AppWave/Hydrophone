@@ -3,6 +3,7 @@ import { newRefs } from "@/lib/assistant/refs";
 import { chatTools, isInternalPath, runTool, TOOL_DEFINITIONS, toolMessage } from "@/lib/assistant/tools";
 
 vi.mock("@/lib/db", async () => (await import("@/test/fake-db")).fakeDb());
+vi.mock("@/lib/team", async (original) => ({ ...(await original<object>()), actorIsActive: async () => true }));
 
 const NAMES = [
   "search_records",

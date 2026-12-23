@@ -1,4 +1,4 @@
-import { createMember, expect, newPassword, newUserPage, signIn, test } from "./fixtures";
+import { createMember, expect, newPassword, newUserPage, signIn, test, fillOwnPassword } from "./fixtures";
 import { decodedBody, inbox } from "./mail";
 
 // GreenMail (compose.dev.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
@@ -26,6 +26,7 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   const invitee = `invitee.${Date.now()}@example.com`;
   await page.goto("/team");
   await page.getByLabel("Email").fill(invitee);
+  await fillOwnPassword(page, page.locator("main"));
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByText(`Invite emailed to ${invitee}.`)).toBeVisible({ timeout: 20_000 });
   const inviteMail = async () => (await inbox(invitee).catch(() => [])).find((m) => /invited you to Hydrophone$/.test(m.subject));

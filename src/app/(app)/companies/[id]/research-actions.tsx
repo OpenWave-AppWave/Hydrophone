@@ -73,6 +73,7 @@ export function ResearchActions({ companyId, hasNip, latest }: { companyId: stri
       </Button>
       {!hasNip && (
         <form
+          method="post"
           noValidate
           className="grid gap-3 border-t border-border pt-3"
           onSubmit={(event) => {

@@ -120,6 +120,7 @@ export function FieldDialog({ entity, field, aiCount, optionCounts }: { entity: 
           <SheetDescription>{t("fields.dialogIntro")}</SheetDescription>
         </SheetHeader>
         <form
+          method="post"
           noValidate
           className="grid gap-5 p-6 pt-4"
           onSubmit={(event) => {

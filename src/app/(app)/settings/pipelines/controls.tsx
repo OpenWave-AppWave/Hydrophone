@@ -91,6 +91,7 @@ export function NameDialog({
       </AlertDialogTrigger>
       <AlertDialogContent>
         <form
+          method="post"
           noValidate
           className="grid gap-4"
           onSubmit={(event) => {

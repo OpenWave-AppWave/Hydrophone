@@ -29,6 +29,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/voic
   if (!allow(`live-extract:${member.id}`, 60, 600_000)) return refuse(429, "rate_limited");
   try {
     const result = await withoutQueryValues(runLive(s, parsed.data.text));
+    // The model took its time: whoever was signed out meanwhile gets nothing from the CRM.
+    if (!(await memberForRequest(request))) return unauthorized();
     if (!result.llm) return Response.json({ ok: true, llm: false, proposals: [] });
     return Response.json({ ok: true, llm: true, intent: s.answer?.intent ?? "note", proposals: proposalViews(result.proposals) });
   } catch (error) {

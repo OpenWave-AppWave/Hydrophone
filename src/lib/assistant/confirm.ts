@@ -1,3 +1,4 @@
+import { actorIsActive, type Allowed, stillSignedIn } from "@/lib/team";
 import { and, eq, inArray, TransactionRollbackError } from "drizzle-orm";
 import { createTranslator } from "next-intl";
 import { z } from "zod";
@@ -152,6 +153,8 @@ export async function confirmPending(conversationId: string, memberId: string, v
   try {
     applied = await withoutQueryValues(
       db.transaction(async (tx) => {
+        // The sign-in the conversation was opened with (the relay has no cookie of its own).
+        if (!(await (state.sessionId ? stillSignedIn(tx, memberId, state.sessionId) : actorIsActive(tx, memberId)))) throw new ApplyFailed("not_found");
         const result = await applyChange({ tx, actorId: memberId, conversationId, via }, pending.data);
         await countWrite(tx, conversationId);
         return result;
@@ -172,7 +175,7 @@ export type UndoResult = { ok: true } | { ok: false; error: "invalid" | "expired
  * FR-022, SR-015: Undo from the sealed token alone (it works after the conversation ended): the member's own, at most
  * 30 s old, once (its history rows are removed on use), and only while every record still holds what was written.
  */
-export async function undoAssistantChange(token: string, memberId: string, now = Date.now()): Promise<UndoResult> {
+export async function undoAssistantChange(token: string, memberId: string, now = Date.now(), allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<UndoResult> {
   let undo: z.infer<typeof undoToken>;
   try {
     undo = undoToken.parse(JSON.parse(decryptSecret(token, UNDO_AAD)));
@@ -184,6 +187,7 @@ export async function undoAssistantChange(token: string, memberId: string, now =
   const purged: Subject[] = [];
   const done = await withoutQueryValues(
     db.transaction(async (tx) => {
+      if (!(await allowed(tx))) return false;
       const ids = undo.a.changeIds;
       const rows = ids.length ? await tx.select({ id: voiceChange.id }).from(voiceChange).where(and(inArray(voiceChange.id, ids), eq(voiceChange.source, "assistant"), eq(voiceChange.conversationId, undo.c))).for("update") : [];
       if (rows.length !== ids.length) return false;

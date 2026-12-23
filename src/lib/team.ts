@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, appConnection, appSetting, connectionCode, invite, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, appConnection, appSetting, connectionCode, invite, oauthGrant, oceanProposal, passwordReset, pushSubscription, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { Locale } from "@/lib/locale";
 import { normalized } from "@/lib/ocean/normalized";
@@ -35,6 +35,12 @@ export const memberName = z
   // Mail programs also make links of other full stops ("evil。com") and of IP addresses.
   .refine((name) => !/https?:|www\.|:\/\/|\.(?:com|net|org|io|pl|xyz|top|ru)\b|\d{1,3}(?:\.\d{1,3}){3}/i.test(normalized(name, "NFKC").replace(/[\u3002\uff61]/g, ".")));
 
+/**
+ * A name as it goes into mail to somebody outside: mail programs make a link of a full stop between letters
+ * ("firma.dev"), and no list of endings names them all.
+ */
+export const mailName = (name: string) => name.replace(/(?<=[\p{L}\p{N}])([.\u3002\uff0e\uff61])(?=\p{L})/gu, "$1 ");
+
 export const isUniqueViolation = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
@@ -65,6 +71,9 @@ export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string)
   const [current] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())));
   return Boolean(current);
 }
+
+/** For a write that comes after a wait, or outlives the session: the sign-in it was asked with must still be there. */
+export const sameSession = (member: { id: string }, { id }: { id: string }): Allowed => (tx) => stillSignedIn(tx, member.id, id);
 
 /** The member and the session of an action that waits on the network before it saves: both are asked for again then. */
 export type SignedIn = { id: string; sessionId: string };
@@ -265,14 +274,21 @@ async function endOffersOf(tx: Tx, memberId: string, actorId: string) {
   await noteAccountsOf(tx, memberId, actorId);
 }
 
+/** What a "check them" notice lists at most, in characters. */
+const NAMES_MAX = 4000;
+
 /**
- * Accounts the member could still be in: they reactivated them, or set the temporary password that was then replaced, and
- * nobody can tell by whom. A reset by email or a later temporary password from somebody else settles it.
+ * Accounts the member could still be in, closed ones too: they reactivated them, set the temporary password that was
+ * then replaced, or in the last 30 days made the invite or answered for the mail server that carried the invite or the
+ * reset link; nobody can tell who used it. Only a later password that did not pass through them settles it.
  */
 async function noteAccountsOf(tx: Tx, memberId: string, actorId: string) {
-  const last = sql`(select e.actor_id from ${accountEvent} e where e.type in ('temporary_password_set', 'member_reactivated', 'password_reset') and e.target_user_id = ${user.id} order by e.created_at desc limit 1)`;
-  const accounts = await tx.select({ name: user.name }).from(user).where(and(isNull(user.deactivatedAt), eq(user.mustChangePassword, false), ne(user.id, memberId), sql`${last} = ${memberId}`)).orderBy(user.name);
-  if (accounts.length) await tx.insert(accountEvent).values({ type: "accounts_to_check", actorId, targetUserId: memberId, detail: accounts.map((a) => a.name).join(", ").slice(0, 300) });
+  const answeredAt = (at: SQL) => sql`(select case when m.type in ('smtp_saved', 'smtp_confirmed') then m.actor_id end from ${accountEvent} m where m.type in ('smtp_saved', 'smtp_confirmed', 'smtp_removed', 'smtp_unconfirmed') and m.created_at <= ${at} order by m.created_at desc limit 1)`;
+  const settledAfter = (at: SQL) => sql`exists (select 1 from ${accountEvent} l where l.target_user_id = ${user.id} and l.created_at > ${at} and (l.type = 'password_reset' or (l.type = 'temporary_password_set' and l.actor_id <> ${memberId})))`;
+  const knew = sql`exists (select 1 from ${accountEvent} e where e.target_user_id = ${user.id} and ((e.type in ('temporary_password_set', 'member_reactivated') and e.actor_id = ${memberId}) or (e.type = 'password_reset' and e.created_at > now() - interval '30 days' and ${answeredAt(sql`e.created_at`)} = ${memberId})) and not ${settledAfter(sql`e.created_at`)})`;
+  const joined = sql`exists (select 1 from ${invite} i where i.email = ${user.email} and i.accepted_at > now() - interval '30 days' and (i.created_by_id = ${memberId} or ${answeredAt(sql`i.accepted_at`)} = ${memberId}) and not ${settledAfter(sql`i.accepted_at`)})`;
+  const accounts = await tx.select({ name: user.name }).from(user).where(and(eq(user.mustChangePassword, false), ne(user.id, memberId), or(knew, joined))).orderBy(user.name);
+  if (accounts.length) await tx.insert(accountEvent).values({ type: "accounts_to_check", actorId, targetUserId: memberId, detail: accounts.map((a) => a.name).join(", ").slice(0, NAMES_MAX) });
 }
 
 /** Whoever set a temporary password knows it: those not replaced yet stop working. The person gets a new one or a reset link. */
@@ -296,19 +312,19 @@ async function distrustMailServerOf(tx: Tx, memberId: string, actorId: string) {
     .update(appSetting)
     .set({ value: sql`jsonb_set(${appSetting.value}::jsonb, '{trusted}', 'false')::text` })
     .where(and(eq(appSetting.name, "system_smtp"), eq(appSetting.updatedById, memberId), sql`${appSetting.value}::jsonb->>'trusted' = 'true'`))
-    .returning({ since: appSetting.updatedAt, host: sql<string>`${appSetting.value}::jsonb->>'host'` });
+    .returning({ host: sql<string>`${appSetting.value}::jsonb->>'host'` });
   if (!server) return;
   await tx.insert(accountEvent).values({ type: "smtp_unconfirmed", actorId, targetUserId: memberId, detail: server.host });
-  await endMailedLinks(tx, server.since, actorId);
+  await endMailedLinks(tx, actorId);
 }
 
-/** Ends every reset link, and the open invites made since `since`: a mail server the team no longer uses may have carried them. */
-export async function endMailedLinks(tx: Tx, since: Date, actorId: string) {
+/** Ends every reset link and open invite: a mail server or mailbox the team no longer uses may have carried them. */
+export async function endMailedLinks(tx: Tx, actorId: string) {
   await tx.delete(passwordReset);
   const revoked = await tx
     .update(invite)
     .set({ revokedAt: new Date(), revokedById: actorId })
-    .where(and(isNull(invite.acceptedAt), isNull(invite.revokedAt), gte(invite.createdAt, since)))
+    .where(and(isNull(invite.acceptedAt), isNull(invite.revokedAt)))
     .returning({ id: invite.id, email: invite.email });
   if (revoked.length) await tx.insert(accountEvent).values(revoked.map((r) => ({ type: "invite_revoked" as const, actorId, inviteId: r.id, email: r.email })));
 }
@@ -322,7 +338,7 @@ async function noteIntegrationsOf(tx: Tx, memberId: string, actorId: string) {
   const settings = await tx.select({ name: appSetting.name }).from(appSetting).where(and(eq(appSetting.updatedById, memberId), inArray(appSetting.name, Object.keys(INTEGRATIONS) as (keyof typeof INTEGRATIONS)[])));
   const apps = await tx.select({ app: appConnection.app }).from(appConnection).where(and(eq(appConnection.createdById, memberId), eq(appConnection.state, "active")));
   const names = [...settings.map((r) => INTEGRATIONS[r.name as keyof typeof INTEGRATIONS]), ...apps.map((r) => (r.app === "adtsunami" ? "ADTsunami" : "MailOcean"))];
-  if (names.length) await tx.insert(accountEvent).values({ type: "integrations_to_check", actorId, targetUserId: memberId, detail: names.sort().join(", ") });
+  if (names.length) await tx.insert(accountEvent).values({ type: "integrations_to_check", actorId, targetUserId: memberId, detail: names.sort().join(", ").slice(0, NAMES_MAX) });
 }
 
 /**
@@ -395,12 +411,12 @@ export async function setTemporaryPassword(actorId: string, targetId: string, al
   });
 }
 
-export async function deactivateMember(actorId: string, targetId: string): Promise<Result> {
+export async function deactivateMember(actorId: string, targetId: string, allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<Result> {
   if (actorId === targetId) return { ok: false, error: "self" };
   return db.transaction(async (tx) => {
     await lockAccess(tx);
     // The actor stays active and is not the target, so at least one active member always remains.
-    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const [target] = await tx
       .update(user)
       .set({ deactivatedAt: new Date() })
@@ -439,6 +455,21 @@ async function currentPasswordHash(userId: string, conn: Tx | typeof db = db) {
   return credential?.password ?? null;
 }
 
+/** Signing in again in the same browser ends the session it had: its cookie is gone, so nobody could sign it out any more. */
+export async function endReplacedSession(oldToken: string, newToken: string) {
+  if (oldToken === newToken) return;
+  await db.transaction(async (tx) => {
+    const [old] = await tx.select({ id: session.id, userId: session.userId }).from(session).where(eq(session.token, oldToken));
+    if (!old) return;
+    const [made] = await tx.select({ id: session.id, userId: session.userId }).from(session).where(eq(session.token, newToken));
+    // The same member on the same device: its reminders go on.
+    if (made?.userId === old.userId) await tx.update(pushSubscription).set({ sessionId: made.id }).where(eq(pushSubscription.sessionId, old.id));
+    // The grants first, as in `endSessionsOf`.
+    await tx.select({ id: oauthGrant.id }).from(oauthGrant).where(eq(oauthGrant.userId, old.userId)).orderBy(oauthGrant.id).for("update");
+    await tx.delete(session).where(eq(session.id, old.id));
+  });
+}
+
 /**
  * Whether a sign-in may keep the session it just made. The library checks the password first and stores the session
  * later; a reset, a password change or a deactivation in between ended every session but this one. Asked again here with
@@ -470,13 +501,16 @@ async function stillTheirs(tx: Tx, userId: string, sessionToken: string, hash: s
 }
 
 /** Checks a member's own password before a step a stolen session alone must not take; `stillProven` asks again in its transaction. */
-export async function provePassword(userId: string, password: string): Promise<Result<{ hash: string }>> {
-  // Also not a way to guess it: one limit for every such step, counted before the check, so many at once get no more.
-  const key = `password-change:${userId}`;
-  if (!allow(key, 5, 15 * 60_000)) return { ok: false, error: "rate_limited" };
-  const hash = await currentPasswordHash(userId);
+export async function provePassword({ id, sessionId }: SignedIn, password: string): Promise<Result<{ hash: string }>> {
+  if (!password) return { ok: false, error: "wrong_password" };
+  // Also not a way to guess it: counted before the check, so many at once get no more. Per session, so that a stolen one
+  // does not use up the member's own tries, and per member, so that several sessions are no more tries than a few.
+  // The session's first: once its own tries are used up, it takes none of the member's.
+  const keys = [[`password-change:${sessionId}`, 5], [`password-change:all:${id}`, 20]] as const;
+  if (!keys.every(([key, limit]) => allow(key, limit, 15 * 60_000))) return { ok: false, error: "rate_limited" };
+  const hash = await currentPasswordHash(id);
   if (!hash || !(await verifyPassword({ hash, password }))) return { ok: false, error: "wrong_password" };
-  giveBack(key);
+  for (const [key] of keys) giveBack(key);
   return { ok: true, hash };
 }
 
@@ -488,7 +522,9 @@ export const stillProven = async (tx: Tx, by: SignedIn, hash: string) => (await 
  * go on working. The caller signs the member in again. Open invites end too; API keys and assistants stay (the page says so).
  */
 export async function changeOwnPassword(userId: string, sessionToken: string, current: string, next: string): Promise<Result> {
-  const proof = await provePassword(userId, current);
+  const [asking] = await db.select({ id: session.id }).from(session).where(and(eq(session.userId, userId), eq(session.token, sessionToken)));
+  if (!asking) return { ok: false, error: "unauthorized" };
+  const proof = await provePassword({ id: userId, sessionId: asking.id }, current);
   if (!proof.ok) return proof;
   const hashed = await hashPassword(next);
   return db.transaction(async (tx): Promise<Result> => {
@@ -526,7 +562,26 @@ export async function updateProfile(userId: string, values: { name?: string; loc
 export async function getTeam() {
   const actor = alias(user, "actor");
   const target = alias(user, "target");
-  const [members, invites, events] = await Promise.all([
+  const eventsWhere = (where?: SQL) =>
+    db
+      .select({
+        id: accountEvent.id,
+        type: accountEvent.type,
+        actor: actor.name,
+        actorEmail: actor.email,
+        target: target.name,
+        targetEmail: target.email,
+        email: accountEvent.email,
+        detail: accountEvent.detail,
+        createdAt: accountEvent.createdAt,
+      })
+      .from(accountEvent)
+      .leftJoin(actor, eq(actor.id, accountEvent.actorId))
+      .leftJoin(target, eq(target.id, accountEvent.targetUserId))
+      .where(where)
+      .orderBy(desc(accountEvent.createdAt))
+      .limit(50);
+  const [members, invites, events, notices] = await Promise.all([
     db
       .select({
         id: user.id,
@@ -546,25 +601,12 @@ export async function getTeam() {
       .innerJoin(user, eq(user.id, invite.createdById))
       .where(and(isNull(invite.acceptedAt), isNull(invite.revokedAt), gt(invite.expiresAt, new Date())))
       .orderBy(invite.expiresAt),
-    db
-      .select({
-        id: accountEvent.id,
-        type: accountEvent.type,
-        actor: actor.name,
-        actorEmail: actor.email,
-        target: target.name,
-        targetEmail: target.email,
-        email: accountEvent.email,
-        detail: accountEvent.detail,
-        createdAt: accountEvent.createdAt,
-      })
-      .from(accountEvent)
-      .leftJoin(actor, eq(actor.id, accountEvent.actorId))
-      .leftJoin(target, eq(target.id, accountEvent.targetUserId))
-      .orderBy(desc(accountEvent.createdAt))
-      .limit(50),
+    eventsWhere(),
+    // What somebody has to check stays in sight for 30 days, however much was done since.
+    eventsWhere(and(inArray(accountEvent.type, ["accounts_to_check", "integrations_to_check"]), sql`${accountEvent.createdAt} > now() - interval '30 days'`)),
   ]);
-  return { members, invites, events };
+  const shown = new Set(events.map((e) => e.id));
+  return { members, invites, events: [...events, ...notices.filter((e) => !shown.has(e.id))] };
 }
 
 /** Active members by name, for pickers such as a deal's owner. */

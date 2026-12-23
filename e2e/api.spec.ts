@@ -1,4 +1,4 @@
-import { createMember, expect, hitHeight, signIn, tag, test, toast, wcagViolations } from "./fixtures";
+import { createMember, expect, hitHeight, signIn, tag, test, toast, wcagViolations, fillOwnPassword } from "./fixtures";
 
 // 017 (US5): a key made in Integrations works at once, names itself in the history and stops when revoked.
 test("an API key is shown once, writes under its own name and can be revoked", async ({ page, request }) => {
@@ -8,6 +8,7 @@ test("an API key is shown once, writes under its own name and can be revoked", a
   const card = page.getByRole("region", { name: "API and MCP", exact: true });
   await card.getByLabel("Name").fill(`ERP ${t}`);
   await card.getByLabel("Add and change").check();
+  await fillOwnPassword(page, card);
   await card.getByRole("button", { name: "Create key" }).click();
   const key = await card.getByLabel("New API key").inputValue();
   expect(key).toMatch(/^ocn_hydrophone_/);
@@ -51,6 +52,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.goto("/integrations");
     const card = page.getByRole("region", { name: "API and MCP", exact: true });
     await card.getByLabel("Name").fill("bardzodlugaetykietabezspacji".repeat(3).slice(0, 60));
+    await fillOwnPassword(page, card);
     await card.getByRole("button", { name: "Create key" }).click();
     await expect(card.getByLabel("New API key")).toBeVisible();
     for (const width of [320, 390, 768, 1024, 1440, 1920]) {

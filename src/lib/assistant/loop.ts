@@ -1,3 +1,4 @@
+import { sameSession } from "@/lib/team";
 import { and, eq } from "drizzle-orm";
 import { createTranslator } from "next-intl";
 import en from "../../../messages/en.json";
@@ -111,7 +112,7 @@ export async function matchTurn(state: ConversationState, memberId: string, text
     return { kind: "cancelled", pendingId: pending.id };
   }
   if (answer === "undo" && state.lastUndo && now - state.lastUndo.at <= UNDO_MS) {
-    const result = await undoAssistantChange(state.lastUndo.token, memberId, now);
+    const result = await undoAssistantChange(state.lastUndo.token, memberId, now, state.sessionId ? sameSession({ id: memberId }, { id: state.sessionId }) : undefined);
     state.lastUndo = null;
     return { kind: "undone", ok: result.ok };
   }

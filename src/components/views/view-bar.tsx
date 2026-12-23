@@ -332,6 +332,7 @@ function NameSheet({ entity, mode, onClose, config, onSaved }: { entity: Props["
           <SheetDescription>{t("views.saveIntro")}</SheetDescription>
         </SheetHeader>
         <form
+          method="post"
           noValidate
           className="grid gap-5 p-6 pt-4"
           onSubmit={(e) => {

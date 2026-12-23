@@ -4,7 +4,7 @@ import { AI_PROVIDERS, type AiChoice, type AiFunctions, type AiFunctionsInput, t
 import { AiError, type AiErrorCode, checkKey, type KeyInfo } from "@/lib/ai/providers";
 import { db } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { type Proven, stillProven } from "@/lib/team";
+import { actorIsActive, type Allowed, type Proven, stillProven } from "@/lib/team";
 
 /**
  * Provider keys and the provider and model per function, one `app_setting` row each. Keys are stored encrypted with
@@ -97,24 +97,25 @@ export async function saveKey(provider: AiProvider, key: string, by: Proven, eu 
   });
 }
 
-export async function removeKey(provider: AiProvider, memberId: string): Promise<{ ok: true } | { ok: false; error: "not_found" }> {
-  const removed = await db.transaction(async (tx) => {
+export async function removeKey(provider: AiProvider, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<{ ok: true } | { ok: false; error: "not_found" | "unauthorized" }> {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
     const [row] = await tx.delete(appSetting).where(eq(appSetting.name, provider)).returning({ name: appSetting.name });
     if (row) await tx.insert(accountEvent).values({ type: "ai_key_removed", actorId: memberId, detail: provider });
-    return Boolean(row);
+    return row ? ({ ok: true } as const) : ({ ok: false, error: "not_found" } as const);
   });
-  return removed ? { ok: true } : { ok: false, error: "not_found" };
 }
 
 /** Stores provider and model per function (validated with `functionsSchema`; a missing assistant gets its default). */
-export async function saveFunctions(input: AiFunctionsInput, memberId: string) {
+export async function saveFunctions(input: AiFunctionsInput, memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)) {
   const choice = functionsSchema.parse(input);
   const { llm, stt, tts, assistant } = choice;
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" } as const;
     const row = { value: JSON.stringify(choice), updatedById: memberId, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: "ai_functions", ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
     const detail = `llm ${llm.provider}/${llm.model} · stt ${stt.provider}/${stt.model} · tts ${tts.provider}/${tts.model}${tts.voice && ` (${tts.voice})`} · assistant ${assistant.provider}/${assistant.model}`;
     await tx.insert(accountEvent).values({ type: "ai_settings_saved", actorId: memberId, detail });
+    return { ok: true } as const;
   });
-  return { ok: true } as const;
 }
