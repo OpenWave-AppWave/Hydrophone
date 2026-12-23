@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { conversationFor, forgetAll, heldConversations, holdSentences, IDLE_MS, MAX_CONVERSATIONS, MAX_TTS_CHARS, openConversation, openCount, takeSentence } from "@/lib/assistant/conversations";
+import { conversationFor, forgetAll, heldConversations, holdSentences, IDLE_MS, MAX_CONVERSATIONS, MAX_TTS_CHARS, openConversation, takePlace, takeSentence } from "@/lib/assistant/conversations";
 
 vi.mock("@/lib/db", async () => (await import("@/test/fake-db")).fakeDb());
 vi.mock("@/lib/live/sessions", () => ({ endSession: vi.fn(async () => true) }));
@@ -15,7 +15,20 @@ describe("conversation store (SR-002, FR-032)", () => {
     expect(conversationFor("nope", "m1", 2)).toBeNull();
     open("c2", "m1", 3);
     open("c3", "m2", 3);
-    expect(openCount("m1")).toBe(2);
+    expect(takePlace("m1", 4)).toBeNull();
+  });
+
+  it("two places per member, counted from the first check on; idle conversations give theirs back", () => {
+    const first = takePlace("m1", 1)!;
+    const second = takePlace("m1", 1)!;
+    expect(takePlace("m1", 1)).toBeNull();
+    expect(takePlace("m2", 1)).not.toBeNull();
+    open("c1", "m1", 1);
+    first();
+    second();
+    open("c2", "m1", 1);
+    expect(takePlace("m1", 2)).toBeNull();
+    expect(takePlace("m1", IDLE_MS + 2)).not.toBeNull();
   });
 
   it("holds at most 100, dropping the least recently active", () => {

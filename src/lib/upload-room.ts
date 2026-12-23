@@ -11,32 +11,37 @@ import { warsawToday } from "@/lib/warsaw";
  */
 type Kind = "voice" | "conversation";
 let streaming = 0;
-// Bytes streaming now and accepted today, by member and kind: deleting a note does not give its bytes back.
+// By member and kind: bytes on their way now, and bytes accepted today, which deleting a note does not give back.
+const onTheWay = new Map<string, number>();
+const accepted = new Map<string, number>();
 let day = "";
-const taken = new Map<string, number>();
+const add = (map: Map<string, number>, key: string, bytes: number) => {
+  const now = (map.get(key) ?? 0) + bytes;
+  if (now > 0) map.set(key, now);
+  else map.delete(key);
+};
 
 /** Reserved before any await, so uploads at the same time count against each other. `keep`: the file was stored. */
-export function reserveRoom(memberId: string, kind: Kind, bytes: number, now = new Date()) {
-  const today = warsawToday(now);
-  if (day !== today) {
-    day = today;
-    taken.clear();
-  }
+export function reserveRoom(memberId: string, kind: Kind, bytes: number) {
   const key = `${kind}:${memberId}`;
   streaming += bytes;
-  taken.set(key, (taken.get(key) ?? 0) + bytes);
-  let kept = false;
+  add(onTheWay, key, bytes);
+  const today = () => {
+    if (day !== warsawToday()) accepted.clear();
+    day = warsawToday();
+    return accepted;
+  };
   return {
     async refused(): Promise<"storage_full" | "recording_quota" | null> {
       if ((await freeBytes()) - (streaming - bytes) < MIN_FREE_BYTES) return "storage_full";
-      if ((taken.get(key) ?? 0) > DAILY_RECORDING_BYTES) return "recording_quota";
-      // After a restart only the files know what was stored before it.
-      return (await withoutQueryValues(recordingBytesToday(memberId, kind, now))) + bytes > DAILY_RECORDING_BYTES ? "recording_quota" : null;
+      // After a restart only the files know what was accepted before it.
+      const stored = await withoutQueryValues(recordingBytesToday(memberId, kind));
+      return Math.max(stored, today().get(key) ?? 0) + (onTheWay.get(key) ?? 0) > DAILY_RECORDING_BYTES ? "recording_quota" : null;
     },
-    keep: () => void (kept = true),
+    keep: () => add(today(), key, bytes),
     release() {
       streaming -= bytes;
-      if (!kept && day === today) taken.set(key, Math.max(0, (taken.get(key) ?? 0) - bytes));
+      add(onTheWay, key, -bytes);
     },
   };
 }

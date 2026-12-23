@@ -156,6 +156,15 @@ describe("POST /api/recordings (SR-006, SR-007)", () => {
     expect((await POST(upload({ member: "parallel" }).request)).status).toBe(201);
   });
 
+  it("a deleted recording does not give its bytes back that day", async () => {
+    mocks.create.mockResolvedValue({ id: "note-d", created: true, live: false });
+    // Received in full as far as the quota knows; the test sends no 90 MB.
+    for (let i = 0; i < 5; i++) expect((await POST(upload({ member: "deletes", length: 90 * MB }).request)).status).toBe(201);
+    mocks.today = 0;
+    expect(await answer(await POST(upload({ member: "deletes", length: 90 * MB }).request))).toEqual([429, "recording_quota"]);
+    expect((await POST(upload({ member: "someone", length: 90 * MB }).request)).status).toBe(201);
+  });
+
   it("a full disk while streaming is storage_full; any other failure is the server's (the client retries)", async () => {
     mocks.receive = async () => {
       throw Object.assign(new Error("no space"), { code: "ENOSPC" });

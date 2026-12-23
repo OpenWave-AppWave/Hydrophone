@@ -34,8 +34,8 @@ async function start(using = deps) {
     await new Promise((resolve) => relay.server.close(resolve));
   };
   /** Opens a socket; resolves to "open" or the refused HTTP status. */
-  const connect = (path = "/live", origin = ORIGIN) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin });
+  const connect = (path = "/live", origin = ORIGIN, from?: string) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin, ...(from && { headers: { "X-Forwarded-For": from } }) });
     sockets.push(ws);
     const { promise, resolve } = Promise.withResolvers<"open" | number>();
     ws.on("open", () => resolve("open"));
@@ -94,6 +94,30 @@ describe("relay server", () => {
     expect(await connect().result).toBe(403);
   });
 
+  it("one address holds at most 4 sockets without a ticket; others still get in", async () => {
+    const { connect } = await start();
+    const from = (address: string) => connect("/live", ORIGIN, address);
+    for (let i = 0; i < 4; i++) expect(await from("203.0.113.5").result).toBe("open");
+    expect(await from("203.0.113.5").result).toBe(403);
+    // What the client claims itself comes first; the proxy's entry is the last one.
+    expect(await from("198.51.100.1, 203.0.113.5").result).toBe(403);
+    expect(await from("203.0.113.6").result).toBe("open");
+  });
+
+  it("a refused socket counts until it is gone, also when the client never closes its side", async () => {
+    const { relay, port } = await start();
+    const socket = createConnection({ port, host: "127.0.0.1", allowHalfOpen: true }, () => socket.write(`GET /live HTTP/1.1\r\nHost: x\r\nOrigin: ${ORIGIN}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`));
+    socket.on("error", () => {});
+    await new Promise((resolve) => socket.once("data", resolve));
+    const closing = new Promise((resolve) => socket.once("data", resolve));
+    // A masked text frame "x": no ticket.
+    socket.write(Buffer.from([0x81, 0x81, 0, 0, 0, 0, 0x78]));
+    await closing;
+    expect(relay.counts()).toEqual({ open: 1, unauthenticated: 1 });
+    await expect.poll(() => relay.counts(), { timeout: 4_000 }).toEqual({ open: 0, unauthenticated: 0 });
+    socket.destroy();
+  });
+
   it("does not count handshakes that never complete: missing key, wrong version, closed mid-upgrade", async () => {
     const { connect, relay, port } = await start();
     const raw = (headers: string, end = false) => {
@@ -150,6 +174,6 @@ describe("relay server", () => {
     ws.on("close", (code) => resolve({ code, frame }));
     relay.restart();
     expect(await promise).toEqual({ code: 1012, frame: JSON.stringify({ type: "error", code: "server_restart" }) });
-    expect(relay.counts()).toEqual({ open: 0, unauthenticated: 0 });
+    await expect.poll(() => relay.counts()).toEqual({ open: 0, unauthenticated: 0 });
   });
 });

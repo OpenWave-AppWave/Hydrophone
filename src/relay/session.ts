@@ -257,7 +257,8 @@ export function serve(socket: Socket, deps: Deps, hooks: { authenticated(): void
     if (state === "closed") return;
     idle();
     const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
-    if (!withinRate(bytes.length)) return finish(1008, "rate_exceeded", "rate_exceeded");
+    // The first frame decides by itself: anything but a ticket closes the socket.
+    if (state !== "auth" && !withinRate(bytes.length)) return finish(1008, "rate_exceeded", "rate_exceeded");
     if (isBinary) {
       // Audio only once the upstream is ready; anything binary before is a protocol fault.
       if (state !== "live") return finish(1008, state === "auth" ? "auth_failed" : "bad_frame", state === "auth" ? "auth_failed" : "bad_frame");
