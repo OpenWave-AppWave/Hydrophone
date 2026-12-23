@@ -15,8 +15,11 @@ import { relayWeb } from "@/relay/web";
  * upgrades only on `/live` from exactly the app's origin (SR-011), within the socket caps (SR-012). SIGTERM tells every
  * browser `server_restart` (1012) so it falls back to batch, then exits.
  */
+// How long a client may take to close its side before the socket is cut (missing in @types/ws).
+const CLOSE = { closeTimeout: 2_000 };
+
 export function createRelay({ origin, deps }: { origin: string; deps: Deps }) {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.maxPayload, perMessageDeflate: false, clientTracking: false, closeTimeout: 2_000 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.maxPayload, perMessageDeflate: false, clientTracking: false, ...CLOSE });
   const live = new Set<{ restart(): void }>();
   let open = 0;
   let unauthenticated = 0;

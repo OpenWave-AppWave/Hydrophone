@@ -129,11 +129,12 @@ async function tasks(of: { assigneeId?: string; about?: Parent }, window: (typeo
 }
 
 async function entries(type: Parent["type"], id: string, query: { limit: number; cursor?: string }) {
-  const page = await timeline(type, id, query, (e) => e);
+  const max = Math.min(4000, Math.floor(MAX_ANSWER / query.limit));
+  // More than is shown: names are found in what comes just after it too.
+  const page = await timeline(type, id, query, (e) => e, 2 * max + 1000);
   if (!page) return NOT_FOUND;
   if (!page.ok) return page;
   const around = await peopleAround(page.value.items);
-  const max = Math.min(4000, Math.floor(MAX_ANSWER / query.limit));
   const view = (e: Entry) => {
     const origin = originOut(e);
     const email = e.received?.type === "email" ? e.received : null;
@@ -153,7 +154,7 @@ async function entries(type: Parent["type"], id: string, query: { limit: number;
       from: pii("OSOBA", email?.from, e.personId),
       subject: text(email?.subject, subjects, 500),
       // A received conversation only after a member allowed AI to read it (FR-048).
-      text: e.received?.type === "recording" && !e.received.aiAllowedAt ? null : text(e.body?.slice(0, 2 * max + 1000), subjects, max),
+      text: e.received?.type === "recording" && !e.received.aiAllowedAt ? null : text(e.body, subjects, max),
     };
   };
   return { ok: true as const, value: { items: page.value.items.map(view), nextCursor: page.value.nextCursor && safe(page.value.nextCursor) } };

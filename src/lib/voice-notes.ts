@@ -130,14 +130,14 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
 }
 
 /**
- * 012: bytes of recordings this member stored since Warsaw midnight whose audio is still kept, for the daily quota
+ * 012: bytes of recordings (or voice notes) this member stored since Warsaw midnight whose audio is still kept, for the daily quota
  * (SR-007). shortcut: sizes from the files (a member stores a few a day); add a column if that ever grows.
  */
-export async function recordingBytesToday(memberId: string, now = new Date()) {
+export async function recordingBytesToday(memberId: string, kind: "voice" | "conversation" = "conversation", now = new Date()) {
   const rows = await db
     .select({ audioPath: note.audioPath })
     .from(note)
-    .where(and(eq(note.authorId, memberId), eq(note.kind, "voice"), isNotNull(note.noticeVersion), isNull(note.audioDeletedAt), gte(note.createdAt, warsawMidnight(warsawToday(now)))));
+    .where(and(eq(note.authorId, memberId), eq(note.kind, "voice"), (kind === "voice" ? isNull : isNotNull)(note.noticeVersion), isNull(note.audioDeletedAt), gte(note.createdAt, warsawMidnight(warsawToday(now)))));
   let total = 0;
   for (const r of rows) if (r.audioPath) total += await audioSize(r.audioPath);
   return total;

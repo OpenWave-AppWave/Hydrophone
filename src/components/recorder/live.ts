@@ -39,6 +39,7 @@ export const COMMIT_WAIT_MS = 3_000;
 // The server refuses runs under 10 s apart; a little more here, as requests may arrive at different speeds.
 export const RUN_GAP_MS = 10_300;
 export const MAX_RUNS = 20;
+const MAX_LIVE_CHARS = 50_000;
 const SAMPLE_RATE = 16_000;
 
 export async function mintLive(parent: VoiceParent | null): Promise<LiveMint | LiveRefusal> {
@@ -276,6 +277,8 @@ export async function openLive(mint: LiveMint, audio: AudioContext, source: Medi
         emit();
         return;
       case "committed":
+        // Far beyond ten minutes of speech: something is wrong with the preview, the recording goes on without it.
+        if (view.segments.reduce((n, s) => n + s.length, event.text.length) > MAX_LIVE_CHARS) return end("lost", "too_long");
         if (event.text.trim()) view.segments.push(event.text.trim());
         view.partial = "";
         emit();

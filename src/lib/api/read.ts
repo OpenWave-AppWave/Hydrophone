@@ -164,7 +164,11 @@ export const entryOut = z.object({
   subject: piiField(text),
   from: piiField(text),
   text: piiField(text),
+  /** Only the beginning of a long text: ask for fewer entries at once to get more of it. */
+  textTruncated: z.boolean(),
 });
+/** Characters of text one page holds at most; each entry gets its share, so `limit=1` gives any text whole. */
+const PAGE_CHARS = 2_000_000;
 
 type Received = (typeof note.$inferSelect)["received"];
 /** A timeline entry with the record it was written about, whose people its text may name. */
@@ -178,6 +182,8 @@ export type Entry = {
   originKind: (typeof ORIGIN_KINDS)[number] | null;
   originName: string | null;
   body: string | null;
+  /** `body` is only its beginning. */
+  cut: boolean;
   received: Received;
   fromStageId: string | null;
   toStageId: string | null;
@@ -189,7 +195,7 @@ export const originOut = (r: Pick<Entry, "originKind" | "originName">) => (r.ori
 export const isExternal = (kind: string) => (RECEIVED_KINDS as readonly string[]).includes(kind);
 
 /** Notes, voice transcripts, done tasks, received entries and a deal's stage changes, newest first; null: no such record. */
-export async function timeline<T>(type: "person" | "company" | "deal", recordId: string, query: { limit: number; cursor?: string }, view: (entry: Entry) => T) {
+export async function timeline<T>(type: "person" | "company" | "deal", recordId: string, query: { limit: number; cursor?: string }, view: (entry: Entry) => T, maxText = Math.floor(PAGE_CHARS / query.limit)) {
   const table = { person, company, deal }[type];
   if (!(await db.$count(table, eq(table.id, recordId)))) return null;
   const parent = type === "person" ? eq(note.personId, recordId) : type === "company" ? eq(note.companyId, recordId) : sql`(${note.dealId} = ${recordId} or ${note.received}->>'dealId' = ${recordId})`;
@@ -198,7 +204,7 @@ export async function timeline<T>(type: "person" | "company" | "deal", recordId:
     async (after, limit): Promise<Entry[]> => {
       const [notes, moves] = await Promise.all([
         db
-          .select({ id: note.id, stamp: stamp(note.createdAt), kind: note.kind, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, personId: note.personId, companyId: note.companyId, dealId: note.dealId, originKind: note.originKind, originName: note.originName, body: note.body, received: note.received })
+          .select({ id: note.id, stamp: stamp(note.createdAt), kind: note.kind, createdAt: note.createdAt, authorId: note.authorId, authorName: user.name, personId: note.personId, companyId: note.companyId, dealId: note.dealId, originKind: note.originKind, originName: note.originName, body: sql<string | null>`left(${note.body}, ${maxText})`, cut: sql<boolean>`coalesce(length(${note.body}) > ${maxText}, false)`, received: note.received })
           .from(note)
           .leftJoin(user, eq(user.id, note.authorId))
           .where(all(parent, ne(note.kind, "analysis"), past(note.createdAt, note.id, after, "desc")))
@@ -216,7 +222,7 @@ export async function timeline<T>(type: "person" | "company" | "deal", recordId:
       ]);
       const entries = [
         ...notes.map((n) => ({ ...n, kind: n.kind as (typeof ENTRY_KINDS)[number], fromStageId: null, toStageId: null })),
-        ...moves.map((m) => ({ ...m, kind: "stage" as const, body: null, received: null, personId: null, companyId: null, dealId: recordId })),
+        ...moves.map((m) => ({ ...m, kind: "stage" as const, body: null, cut: false, received: null, personId: null, companyId: null, dealId: recordId })),
       ];
       return entries.sort((a, b) => (a.stamp === b.stamp ? (a.id < b.id ? 1 : -1) : a.stamp < b.stamp ? 1 : -1)).slice(0, limit);
     },
@@ -236,6 +242,7 @@ export const entryView = (e: Entry): z.output<typeof entryOut> => ({
   subject: e.received?.type === "email" ? e.received.subject : null,
   from: e.received?.type === "email" ? e.received.from : null,
   text: e.received?.type === "ad_lead" ? e.received.answers.map((a) => `${a.question}: ${a.answer}`).join("\n") : e.body,
+  textTruncated: e.cut,
 });
 
 // ---- Reference data

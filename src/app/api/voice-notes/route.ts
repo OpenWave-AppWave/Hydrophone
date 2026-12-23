@@ -5,6 +5,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { takeFinal } from "@/lib/live/sessions";
 import { queueExtraction, queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
+import { reserveRoom } from "@/lib/upload-room";
 import { createVoiceNote, ParentGone } from "@/lib/voice-notes";
 
 // The file plus the form fields and multipart framing.
@@ -41,6 +42,18 @@ export async function POST(request: Request) {
   const length = request.headers.get("content-length");
   if (!length) return refuse(411, "invalid");
   if (Number(length) > MAX_BODY) return refuse(413, "audio_too_large");
+  const room = reserveRoom(member.id, "voice", Number(length));
+  try {
+    const refused = await room.refused();
+    if (refused) return refuse(refused === "storage_full" ? 507 : 429, refused);
+    return await store(request, member.id, room.keep);
+  } finally {
+    room.release();
+  }
+}
+
+/** `stored`: called once the note is there. */
+async function store(request: Request, memberId: string, stored: () => void) {
   let form: FormData;
   try {
     form = await request.formData();
@@ -58,16 +71,17 @@ export async function POST(request: Request) {
   const { clientId, parentType, parentId, durationMs, recordedAt, liveSessionId } = parsed.data;
   const parent = parentType && parentId ? (parentType === "person" ? { personId: parentId } : parentType === "company" ? { companyId: parentId } : { dealId: parentId }) : null;
   // The live transcript when this server still holds it (FR-004); otherwise the note is transcribed as in 005.
-  const final = liveSessionId ? await takeFinal(liveSessionId, member.id) : null;
+  const final = liveSessionId ? await takeFinal(liveSessionId, memberId) : null;
   const live = final && liveSessionId ? { sessionId: liveSessionId, transcript: final.text, proposals: final.proposals } : undefined;
   let note;
   try {
-    note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }));
+    note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: memberId, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }));
   } catch (error) {
     if (error instanceof ParentGone) return refuse(404, "not_found");
     throw error;
   }
   if (note.created) {
+    stored();
     // The note is saved either way; the worker queues notes left untranscribed or unextracted at start and daily.
     const queued = !note.live ? queueTranscription([{ id: note.id, conversation: false }]) : live?.proposals === null && live.transcript.trim() ? queueExtraction(note.id) : null;
     await queued?.catch((error) => console.error(`voice note queued later (${error instanceof Error ? error.name : "unknown"})`));

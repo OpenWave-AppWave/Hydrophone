@@ -17,6 +17,7 @@ import { liveVoiceSchema, saveLiveVoiceSetting } from "@/lib/live/settings";
 import { HOSTNAME } from "@/lib/net-guard";
 import { revokeGrant } from "@/lib/oauth-grants";
 import { queueTranscription } from "@/lib/queue";
+import { mayStartPaid } from "@/lib/paid";
 import { allow } from "@/lib/rate-limit";
 import { removeGusKey, saveGusKey, saveResearchSettings } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
@@ -236,11 +237,12 @@ const testInput = z.discriminatedUnion("fn", [
 ]);
 
 /** One small real request with the saved key and the model on the form (not saved yet): 1 per 5 s per member. */
-export async function testAiAction(input: z.input<typeof testInput>): Promise<TestResult | { ok: false; error: "rate_limited" | "ai_model_invalid" }> {
+export async function testAiAction(input: z.input<typeof testInput>): Promise<TestResult | { ok: false; error: "rate_limited" | "paid_used_up" | "ai_model_invalid" }> {
   const { user } = await requireMember();
   const parsed = testInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_model_invalid" };
   if (!allow(`ai-test:${user.id}`, 1, 5_000)) return { ok: false, error: "rate_limited" };
+  if (!mayStartPaid(user.id)) return { ok: false, error: "paid_used_up" };
   return withoutQueryValues(testFunction(parsed.data.fn, parsed.data.choice));
 }
 

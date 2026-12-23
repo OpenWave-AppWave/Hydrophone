@@ -5,6 +5,7 @@ import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
 import { confirmProposals, dismissProposals, rerunExtraction, type UndoData, undoConfirm } from "@/lib/extraction/apply";
 import { type RecordHit, SEARCH_MAX, SEARCH_MIN, searchRecords } from "@/lib/extraction/read";
+import { mayStartPaid } from "@/lib/paid";
 import { queueAnalyses, queueExtraction, type Subject } from "@/lib/queue";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
@@ -74,8 +75,9 @@ export async function dismissProposalsAction(noteId: string) {
 
 /** Asks the LLM again with the same transcript. */
 export async function rerunExtractionAction(noteId: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const id = z.uuid().safeParse(noteId);
+  if (!mayStartPaid(user.id)) return { ok: false, error: "paid_used_up" } as const;
   if (!id.success || !(await withoutQueryValues(rerunExtraction(id.data)))) return { ok: false, error: "not_found" } as const;
   await queueExtraction(id.data);
   refresh();

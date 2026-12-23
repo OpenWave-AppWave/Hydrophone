@@ -803,7 +803,8 @@
     "record_invalid": "Najpierw popraw inne pole tego rekordu.",
     "smtp_changed": "Ktoś w międzyczasie zmienił serwer. Sprawdź, co jest teraz zapisane, i potwierdź jeszcze raz.",
     "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe.",
-    "record_newer": "Ktoś zmienił ten rekord, odkąd otwarto formularz. Skopiuj swoje zmiany, odśwież stronę i wpisz je ponownie."
+    "record_newer": "Ktoś zmienił ten rekord, odkąd otwarto formularz. Skopiuj swoje zmiany, odśwież stronę i wpisz je ponownie.",
+    "paid_used_up": "Wykorzystano dzisiejszy limit 100 ponownych odczytów, badań firm i testów AI. Limit wróci o północy."
   },
   "offline": {
     "title": "Jesteś offline",

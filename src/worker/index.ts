@@ -10,6 +10,7 @@ import { cleanupTokens } from "@/lib/connect/tokens";
 import { db, withoutQueryValues } from "@/lib/db";
 import { extractVoiceNote } from "@/lib/extraction/run";
 import { analyse } from "@/lib/insights/run";
+import { AUTO_PER_HOUR } from "@/lib/insights/schema";
 import { dueAnalyses } from "@/lib/insights/sources";
 import { cleanupLiveSessions } from "@/lib/live/settings";
 import {
@@ -28,6 +29,7 @@ import {
   TRANSCRIBE_OPTIONS,
   TRANSCRIBE_QUEUE,
 } from "@/lib/queue";
+import { allow, secondsLeft } from "@/lib/rate-limit";
 import { freeBytes } from "@/lib/recordings";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { failResearch, runResearch } from "@/lib/research/run";
@@ -87,6 +89,8 @@ await boss.work<{ noteId: string }>(CONVERSATION_QUEUE, { localConcurrency: 1 },
 // 012: analyses of deals and people; one per record at a time (stately key). Logs the outcome and cost, never content.
 await boss.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
 await boss.work<{ subject: Subject; trigger?: "manual" | "auto" }>(INSIGHT_QUEUE, { localConcurrency: 2 }, safely(async ([job]) => {
+  // shortcut: counted in this process, correct for the single worker; move to Postgres if it scales out.
+  if (job.data.trigger === "auto" && !allow("insight-auto", AUTO_PER_HOUR, 3_600_000)) return queueAnalysis(job.data.subject, { trigger: "auto", client: boss, after: secondsLeft("insight-auto") });
   const { outcome, cost } = await withoutQueryValues(analyse(job.data.subject, { trigger: job.data.trigger, canRetry: job.retryCount < INSIGHT_OPTIONS.retryLimit }));
   if (outcome !== "skipped") console.log(`insight: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
 }));

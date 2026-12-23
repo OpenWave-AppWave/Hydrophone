@@ -803,7 +803,8 @@
     "record_invalid": "Another field of this record needs fixing first.",
     "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
     "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one.",
-    "record_newer": "Someone changed this record after the form was opened. Copy your changes, reload the page and enter them again."
+    "record_newer": "Someone changed this record after the form was opened. Copy your changes, reload the page and enter them again.",
+    "paid_used_up": "Today's limit of 100 repeated AI reads, company research runs and AI tests is used up. It comes back at midnight."
   },
   "offline": {
     "title": "You are offline",

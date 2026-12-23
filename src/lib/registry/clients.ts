@@ -136,7 +136,10 @@ const krsAnswer = z.object({
       dzial3: z
         .object({
           przedmiotDzialalnosci: z
-            .object({ przedmiotPrzewazajacejDzialalnosci: z.array(z.object({ opis: text, kodDzial: text, kodKlasa: text, kodPodklasa: text })).nullish() })
+            .object({
+              // Only the first one is used, so only that one is checked.
+              przedmiotPrzewazajacejDzialalnosci: z.preprocess((list) => (Array.isArray(list) ? list.slice(0, 1) : list), z.array(z.object({ opis: text, kodDzial: text, kodKlasa: text, kodPodklasa: text })).nullish()),
+            })
             .nullish(),
         })
         .nullish(),
