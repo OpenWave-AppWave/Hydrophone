@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, appSetting, company, deal, liveSession, note, oceanInbox, person, user, voiceProposal } from "@/db/schema";
+import { accountEvent, appSetting, company, deal, liveSession, note, oceanInbox, person, transcribedTime, user, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { AiError } from "@/lib/ai/providers";
 import { forgetTranscript, keyterms, MAX_TERMS, OPENROUTER_MAX_AUDIO, openRouterDiarizes, transcribe } from "@/lib/ai/transcribe";
@@ -21,6 +21,9 @@ import { warsawMidnight, warsawToday } from "@/lib/warsaw";
  * the worker. A voice note without a parent waits in the Voice inbox until a member assigns it.
  */
 export const MAX_ATTEMPTS = 3;
+/** Seconds of audio transcribed for one member in a Warsaw day. */
+export const TRANSCRIBED_PER_DAY = 10 * 3600;
+const transcribedOn = async (memberId: string, day: string) => (await db.select({ seconds: transcribedTime.seconds }).from(transcribedTime).where(and(eq(transcribedTime.memberId, memberId), eq(transcribedTime.day, day))))[0]?.seconds ?? 0;
 // Worth another automatic try; anything else (a refused key, an unknown model, a 4xx) needs a person first.
 export const RETRYABLE = /^(?:unreachable|timeout|rate_limited|http_408|http_5\d\d)$/;
 
@@ -275,6 +278,8 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
       audioMime: note.audioMime,
       audioDeletedAt: note.audioDeletedAt,
       noticeVersion: note.noticeVersion,
+      authorId: note.authorId,
+      durationMs: note.durationMs,
       locale: user.locale,
     })
     .from(note)
@@ -283,6 +288,12 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
   if (!row || (row.status !== "pending" && row.status !== "waiting_provider")) return "skipped";
   if (!row.audioPath || !row.audioMime || row.audioDeletedAt) {
     await fail(id, "audio_missing");
+    return "failed";
+  }
+  // The provider bills time, and how long a file is shows only in its answer: at most one goes over the limit.
+  const day = warsawToday(new Date());
+  if (row.authorId && (await transcribedOn(row.authorId, day)) >= TRANSCRIBED_PER_DAY) {
+    await fail(id, "minutes_used_up");
     return "failed";
   }
   const { stt } = await aiConfig();
@@ -328,6 +339,14 @@ export async function transcribeVoiceNote(id: string): Promise<"done" | "waiting
     await db.update(note).set({ transcriptStatus: final ? "failed" : "pending", transcriptError: code }).where(eq(note.id, id));
     if (!final) throw error;
     return "failed";
+  }
+  if (row.authorId) {
+    // Without the provider's own count: the last word, or what the browser measured, whichever is longer.
+    const seconds = Math.ceil((transcript.durationMs ?? Math.max((transcript.turns?.at(-1)?.end ?? 0) * 1000, row.durationMs ?? 0)) / 1000);
+    await db
+      .insert(transcribedTime)
+      .values({ memberId: row.authorId, day, seconds })
+      .onConflictDoUpdate({ target: [transcribedTime.memberId, transcribedTime.day], set: { seconds: sql`transcribed_time.seconds + ${seconds}` } });
   }
   await db
     .update(note)

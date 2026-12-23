@@ -2,9 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { appSetting, note, user } from "@/db/schema";
+import { appSetting, note, transcribedTime, user } from "@/db/schema";
 import { saveFunctions, saveKey } from "@/lib/ai/settings";
 import { signedIn } from "@/test/signed-in";
 import { DEFAULT_FUNCTIONS } from "@/lib/ai/models";
@@ -18,6 +18,7 @@ import { listNotes } from "@/lib/notes";
 import { createPerson, deletePerson } from "@/lib/people";
 import { receiveAudio } from "@/lib/recordings";
 import { createMember } from "@/lib/team";
+import { warsawToday } from "@/lib/warsaw";
 import { sales } from "@/test/sales";
 import {
   assignVoiceNote,
@@ -29,6 +30,7 @@ import {
   recordingRetention,
   retryTranscription,
   saveRecordingRetention,
+  TRANSCRIBED_PER_DAY,
   transcribeVoiceNote,
   resumeTranscriptions,
   voiceAudio,
@@ -170,6 +172,29 @@ describe("transcription job", () => {
     expect(await transcribeVoiceNote(id)).toBe("skipped");
     expect(fetch).toHaveBeenCalledTimes(3);
     await db.update(user).set({ locale: null }).where(eq(user.id, actor));
+  });
+
+  it("counts the time the provider billed per member and day; over 10 hours nothing more is sent, and a deletion gives none back", async () => {
+    const day = warsawToday(new Date());
+    const seconds = async () => (await db.select({ s: transcribedTime.seconds }).from(transcribedTime).where(eq(transcribedTime.memberId, actor)))[0]?.s;
+    await db.delete(transcribedTime).where(eq(transcribedTime.memberId, actor));
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({ text: "Długo.", audio_duration_secs: TRANSCRIBED_PER_DAY - 1 })).mockResolvedValueOnce(answer({ text: "Bez długości." }));
+    const first = await upload({ personId });
+    expect(await transcribeVoiceNote(first.id)).toBe("done");
+    expect(await seconds()).toBe(TRANSCRIBED_PER_DAY - 1);
+    await deleteVoiceNote(first.id);
+    // One more may start; its answer names no duration, so the browser's 4 s count.
+    expect(await transcribeVoiceNote((await upload({ personId })).id)).toBe("done");
+    expect(await seconds()).toBe(TRANSCRIBED_PER_DAY + 3);
+    const { id } = await upload({ personId });
+    expect(await transcribeVoiceNote(id)).toBe("failed");
+    expect(await row(id)).toMatchObject({ transcriptStatus: "failed", transcriptError: "minutes_used_up", attempts: 0 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // Yesterday's time does not count.
+    await db.update(transcribedTime).set({ day: "2020-01-01" }).where(and(eq(transcribedTime.memberId, actor), eq(transcribedTime.day, day)));
+    fetch.mockResolvedValueOnce(answer({ text: "Tak.", audio_duration_secs: 2 }));
+    await retryTranscription(id);
+    expect(await transcribeVoiceNote(id)).toBe("done");
   });
 
   it("a refused request fails at once with its code; Retry starts again", async () => {

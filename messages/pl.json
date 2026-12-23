@@ -1293,7 +1293,8 @@
       "bad_response": "Nie udało się odczytać odpowiedzi dostawcy ({code}).",
       "audio_missing": "Nagrania już nie ma ({code}).",
       "http": "Dostawca odpowiedział błędem ({code}).",
-      "unknown": "Coś poszło nie tak ({code})."
+      "unknown": "Coś poszło nie tak ({code}).",
+      "minutes_used_up": "Wykorzystano dzisiejszy limit 10 godzin transkrypcji na osobę. Limit wróci o północy: ponów wtedy, nagranie czeka."
     },
     "inbox": {
       "title": "Notatki głosowe",

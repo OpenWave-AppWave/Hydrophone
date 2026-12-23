@@ -34,6 +34,8 @@ It is part of the Ocean suite of apps and uses the shared Ocean design system (S
   change can be undone.
 - Live mode: the transcript and the proposals appear while you are still speaking.
 - Audio is deleted after 30 days by default. Transcripts stay.
+- Daily limits per person keep the bill bounded: 10 hours of transcription, 500 MB each of voice notes and of recorded
+  conversations, and 100 repeated AI reads, company research runs and model tests. They come back at midnight.
 
 **Sales insights**
 - Record a conversation or upload a recording. Before the first recording, the app reminds you what to tell the

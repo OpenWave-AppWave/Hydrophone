@@ -1293,7 +1293,8 @@
       "bad_response": "The provider's answer could not be read ({code}).",
       "audio_missing": "The recording is no longer there ({code}).",
       "http": "The provider answered with an error ({code}).",
-      "unknown": "Something went wrong ({code})."
+      "unknown": "Something went wrong ({code}).",
+      "minutes_used_up": "Today's limit of 10 hours of transcription per person is used up. It comes back at midnight: retry then, the recording waits."
     },
     "inbox": {
       "title": "Voice inbox",
