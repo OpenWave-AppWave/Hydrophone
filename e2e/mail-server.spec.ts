@@ -27,6 +27,10 @@ test("the mail server stops with the password of whoever set it, until somebody 
   await save("no-reply@hydrophone.test");
   await expect(smtp.locator("input")).toHaveCount(0);
   await expect(smtp.getByText("greenmail:3465")).toBeVisible();
+  // The mailbox refuses the login now: a failed test says so, and nothing about saving.
+  sql(`update app_setting set value = jsonb_set(value::jsonb, '{username}', '"nobody"')::text where name = 'system_smtp'`);
+  await smtp.getByRole("button", { name: "Send me a test" }).click();
+  await expect(smtp.getByRole("alert")).toHaveText(/^The test was not sent: wrong login or password/);
   // A password the server can no longer read (another ENCRYPTION_KEYS): said at once, and a new one is asked for.
   sql(`update app_setting set value = jsonb_set(value::jsonb, '{password}', '"k1:x"')::text where name = 'system_smtp'`);
   await page.reload();

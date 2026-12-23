@@ -127,7 +127,7 @@ test("speech and AI providers: keys checked before saving, functions chosen and 
   await expect(toast(page, "Functions saved.")).toBeVisible();
 
   // Removing a key (confirmed) leaves the functions that use it not configured.
-  await elevenlabs.getByRole("button", { name: "Remove key" }).click();
+  await elevenlabs.getByRole("button", { name: "Remove key: ElevenLabs" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove key" }).click();
   await expect(toast(page, "ElevenLabs key removed.")).toBeVisible();
   await expect(elevenlabs.getByText("Not connected")).toBeVisible();

@@ -64,7 +64,7 @@ export function Smtp({ saved, readable, trusted, children }: { saved: Saved; rea
           {readable && trusted && <SendTest />}
           <ConfirmEnd
             label={t("remove")}
-            ariaLabel={t("remove")}
+            ariaLabel={t("removeNamed")}
             title={t("removeTitle")}
             body={t("removeBody")}
             confirm={t("removeConfirm")}
@@ -90,8 +90,9 @@ function SendTest() {
     startTransition(async () => {
       setMessage({});
       const result = await runLong("sendSmtpTest");
-      if (result.ok) setMessage({ success: t("integrations.smtp.test.sent", { email: result.to }) });
-      else setMessage({ error: result.error === "rate_limited" ? t("errors.rate_limited") : t("integrations.smtp.connection", { reason: t(`connection.${result.error}`) }) });
+      if (result.ok) return setMessage({ success: t("integrations.smtp.test.sent", { email: result.to }) });
+      const error = result.error as typeof result.error | "generic"; // "generic": runLong got no answer
+      setMessage({ error: error === "rate_limited" || error === "generic" ? t(`errors.${error}`) : t("integrations.smtp.test.failed", { reason: t(`connection.${error}`) }) });
     });
   return (
     <>

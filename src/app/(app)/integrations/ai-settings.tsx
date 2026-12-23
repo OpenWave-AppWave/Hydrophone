@@ -53,7 +53,7 @@ export function ProviderKey({ provider, state, eu = false, children }: { provide
       actions={
         <ConfirmEnd
           label={t("integrations.ai.remove")}
-          ariaLabel={t("integrations.ai.remove")}
+          ariaLabel={t("integrations.ai.removeNamed", { provider: name })}
           title={t("integrations.ai.removeTitle", { provider: name })}
           body={provider === "gus" ? t("integrations.research.gus.removeBody") : t("integrations.ai.removeBody", { provider: name })}
           confirm={t("integrations.ai.remove")}
