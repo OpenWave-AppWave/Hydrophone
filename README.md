@@ -217,6 +217,7 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   Company names and task titles are always sent.
 - Amounts are whole numbers in the currency's smallest unit (`amountMinor`), dates are ISO in UTC, lists continue with
   `nextCursor`.
+- A long text in a timeline is cut (`textTruncated`): ask with `limit=1` to get it whole.
 - `POST` needs an `Idempotency-Key` header: the same request sent again applies once, and answers `409`
   `erased_here` when what it created was deleted since. `PATCH` needs the `version` you read; `409` means the record
   changed meanwhile.
