@@ -1349,7 +1349,6 @@
         "company": "Add as a new company",
         "deal": "Add as a new deal"
       },
-      "duplicateHelp": "A record with this name or email already exists. Pick it, or add a new one.",
       "ambiguousHelp": "The note matches several records. Pick the right one.",
       "before": "Now: {value}",
       "empty": "empty",

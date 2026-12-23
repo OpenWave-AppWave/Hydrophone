@@ -14,7 +14,7 @@ import { isLegalEntity, mask, pii, safe, type Subject, text } from "@/lib/ocean/
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { proposeTools } from "./mcp-propose";
 import { type Link, peopleAround } from "./people";
-import { dealFilter, type Entry, isExternal, members, originOut, pipelines, readRecord, timeline } from "./read";
+import { dealFilter, type Entry, isExternal, members, originOut, pipelines, readRecord, recordUuid, timeline } from "./read";
 
 /**
  * 017 (FR-034 to FR-037, K18, K20, K21): `/api/mcp`, the CRM for AI clients. Every field that is personal in the REST API
@@ -170,7 +170,7 @@ async function insights(type: "person" | "deal", id: string) {
 
 // ---- Tools
 
-const recordId = z.object({ id: z.uuid() });
+const recordId = z.object({ id: recordUuid() });
 const one = (name: string, title: string, description: string, load: (id: string) => Promise<object | null>) =>
   defineTool({ name, title, description, kind: "read", input: recordId, run: async ({ input }) => {
     const value = await load(input.id);
@@ -250,10 +250,10 @@ export const tools: Tool[] = [
     kind: "read",
     input: z.object({
       state: z.enum(STAGE_KINDS).default("open"),
-      stageId: z.uuid().optional(),
-      pipelineId: z.uuid().optional(),
-      companyId: z.uuid().optional(),
-      personId: z.uuid().optional(),
+      stageId: recordUuid().optional(),
+      pipelineId: recordUuid().optional(),
+      companyId: recordUuid().optional(),
+      personId: recordUuid().optional(),
       ownerId: z.string().max(100).regex(/^[\w-]+$/).optional().describe("A member's id from list_members."),
       closingFrom: z.iso.date().optional().describe("Expected close, first day."),
       closingTo: z.iso.date().optional().describe("Expected close, last day."),
@@ -271,7 +271,7 @@ export const tools: Tool[] = [
     title: "Open tasks",
     description: "Open tasks by due date, of one member or about one record when given. window: when they are due.",
     kind: "read",
-    input: z.object({ window: z.enum(TASK_WINDOWS).default("all_open"), assigneeId: z.string().max(100).regex(/^[\w-]+$/).optional().describe("A member's id from list_members."), aboutType: z.enum(PARENTS).optional(), aboutId: z.uuid().optional(), limit: limit(50, 25) }),
+    input: z.object({ window: z.enum(TASK_WINDOWS).default("all_open"), assigneeId: z.string().max(100).regex(/^[\w-]+$/).optional().describe("A member's id from list_members."), aboutType: z.enum(PARENTS).optional(), aboutId: recordUuid().optional(), limit: limit(50, 25) }),
     run: async ({ input }) => {
       if (Boolean(input.aboutType) !== Boolean(input.aboutId)) return { ok: false, code: "give_type_and_id" };
       return { ok: true, value: await tasks({ assigneeId: input.assigneeId, about: input.aboutType && { type: input.aboutType, id: input.aboutId! } }, input.window, input.limit) };
@@ -282,7 +282,7 @@ export const tools: Tool[] = [
     title: "Timeline",
     description: "Notes, voice transcripts, done tasks, received emails and stage changes of a record, newest first. external: true means somebody outside the team wrote it. Continue with cursor = nextCursor.",
     kind: "read",
-    input: z.object({ type: z.enum(PARENTS), id: z.uuid(), limit: limit(20, 10), cursor: z.string().max(500).optional() }),
+    input: z.object({ type: z.enum(PARENTS), id: recordUuid(), limit: limit(20, 10), cursor: z.string().max(500).optional() }),
     run: ({ input: { type, id, ...query } }) => entries(type, id, query),
   }),
   defineTool({
@@ -290,7 +290,7 @@ export const tools: Tool[] = [
     title: "Sales analysis",
     description: "The stored analysis of a deal's or person's conversations: summary, next steps and risks. It is never started from here.",
     kind: "read",
-    input: z.object({ type: z.enum(["person", "deal"]), id: z.uuid() }),
+    input: z.object({ type: z.enum(["person", "deal"]), id: recordUuid() }),
     run: async ({ input }) => {
       const value = await insights(input.type, input.id);
       return value ? { ok: true, value } : NOT_FOUND;
@@ -301,7 +301,7 @@ export const tools: Tool[] = [
     title: "Brief before a meeting",
     description: `A person, company or deal in one answer: its facts, open deals and tasks, the last entries of the timeline and the stored analysis. ${MONEY}`,
     kind: "read",
-    input: z.object({ type: z.enum(PARENTS), id: z.uuid() }),
+    input: z.object({ type: z.enum(PARENTS), id: recordUuid() }),
     run: async ({ input: { type, id } }) => {
       const record = await { person: onePerson, company: oneCompany, deal: oneDeal }[type](id);
       if (!record) return NOT_FOUND;

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { MAX_RECORDING_MS } from "@/lib/audio";
 import { RECORDING_NOTICE_VERSION } from "@/lib/insights/schema";
+import { micUsers } from "@/components/mic-lock";
 import { addPending, addPiece, listPending, type Pending, removePieces, uploadNow, uploadPending, type VoiceParent } from "./queue";
 import { MIME_TYPES } from "./recorder";
 
@@ -39,6 +40,11 @@ export async function startConversation({ stream, parent, memberId, tick, ended 
   let seq = 0;
   let discard = false;
   let lock: WakeLockSentinel | null = null;
+  const kept = Promise.withResolvers<boolean>();
+  const leave = () => {
+    if (recorder.state === "recording") recorder.stop();
+    return kept.promise;
+  };
   const keepAwake = async () => {
     try {
       lock = (await navigator.wakeLock?.request("screen")) ?? null;
@@ -62,6 +68,10 @@ export async function startConversation({ stream, parent, memberId, tick, ended 
     const piece = { clientId, seq: seq++, memberId, blob: event.data, parent, notice: RECORDING_NOTICE_VERSION, startedAt: started, at: Date.now() };
     writes = writes.then(() => addPiece(piece)).catch(() => {});
   };
+  const settled = (safe: boolean) => {
+    micUsers.delete(leave);
+    kept.resolve(safe);
+  };
   recorder.onstop = async () => {
     clearInterval(timer);
     document.removeEventListener("visibilitychange", shown);
@@ -71,6 +81,7 @@ export async function startConversation({ stream, parent, memberId, tick, ended 
     await writes;
     if (discard || !chunks.length) {
       await removePieces(clientId).catch(() => {});
+      settled(true);
       return ended({ kind: "discarded" });
     }
     const item: Pending = { clientId, memberId, blob: new Blob(chunks, { type: recorder.mimeType }), durationMs: Math.min(Date.now() - started, MAX_RECORDING_MS), parent, createdAt: started, notice: RECORDING_NOTICE_VERSION };
@@ -79,13 +90,18 @@ export async function startConversation({ stream, parent, memberId, tick, ended 
       await removePieces(clientId);
     } catch {
       // A full device: send it from memory at once.
-      return ended((await uploadNow(item)) === "uploaded" ? { kind: "uploaded" } : { kind: "device_full" });
+      const sent = (await uploadNow(item)) === "uploaded";
+      if (sent) await removePieces(clientId).catch(() => {});
+      settled(sent);
+      return ended({ kind: sent ? "uploaded" : "device_full" });
     }
+    settled(true);
     await uploadPending();
     const stored = (await listPending()).find((p) => p.clientId === clientId);
     ended(!stored ? { kind: "uploaded" } : stored.error ? { kind: "refused", error: stored.error } : { kind: "waiting" });
   };
   recorder.start(PIECE_MS);
+  micUsers.add(leave);
   void keepAwake();
   document.addEventListener("visibilitychange", shown);
   window.addEventListener("beforeunload", leaving);

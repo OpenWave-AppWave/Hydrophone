@@ -18,9 +18,9 @@ function pieces(text: string) {
     const end = match.index + match[0].length;
     // Asked here, not in the pattern: thousands of dots would be tried from each one.
     if (match[0] !== "\n" && !/\s/.test(text[end] ?? "")) continue;
-    const piece = text.slice(start, end);
-    if (match[0] !== "\n" && match[0] === "." && ABBREVIATIONS.test(piece)) continue;
-    out.push(piece.trim());
+    // Only the last word: the longest abbreviation has 5 characters.
+    if (match[0] === "." && ABBREVIATIONS.test(text.slice(Math.max(start, end - 10), end))) continue;
+    out.push(text.slice(start, end).trim());
     start = end;
   }
   out.push(text.slice(start).trim());

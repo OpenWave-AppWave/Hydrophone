@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, type Member, signIn, sql, stageId, tag, test, wcagViolations } from "./fixtures";
+import { createMember, expect, FAKE_AI, type Member, signIn, sql, stageId, tag, test, wcagViolations, fillOwnPassword } from "./fixtures";
 
 // 015, project "realtime" (playwright.config.ts): after "assistant", with Chromium's fake microphone (a steady tone, so
 // the fake model's VAD commits a turn after 12 chunks). The fake realtime model (e2e/fake-ai/server.mjs) plays the
@@ -38,6 +38,7 @@ async function connectKey(page: Page, key: string) {
   await page.goto("/integrations");
   const card = page.getByRole("group", { name: "OpenRouter", exact: true });
   await card.getByLabel(/Klucz API|API key/).fill(key);
+  await fillOwnPassword(page, card);
   await card.getByRole("button", { name: /^(Sprawdź i (zapisz|zastąp)|Check and (save|replace))$/ }).click();
   await expect(card.getByText(`Klucz …${key.slice(-4)}`)).toBeVisible();
   currentKey = key;

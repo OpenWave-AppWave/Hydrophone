@@ -121,6 +121,17 @@ describe("a lead", () => {
     expect(await personRow(known.id)).toMatchObject({ lastName: "Prawdziwa", phone: null });
   });
 
+  it("one person takes 50 records of other apps at most; what is known goes on", async () => {
+    const n = randomUUID().slice(0, 8);
+    const same = () => lead({ person: { name: "Ta Sama", email: `ta.sama.${n}@klient.example`, phone: null, company: null, title: null } });
+    const first = same();
+    const { personId } = await sent(first);
+    await db.insert(externalRef).values(Array.from({ length: 49 }, (_, i) => ({ connectionId, remoteType: "person", remoteId: `${n}-${i}`, localType: "person" as const, localId: personId })));
+    const refusal = await send(same());
+    expect([refusal.status, refusal.body.error.code]).toEqual([400, "invalid"]);
+    expect((await sent(first)).personId).toBe(personId);
+  });
+
   it("goes only where the window offers: an open stage; anything else is a final refusal", async () => {
     for (const target of [{ pipelineId: st.id, stageId: st.won, ownerId: null }, { pipelineId: "x", stageId: "nie-uuid", ownerId: null }, { pipelineId: randomUUID(), stageId: st.lead, ownerId: null }]) expect((await send(lead({ target }))).body.error.code).toBe("target_missing");
     // An app sends its own kind of record only.

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
-import { note, voiceProposal } from "@/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { company, note, person, voiceProposal } from "@/db/schema";
 import { chatJson } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
 import { aiConfig } from "@/lib/ai/settings";
@@ -95,8 +95,14 @@ export async function analyse(subject: Subject, { trigger = "manual", canRetry =
   const link = `${subject.type}:${subject.id}`;
   const label = gathered.facts.kind === "deal" ? gathered.facts.title : gathered.facts.name;
   const steps = grounded.nextSteps.map((s) => ({ ...s, proposal: randomUUID() }));
-  const insight: Insight = { ...grounded, nextSteps: steps, sources: sent.map((s) => s.id), omitted: gathered.omitted, trigger, model: llm.model, at: now.toISOString() };
+  const insight: Insight = { ...grounded, nextSteps: steps, sources: sent.map((s) => s.id), named: gathered.named, omitted: gathered.omitted, trigger, model: llm.model, at: now.toISOString() };
   const stored = await db.transaction(async (tx) => {
+    // What was read may have been deleted meanwhile, and nothing stored yet named it. Notes first, as a deletion locks them.
+    const [notes, named] = [insight.sources, gathered.named];
+    const kept = notes.length ? await tx.select({ id: note.id }).from(note).where(inArray(note.id, notes)).orderBy(note.id).for("key share") : [];
+    let missing = named.length;
+    for (const table of [person, company]) if (missing) missing -= (await tx.select({ id: table.id }).from(table).where(inArray(table.id, named)).orderBy(table.id).for("key share")).length;
+    if (kept.length < notes.length || missing) return "deleted" as const;
     const [row] = await tx
       .update(note)
       .set({ insight, extractionStatus: steps.length ? "proposed" : "none", extractionError: null })
@@ -118,6 +124,10 @@ export async function analyse(subject: Subject, { trigger = "manual", canRetry =
     }
     return true;
   });
+  if (stored === "deleted") {
+    if (cost) console.log(`insight: a source was deleted meanwhile, reading again, cost ${cost}`);
+    return analyse(subject, { trigger, canRetry });
+  }
   if (!stored) return { outcome: "skipped", cost };
   return { outcome: steps.length ? "proposed" : "none", cost };
 }

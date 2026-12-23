@@ -5,11 +5,13 @@ import { AiError } from "@/lib/ai/providers";
 import { aiConfig } from "@/lib/ai/settings";
 import { aiFields } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
-import { buildContext, currentValues, duplicates } from "@/lib/extraction/context";
+import { buildContext, currentValues, duplicates, recordsRemain } from "@/lib/extraction/context";
 import { normalise } from "@/lib/extraction/normalise";
 import { extractionMessages } from "@/lib/extraction/prompt";
 import { answerSchema } from "@/lib/extraction/schema";
 import { RETRYABLE } from "@/lib/voice-notes";
+
+class RecordGone extends Error {}
 
 /**
  * The worker's `extract` job (FR-001): the transcript with its CRM context to the configured LLM, the answer turned into
@@ -56,10 +58,18 @@ export async function extractVoiceNote(id: string, canRetry = false): Promise<{ 
       .where(pending)
       .returning({ id: note.id });
     if (!claimed) return false;
+    if (!(await recordsRemain(tx, proposals))) throw new RecordGone();
     await tx.delete(voiceProposal).where(eq(voiceProposal.noteId, id));
     if (proposals.length) await tx.insert(voiceProposal).values(proposals.map((p) => ({ ...p, noteId: id })));
     return true;
+  }).catch((error: unknown) => {
+    if (error instanceof RecordGone) return "again" as const;
+    throw error;
   });
+  if (stored === "again") {
+    if (cost) console.log(`extract: a record was deleted meanwhile, reading again, cost ${cost}`);
+    return extractVoiceNote(id, canRetry);
+  }
   if (!stored) return { outcome: "skipped" };
   return { outcome: proposals.length ? "proposed" : "none", cost };
 }

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, desc, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { assistantConversation } from "@/db/schema";
-import { aiRequest } from "@/lib/ai/providers";
+import { aiRequest, readJson } from "@/lib/ai/providers";
 import { providerKey } from "@/lib/ai/settings";
 import { COUNTED_REASONS, REALTIME_MODEL, REALTIME_PROVIDER_NAME } from "@/lib/assistant/realtime";
 import { db } from "@/lib/db";
@@ -28,7 +28,7 @@ export async function realtimeListed(key: string, now = Date.now()) {
   if (at !== undefined && now - at < CACHE_MS) return true;
   try {
     const response = await aiRequest({ provider: "openrouter", key }, "/../alpha/realtime/models", { timeoutMs: 5_000 });
-    const listed = models.parse(await response.json()).data.some((m) => m.id === REALTIME_MODEL);
+    const listed = (await readJson(response, models)).data.some((m) => m.id === REALTIME_MODEL);
     if (!listed) return false;
     if (listedCache.size > 50) listedCache.clear();
     listedCache.set(id, now);

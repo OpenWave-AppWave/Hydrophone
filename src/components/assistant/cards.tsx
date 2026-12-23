@@ -40,7 +40,9 @@ export function PendingCard({ pending, focus, onConfirm, onCancel }: { pending: 
   const confirmRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (focus) confirmRef.current?.focus();
+    // Not while something is being typed: the next key would confirm.
+    const at = document.activeElement;
+    if (focus && !((at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && at.value)) confirmRef.current?.focus();
   }, [focus, pending.id]);
   return (
     <section aria-labelledby={`pending-${pending.id}`} data-pending-card="" className="surface-panel grid gap-2 rounded-lg border border-brand-ink/40 p-3 text-sm">

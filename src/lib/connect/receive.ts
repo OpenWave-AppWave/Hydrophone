@@ -60,6 +60,9 @@ function personOf({ person: given }: Lead): PersonInput | null {
   return { firstName: cut(first, MAX.name), lastName: cut(last.join(" "), MAX.name) || null, email: address, phone, title: oneLine(given.title, MAX.title) || null, companyId: null };
 }
 
+/** Records of other apps that may point to one person. */
+const MAX_LEADS = 50;
+
 /** Whether the lead gives the name the person has here: an address can be shared, or typed in by a stranger. */
 const sameName = (given: PersonInput, held: { firstName: string | null; lastName: string | null }) =>
   given.firstName.toLowerCase() === held.firstName?.toLowerCase() && (!given.lastName || !held.lastName || given.lastName.toLowerCase() === held.lastName.toLowerCase());
@@ -132,6 +135,8 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
     if (knownPerson) return refused(409, "erased_here");
     throw new Error("the person of a lead was deleted meanwhile");
   }
+  // Every record keeps the name it was sent with, and each of them is looked for in what an assistant reads.
+  if (!knownPerson && !who.created && (await tx.$count(externalRef, and(eq(externalRef.localType, "person"), eq(externalRef.localId, who.id)))) >= MAX_LEADS) return refused(400, "invalid");
 
   const name = [given.firstName, given.lastName].filter(Boolean).join(" ");
   const company = oneLine(data.person.company) || null;

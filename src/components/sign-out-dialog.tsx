@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { removePushAction } from "@/app/(app)/account/actions";
 import { current } from "@/components/push-device";
+import { stopMicrophones } from "@/components/mic-lock";
 import { clearQueue, listPending, uploadPending } from "@/components/recorder/queue";
 import { useToast } from "@/components/toast";
 import {
@@ -31,6 +32,8 @@ export function useSignOut(after: () => void): [() => Promise<void>, ReactNode] 
   const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const finish = async () => {
+    // One may have started behind the dialog.
+    await stopMicrophones();
     await clearQueue().catch(() => {});
     // This device stops getting the member's pushes before the session ends (FR-012).
     const subscription = await current().catch(() => null);
@@ -43,6 +46,8 @@ export function useSignOut(after: () => void): [() => Promise<void>, ReactNode] 
     after();
   };
   const signOut = async () => {
+    // A running recording joins the waiting ones, so the dialog counts it too.
+    if (!(await stopMicrophones())) return toast({ variant: "error", title: t("voice.deviceFull") });
     const n = await waiting();
     if (n) setCount(n);
     else await finish();

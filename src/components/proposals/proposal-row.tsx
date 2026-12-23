@@ -119,8 +119,11 @@ export function ProposalRow({
   const custom = defs.filter((d) => all.includes(`cf:${d.id}`));
   const gone = all.some((f) => f.startsWith("cf:") && !f.endsWith(":currency") && !defs.some((d) => `cf:${d.id}` === f));
   const customLabel = (field: string) => defs.find((d) => `cf:${d.id}` === field)?.label ?? t("fields.deleted");
+  const target = p.candidates?.target;
+  // What the record to change holds now; unknown until one of several matches is picked.
+  const held = p.payload.before ?? target?.options.find((o) => o.id === state.target)?.before;
   const customBefore = (key: string) => {
-    const before = p.payload.before ?? {};
+    const before = held ?? {};
     const def = defs.find((d) => `cf:${d.id}` === key);
     if (!before[key] || !def) return t("voice.proposals.empty");
     if (def.type === "money") return `${before[key]} ${before[`${key}:currency`] ?? ""}`.trim();
@@ -142,13 +145,12 @@ export function ProposalRow({
     return labels[value] ?? value;
   };
   // An update stays in its deal's pipeline (FR-014); a new deal may start in any pipeline, grouped by pipeline.
-  const dealPipeline = update ? stages.find((s) => s.id === (p.payload.before?.stageId ?? state.values.stageId))?.pipelineId : undefined;
+  const dealPipeline = update ? stages.find((s) => s.id === (held?.stageId ?? state.values.stageId))?.pipelineId : undefined;
   const stageGroups = [...new Set(stages.filter((s) => !s.archived && (!update || s.pipelineId === dealPipeline)).map((s) => s.pipelineId))].map((id) => ({
     id,
     name: stages.find((s) => s.pipelineId === id)!.pipelineName,
     stages: stages.filter((s) => s.pipelineId === id && !s.archived),
   }));
-  const target = p.candidates?.target;
   const targetType = p.kind.includes("person") ? "person" : p.kind.includes("company") ? "company" : "deal";
 
   // A record picker: the matches when the transcript was ambiguous, otherwise new records of this set and a search of
@@ -251,7 +253,7 @@ export function ProposalRow({
                 className="w-full max-md:h-11"
               />
               <p id={`${id}-target-help`} className="text-xs text-muted-foreground">
-                {t(alone ? "confirm.fillsGaps" : target.allowNew ? "voice.proposals.duplicateHelp" : "voice.proposals.ambiguousHelp")}
+                {t(target.allowNew ? "confirm.fillsGaps" : "voice.proposals.ambiguousHelp")}
               </p>
               {errors?.target && (
                 <p id={`${id}-target-error`} className="text-xs text-destructive">
@@ -264,7 +266,7 @@ export function ProposalRow({
             if (field === "companyId" || field === "personId" || field === "link") return picker(field);
             const fieldId = `${id}-${field}`;
             const label = t(labelKey(p.kind, field));
-            const help = update ? t("voice.proposals.before", { value: shown(p.payload.before?.[field], field) }) : undefined;
+            const help = update && held ? t("voice.proposals.before", { value: shown(held[field], field) }) : undefined;
             const written = state.values[field] ?? "";
             const whole = alone && (written.length > 30 || written.includes("\n")) && <Whole value={written} label={t("confirm.whole")} />;
             if (field === "currency" || field === "stageId") {

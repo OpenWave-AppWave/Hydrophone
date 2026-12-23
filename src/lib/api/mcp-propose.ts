@@ -8,7 +8,7 @@ import { defineTool, identity, personal, type Tool } from "@/lib/ocean/mcp";
 import { findTokens } from "@/lib/ocean/pii";
 import { activePipelines, defaultStage } from "@/lib/pipelines";
 import { type Link, peopleAround, recordIds } from "./people";
-import { readRecord } from "./read";
+import { readRecord, recordUuid } from "./read";
 
 /**
  * 017 (FR-038, K24): what an AI client may propose. No answer here may depend on what a token or a name stands for, or it
@@ -55,7 +55,7 @@ function change<S extends z.ZodRawShape>(tool: { name: string; title: string; de
     title: tool.title,
     description: `${tool.description} Give only the fields to change. ${EMPTY} ${WAITS}`,
     kind: "propose",
-    input: z.object({ id: z.uuid(), ...tool.shape }) as unknown as z.ZodObject<{ id: z.ZodUUID }>,
+    input: z.object({ id: recordUuid(), ...tool.shape }) as unknown as z.ZodObject<{ id: z.ZodUUID }>,
     subject: ({ input }) => idsAround(linkTo({ type: tool.type, id: input.id }), [{ type: tool.type, id: input.id }]),
     run: async ({ principal, input: { id, ...given } }) => {
       const values = form(given);
@@ -78,7 +78,7 @@ export const proposeTools: Tool[] = [
     title: "Propose a new person",
     description: `A person to add. name: the whole name. ${WAITS} Look with find_people first.`,
     kind: "propose",
-    input: z.object({ name: identity(line(MAX.name), "OSOBA"), email: identity(line(MAX.email), "EMAIL").optional(), phone: identity(line(MAX.phone), "TELEFON").optional(), title: line(MAX.title).optional().describe("Job title."), companyId: z.uuid().optional() }),
+    input: z.object({ name: identity(line(MAX.name), "OSOBA"), email: identity(line(MAX.email), "EMAIL").optional(), phone: identity(line(MAX.phone), "TELEFON").optional(), title: line(MAX.title).optional().describe("Job title."), companyId: recordUuid().optional() }),
     subject: async () => "new" as const,
     run: async ({ principal, input }) => {
       const company: About | null = input.companyId ? { type: "company", id: input.companyId } : null;
@@ -100,7 +100,7 @@ export const proposeTools: Tool[] = [
     title: "Propose a new deal",
     description: `A deal to add, for a person or a company when given. Without stageId it starts in the first stage of the first pipeline. The member who confirms becomes its owner. ${WAITS}`,
     kind: "propose",
-    input: z.object({ title: personal(line(MAX.title)), personId: z.uuid().optional(), companyId: z.uuid().optional(), stageId: z.uuid().optional(), amountMinor: amountMinor.optional(), currency: z.enum(CURRENCIES).default("PLN"), expectedClose: day.optional() }),
+    input: z.object({ title: personal(line(MAX.title)), personId: recordUuid().optional(), companyId: recordUuid().optional(), stageId: recordUuid().optional(), amountMinor: amountMinor.optional(), currency: z.enum(CURRENCIES).default("PLN"), expectedClose: day.optional() }),
     subject: async ({ input: { personId, companyId } }) => {
       const main: About[] = [...(personId ? [{ type: "person" as const, id: personId }] : []), ...(companyId ? [{ type: "company" as const, id: companyId }] : [])];
       return main.length ? idsAround({ personId, companyId }, main) : "new";
@@ -116,7 +116,7 @@ export const proposeTools: Tool[] = [
     title: "Propose a task",
     description: `A task to add, about a record when given (aboutType with aboutId). It goes to the member who confirms. ${WAITS}`,
     kind: "propose",
-    input: z.object({ title: personal(line(MAX.task)), dueDate: day.optional(), dueTime: z.iso.time({ precision: -1 }).optional().describe("HH:MM, only with dueDate."), aboutType: aboutType.optional(), aboutId: z.uuid().optional() }),
+    input: z.object({ title: personal(line(MAX.task)), dueDate: day.optional(), dueTime: z.iso.time({ precision: -1 }).optional().describe("HH:MM, only with dueDate."), aboutType: aboutType.optional(), aboutId: recordUuid().optional() }),
     subject: async ({ input: { aboutType: type, aboutId: id } }) => (type && id ? idsAround(linkTo({ type, id }), [{ type, id }]) : "new"),
     run: async ({ principal, input: { aboutType: type, aboutId: id, title, dueDate, dueTime } }) => {
       if (Boolean(type) !== Boolean(id)) return { ok: false, code: "give_type_and_id" };
@@ -129,7 +129,7 @@ export const proposeTools: Tool[] = [
     title: "Propose a note",
     description: `A note on the timeline of a person, company or deal. ${WAITS}`,
     kind: "propose",
-    input: z.object({ aboutType, aboutId: z.uuid(), text: personal(z.string().trim().min(1).max(MAX.note).refine((v) => !gaps(v))) }),
+    input: z.object({ aboutType, aboutId: recordUuid(), text: personal(z.string().trim().min(1).max(MAX.note).refine((v) => !gaps(v))) }),
     subject: ({ input: { aboutType: type, aboutId: id } }) => idsAround(linkTo({ type, id }), [{ type, id }]),
     run: ({ principal, input: { aboutType: type, aboutId: id, text } }) => propose(principal, "add_note", { type, id }, { body: text, link: `${type}:${id}` }),
   }),
@@ -141,7 +141,7 @@ export const proposeTools: Tool[] = [
     refuse: (values) => findTokens(values.title ?? "").length > 0 && Object.keys(values).length > 1 && "token_in_title",
     type: "person",
     kind: "update_person",
-    shape: { firstName: personal(line(MAX.name)).optional(), lastName: personal(line(MAX.name)).nullable().optional(), email: personal(line(MAX.email)).nullable().optional(), phone: personal(line(MAX.phone)).nullable().optional(), title: personal(line(MAX.title)).nullable().optional(), companyId: z.uuid().nullable().optional() },
+    shape: { firstName: personal(line(MAX.name)).optional(), lastName: personal(line(MAX.name)).nullable().optional(), email: personal(line(MAX.email)).nullable().optional(), phone: personal(line(MAX.phone)).nullable().optional(), title: personal(line(MAX.title)).nullable().optional(), companyId: recordUuid().nullable().optional() },
   }),
   change({
     name: "propose_company_change",
@@ -158,6 +158,6 @@ export const proposeTools: Tool[] = [
     description: "Another stage of its pipeline (stageId from get_deal), amount, currency, expected close or title of a deal.",
     type: "deal",
     kind: "update_deal",
-    shape: { stageId: z.uuid().optional(), amountMinor: amountMinor.nullable().optional(), currency: z.enum(CURRENCIES).optional(), expectedClose: day.nullable().optional(), title: personal(line(MAX.title)).optional() },
+    shape: { stageId: recordUuid().optional(), amountMinor: amountMinor.nullable().optional(), currency: z.enum(CURRENCIES).optional(), expectedClose: day.nullable().optional(), title: personal(line(MAX.title)).optional() },
   }),
 ];

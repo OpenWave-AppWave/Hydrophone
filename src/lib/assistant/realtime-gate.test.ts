@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { realtimeAvailable, realtimeListed } from "@/lib/assistant/realtime-gate";
+import type * as providers from "@/lib/ai/providers";
 import * as liveSettings from "@/lib/live/settings";
 
 const answers = vi.hoisted(() => ({ models: [] as string[], zdr: [] as { model_id: string; provider_name: string }[], fail: new Set<string>(), minutes: 60 as number | null, calls: [] as string[] }));
 
-vi.mock("@/lib/ai/providers", () => ({
+vi.mock("@/lib/ai/providers", async (original) => ({
+  ...(await original<typeof providers>()),
   aiRequest: vi.fn(async (_target: unknown, path: string) => {
     answers.calls.push(path);
     if (answers.fail.has(path)) throw new Error("unreachable");

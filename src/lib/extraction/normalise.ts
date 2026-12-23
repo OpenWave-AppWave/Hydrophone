@@ -183,8 +183,14 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
     const type = TARGET_TYPE[p.kind];
     if (type && p.kind.startsWith("update")) {
       if (!subject.length || subject.some((o) => o.id.startsWith("#"))) continue;
-      if (subject.length > 1) candidates.target = { options: subject };
-      else {
+      if (subject.length > 1) {
+        const options: Candidates[string]["options"] = [];
+        for (const option of subject) {
+          const current = await lookups.current(type, option.id);
+          if (current) options.push({ ...option, before: Object.fromEntries(Object.keys(values).map((f) => [f, current.form[f] ?? ""])) });
+        }
+        candidates.target = { options };
+      } else {
         targetId = subject[0].id;
         const current = await lookups.current(type, targetId);
         if (!current) continue;

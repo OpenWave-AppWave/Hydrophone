@@ -117,11 +117,12 @@ describe("settings (FR-030, FR-032)", () => {
     const [live] = await db.insert(liveSession).values({ memberId: who, reservedSeconds: 600, transport: "relay", language: "pl", purpose: "assistant", startedAt: new Date(Date.now() - 60_000) }).returning({ id: liveSession.id });
     const [row] = await db.insert(assistantConversation).values({ memberId: who, mode: "voice", liveSessionId: live.id }).returning({ id: assistantConversation.id });
     openConversation({ id: row.id, memberId: who, memberName: "x", locale: "pl", mode: "voice", liveSessionId: live.id, page: null, turnsLeft: 1 });
-    expect(await endConversation(row.id, other, "tap", 10)).toBe(false);
-    expect(await endConversation(row.id, who, "silence", 12.2)).toBe(true);
-    expect(await endConversation(row.id, who, "tap", 50)).toBe(false);
+    expect(await endConversation(row.id, other, "tap")).toBe(false);
+    expect(await endConversation(row.id, who, "silence")).toBe(true);
+    expect(await endConversation(row.id, who, "tap")).toBe(false);
     const [ended] = await db.select().from(liveSession).where(eq(liveSession.id, live.id));
-    expect(ended).toMatchObject({ outcome: "assistant", chargedSeconds: 13 });
+    expect(ended.outcome).toBe("assistant");
+    expect(ended.chargedSeconds).toBeGreaterThanOrEqual(60);
     const [conv] = await db.select().from(assistantConversation).where(eq(assistantConversation.id, row.id));
     expect(conv.endReason).toBe("silence");
     const [old] = await db.insert(assistantConversation).values({ memberId: who, mode: "typed", startedAt: new Date(Date.now() - 91 * 86_400_000) }).returning({ id: assistantConversation.id });
@@ -265,6 +266,15 @@ describe("changes (FR-021, FR-022)", () => {
     await moveDeal(id, st.proposal, other);
     expect(await confirm()).toEqual({ ok: false, error: "stale" });
     expect((await db.select({ stageId: deal.stageId }).from(deal).where(eq(deal.id, id)))[0].stageId).toBe(st.proposal);
+  });
+
+  it("a reschedule changes only the day and time: what somebody else edited meanwhile stays", async () => {
+    const taskId = await newTask({ title: `Stary tytuł ${t}`, dueDate: "2026-12-20" });
+    const state = await conversation();
+    const { confirm } = await proposeAndTap(state, "propose_reschedule_task", { task: refOf(state.refs, "task", taskId, "x"), due: "2026-12-22" });
+    await db.update(task).set({ title: `Nowy tytuł ${t}`, assigneeId: other }).where(eq(task.id, taskId));
+    expect(await confirm()).toMatchObject({ ok: true });
+    expect((await db.select({ title: task.title, assigneeId: task.assigneeId, dueDate: task.dueDate }).from(task).where(eq(task.id, taskId)))[0]).toEqual({ title: `Nowy tytuł ${t}`, assigneeId: other, dueDate: "2026-12-22" });
   });
 
   it("undo is refused after the record was edited", async () => {

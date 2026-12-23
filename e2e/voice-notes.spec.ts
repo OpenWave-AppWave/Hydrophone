@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast, fillOwnPassword } from "./fixtures";
 
 // Runs in the "voice" project (playwright.config.ts): Chromium's fake microphone, after the providers spec, because both
 // change the instance-wide speech settings. Transcription goes to e2e/fake-ai, which answers "Dzień dobry. Test.".
@@ -23,6 +23,7 @@ async function connectElevenLabs(page: Page) {
   await page.goto("/integrations");
   const card = page.getByRole("group", { name: "ElevenLabs", exact: true });
   await card.getByLabel("API key").fill("xi-e2e-voice-key-0000wxyz");
+  await fillOwnPassword(page, card);
   await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();
   await expect(toast(page, "ElevenLabs connected.")).toBeVisible();
 }
@@ -49,6 +50,7 @@ test("a note recorded on a person page waits for a provider, then shows the tran
   // The member's own recording plays from an authorised, uncached stream (with ranges for Safari).
   const src = (await note.locator("audio").getAttribute("src")) ?? "";
   expect(src).toMatch(/^\/api\/voice-notes\/[0-9a-f-]{36}\/audio$/);
+  expect((await page.request.head(src)).status()).toBe(200);
   const audio = await page.request.get(src);
   expect(audio.status()).toBe(200);
   expect(audio.headers()).toMatchObject({ "content-type": "audio/webm", "cache-control": "private, no-store", "content-disposition": "inline", "accept-ranges": "bytes" });
@@ -169,6 +171,38 @@ test("signing out with recordings still on the device warns first and then delet
   });
   expect(left).toBe(0);
   expect(sql(`select count(*) from note where person_id = '${personId}';`).trim()).toBe("0");
+});
+
+test("signing out while recording: the recording is counted with the waiting ones and does not stay on the device", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => ((window as unknown as { mic: MediaStream }).mic = await ask(wanted));
+  });
+  const personId = person(`WTrakcie${tag()}`);
+  await signIn(page, createMember("voicerunning"));
+  await page.goto(`/people/${personId}`);
+  await context.route("**/api/voice-notes", (route) => route.abort());
+  await page.getByRole("button", { name: "Record a voice note" }).click();
+  await expect(page.getByRole("button", { name: "Stop and save" })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await page.getByRole("button", { name: /Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Recordings not uploaded yet" });
+  await expect(dialog).toContainText("1 recording not uploaded yet will be deleted from this device.");
+  await dialog.getByRole("button", { name: "Delete and sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  const left = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("hydrophone-voice");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const count = (store: string) => new Promise<number>((resolve) => {
+      const all = db.transaction(store).objectStore(store).count();
+      all.onsuccess = () => resolve(all.result);
+    });
+    return [await count("pending"), await count("pieces"), (window as unknown as { mic: MediaStream }).mic.getTracks().map((track) => track.readyState)];
+  });
+  expect(left).toEqual([0, 0, ["ended"]]);
 });
 
 test("a blocked microphone is explained and nothing is recorded", async ({ page }) => {

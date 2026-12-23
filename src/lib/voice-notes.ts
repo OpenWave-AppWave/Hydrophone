@@ -7,6 +7,7 @@ import { AiError } from "@/lib/ai/providers";
 import { forgetTranscript, keyterms, MAX_TERMS, OPENROUTER_MAX_AUDIO, openRouterDiarizes, transcribe } from "@/lib/ai/transcribe";
 import type { AudioMime } from "@/lib/audio";
 import { db } from "@/lib/db";
+import { recordsRemain } from "@/lib/extraction/context";
 import type { StoredProposal } from "@/lib/extraction/schema";
 import { forgetSources } from "@/lib/insights/sources";
 import { type NoteParent, voiceColumns } from "@/lib/notes";
@@ -89,6 +90,8 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
           .where(and(eq(liveSession.id, attach.sessionId), eq(liveSession.memberId, authorId), isNull(liveSession.noteId)))
           .returning({ id: liveSession.id });
         if (!linked) throw new LiveTaken();
+        // One of its records was deleted meanwhile: the note is transcribed and read anew, like one without a live session.
+        if (proposals?.length && !(await recordsRemain(tx, proposals))) throw new LiveTaken();
         if (proposals?.length) await tx.insert(voiceProposal).values(proposals.map((p) => ({ noteId: id, position: p.position, kind: p.kind, targetId: p.targetId, payload: p.payload, candidates: p.candidates })));
       }
       return { rows, live: Boolean(rows.length && attach) };

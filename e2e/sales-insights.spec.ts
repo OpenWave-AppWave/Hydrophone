@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, pipelineId, signIn, sql, stageId, tag, test, toast, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, pipelineId, signIn, sql, stageId, tag, test, toast, wcagViolations, fillOwnPassword } from "./fixtures";
 
 // Runs in the "insights" project (playwright.config.ts): after live voice, with Chromium's fake microphone, because it
 // sets the instance-wide speech and AI functions (a diarizing speech-to-text model). It saves the keys and upserts
@@ -21,6 +21,7 @@ async function connect(page: Page) {
   ]) {
     const card = page.getByRole("group", { name, exact: true });
     await card.getByLabel(/API key/).fill(key);
+    await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();
     await expect(toast(page, done)).toBeVisible();
   }

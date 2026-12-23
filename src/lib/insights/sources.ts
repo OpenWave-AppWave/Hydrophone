@@ -19,7 +19,7 @@ export type Source = { id: string; at: Date; type: SourceType; text: string; tur
 export type Facts =
   | { kind: "deal"; title: string; pipeline: string; stage: string; amountMinor: number | null; currency: string; expectedClose: string | null; contact: { name: string; title: string | null } | null; company: string | null }
   | { kind: "person"; name: string; title: string | null; company: string | null };
-export type Gathered = { facts: Facts; tasks: { title: string; dueDate: string | null }[]; sources: Source[]; omitted: number };
+export type Gathered = { facts: Facts; tasks: { title: string; dueDate: string | null }[]; sources: Source[]; omitted: number; named: string[] };
 
 export const CUT_MARKER = "[… middle of the transcript left out …]";
 
@@ -64,7 +64,7 @@ const AI_KINDS = sql.raw(AI_NOTE_KINDS.map((k) => `'${k}'`).join(", "));
 const ELIGIBLE = and(or(inArray(note.kind, AI_NOTE_KINDS), and(eq(note.kind, "recording"), sql`${note.received}->>'aiAllowedAt' is not null`)), sql`coalesce(${note.body}, '') <> ''`, or(ne(note.kind, "voice"), eq(note.transcriptStatus, "done")));
 
 /** The notes in an analysis's scope: a deal's own, and its contact's and company's from its creation day on; a person's own and their deals'. */
-async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; tasks: SQL } | null> {
+async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; tasks: SQL; named: (string | null)[] } | null> {
   if (subject.type === "deal") {
     const [d] = await db
       .select({
@@ -105,10 +105,11 @@ async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; ta
       },
       where: or(eq(note.dealId, subject.id), linked.length ? and(or(...linked), gte(note.createdAt, since)) : undefined)!,
       tasks: eq(task.dealId, subject.id),
+      named: [d.personId, d.companyId],
     };
   }
   const [p] = await db
-    .select({ firstName: person.firstName, lastName: person.lastName, title: person.title, company: company.name })
+    .select({ firstName: person.firstName, lastName: person.lastName, title: person.title, companyId: person.companyId, company: company.name })
     .from(person)
     .leftJoin(company, eq(company.id, person.companyId))
     .where(eq(person.id, subject.id));
@@ -118,6 +119,7 @@ async function scopeOf(subject: Subject): Promise<{ facts: Facts; where: SQL; ta
     facts: { kind: "person", name: fullName(p), title: p.title, company: p.company },
     where: or(eq(note.personId, subject.id), inArray(note.dealId, deals))!,
     tasks: eq(task.personId, subject.id),
+    named: [p.companyId],
   };
 }
 
@@ -150,7 +152,7 @@ export async function gatherSources(subject: Subject): Promise<Gathered | null> 
     return { id: r.id, at: r.recordedAt ?? r.createdAt, type, text, turns: d ? d.turns.length : null };
   });
   const { sources, omitted } = pickSources(all);
-  return { facts: scope.facts, tasks, sources, omitted };
+  return { facts: scope.facts, tasks, sources, omitted, named: [...new Set([...names.keys(), ...scope.named.filter((id) => id !== null)])] };
 }
 
 /**
@@ -217,14 +219,14 @@ export async function dueAnalyses(now = new Date()): Promise<string[]> {
  * FR-008: deleted notes (one, or all of a deleted record, or a reopened task's "done" entry) take what analyses said
  * from them: their output and unconfirmed next steps are cleared in the caller's transaction and they wait for a new
  * run (the caller queues it). The version moves on, so a run that read a note while it existed cannot store its
- * output. Confirmed tasks stay.
+ * output. Confirmed tasks stay. `gone`: a deleted person or company, whose name an analysis of another record may repeat.
  */
-export async function forgetSources(tx: Tx, noteIds: string[]): Promise<Subject[]> {
-  if (!noteIds.length) return [];
+export async function forgetSources(tx: Tx, noteIds: string[], gone?: string): Promise<Subject[]> {
+  if (!noteIds.length && !gone) return [];
   const rows = await tx
     .update(note)
     .set({ insight: null, extractionStatus: "pending", extractionError: null, extractionVersion: sql`${note.extractionVersion} + 1`, recordedAt: new Date() })
-    .where(and(eq(note.kind, "analysis"), sql`${note.insight}->'sources' ?| ${sql.param(noteIds)}::text[]`))
+    .where(and(eq(note.kind, "analysis"), or(sql`${note.insight}->'sources' ?| ${sql.param(noteIds)}::text[]`, gone ? sql`${note.insight}->'named' ? ${gone}::text` : undefined)))
     .returning({ id: note.id, dealId: note.dealId, personId: note.personId });
   if (!rows.length) return [];
   await tx.delete(voiceProposal).where(and(inArray(voiceProposal.noteId, rows.map((r) => r.id)), eq(voiceProposal.status, "proposed")));

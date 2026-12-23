@@ -9,7 +9,7 @@ import { escapeLike } from "@/lib/like";
 import { type Actor, memberOf } from "@/lib/origin";
 import { type Conn, isForeignKeyViolation, isUniqueViolation, type Tx } from "@/lib/team";
 import type { Subject } from "@/lib/queue";
-import { deleteWithVoiceFiles } from "@/lib/notes";
+import { deleteWithVoiceFiles, forgetInProposals } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 
 export const PAGE_SIZE = 50;
@@ -166,6 +166,7 @@ export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) 
     for (const p of rows) await eraseTokens(tx, [["OSOBA", fullName(p)], ["EMAIL", p.email], ["TELEFON", p.phone]]);
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    await forgetInProposals(tx, id);
     return rows.length > 0;
   }, purged).catch((error: unknown) => {
     if (error instanceof TransactionRollbackError) return false;

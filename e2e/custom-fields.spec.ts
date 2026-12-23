@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, newUserPage, signIn, sql, tag, test, toast, type Member, wcagViolations } from "./fixtures";
+import { choose, createMember, expect, newUserPage, signIn, sql, tag, test, toast, type Member, wcagViolations, fillOwnPassword } from "./fixtures";
 
 // Runs in the "custom-fields" project (playwright.config.ts), after the voice specs: its last case records a voice
 // note with Chromium's fake microphone and the instance-wide AI settings. Field definitions are instance-wide too:
@@ -272,6 +272,7 @@ test("a voice note proposes an AI-fillable value; unticked it stays empty, confi
   ]) {
     const card = page.getByRole("group", { name, exact: true });
     await card.getByLabel(/API key/).fill(key);
+    await fillOwnPassword(page, card);
     await card.getByRole("button", { name: /^Check and (save|replace)$/ }).click();
     await expect(toast(page, done)).toBeVisible();
   }

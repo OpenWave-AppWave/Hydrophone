@@ -26,8 +26,9 @@ export function SmtpConfirm({ host, seen }: { host: string; seen: string }) {
       setError(undefined);
       const result = await confirmSmtpAction(own, seen);
       setOwn("");
-      router.refresh();
       if (!result.ok) setError(tErrors(result.error));
+      // Nothing changed after a wrong password: the button is free again at once.
+      if (result.ok || result.error !== "wrong_password") router.refresh();
     });
   };
   return (

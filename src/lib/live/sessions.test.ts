@@ -75,17 +75,15 @@ describe("runLive (FR-010)", () => {
 
 describe("chargeSeconds (FR-019)", () => {
   const startedAt = new Date("2026-12-18T10:00:00Z");
-  it("clamps the reported seconds to the reservation and the time since the mint", () => {
+  it("is the time since the mint, up to the reservation", () => {
     const now = new Date("2026-12-18T10:01:00Z");
-    expect(chargeSeconds({ reserved: 600, startedAt, now, reported: 42.2, measured: null })).toBe(43);
-    expect(chargeSeconds({ reserved: 600, startedAt, now, reported: 5_000, measured: null })).toBe(60);
-    expect(chargeSeconds({ reserved: 30, startedAt, now, reported: 50, measured: null })).toBe(30);
-    expect(chargeSeconds({ reserved: 600, startedAt, now, reported: -5, measured: null })).toBe(0);
+    expect(chargeSeconds({ reserved: 600, startedAt, now, measured: null })).toBe(60);
+    expect(chargeSeconds({ reserved: 30, startedAt, now, measured: null })).toBe(30);
   });
 
   it("prefers the relay's measured seconds", () => {
     const now = new Date("2026-12-18T10:05:00Z");
-    expect(chargeSeconds({ reserved: 600, startedAt, now, reported: 3, measured: 120 })).toBe(120);
-    expect(chargeSeconds({ reserved: 60, startedAt, now, reported: 3, measured: 120 })).toBe(60);
+    expect(chargeSeconds({ reserved: 600, startedAt, now, measured: 120 })).toBe(120);
+    expect(chargeSeconds({ reserved: 60, startedAt, now, measured: 120 })).toBe(60);
   });
 });

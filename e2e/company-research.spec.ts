@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, FAKE_AI, type Member, signIn, sql, tag, test, toast } from "./fixtures";
+import { createMember, expect, FAKE_AI, type Member, signIn, sql, tag, test, toast, fillOwnPassword } from "./fixtures";
 
 // Runs in the "research" project (playwright.config.ts) because it changes instance-wide settings (GUS key, web
 // research switch). The registries and OpenRouter are e2e/fake-ai: NIPs, KRS numbers and website domains there pick
@@ -160,10 +160,12 @@ test("US4: GUS key checked before saving and never shown; web research switch wi
   const gus = page.getByRole("group", { name: "GUS REGON", exact: true });
   await expect(gus.getByText("Not connected")).toBeVisible();
   await gus.getByLabel("API key").fill("bad-key-000000000000");
+  await fillOwnPassword(page, gus);
   await gus.getByRole("button", { name: "Check and save" }).click();
   await expect(gus.getByRole("alert")).toHaveText("Not saved: GUS refused the key (invalid_key).");
   expect(sql("select count(*) from app_setting where name = 'gus_bir';").trim()).toBe("0");
   await gus.getByLabel("API key").fill(GUS_KEY);
+  await fillOwnPassword(page, gus);
   await gus.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "GUS REGON connected.")).toBeVisible();
   await expect(gus.getByText("Connected", { exact: true })).toBeVisible();
@@ -192,6 +194,7 @@ test("US3: the website's summary is a proposal; confirmed with its sources and t
     await page.goto("/integrations");
     const openrouter = page.getByRole("group", { name: "OpenRouter", exact: true });
     await openrouter.getByLabel("API key").fill("sk-or-v1-e2e-research-0000abcd");
+    await fillOwnPassword(page, openrouter);
     await openrouter.getByRole("button", { name: "Check and save" }).click();
     await expect(toast(page, "OpenRouter connected.")).toBeVisible();
   }

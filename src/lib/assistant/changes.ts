@@ -237,10 +237,12 @@ export async function applyChange(c: ApplyCtx, data: ChangeData): Promise<Applie
       return { changeIds: await history(c, done.map((t) => ({ recordType: "task", recordId: t.id, field: "doneAt", before: null, after: t.doneAt?.toISOString() }))), stamps };
     }
     case "reschedule_task": {
-      const [current] = await tx.select({ dueDate: task.dueDate, dueTime: task.dueTime, doneAt: task.doneAt }).from(task).where(eq(task.id, data.id)).for("update");
+      const current = await currentValues(tx, "task", data.id, true);
       if (!current) throw new ApplyFailed("not_found");
-      if (current.doneAt || current.dueDate !== data.before.dueDate || (current.dueTime?.slice(0, 5) ?? null) !== data.before.dueTime) throw new ApplyFailed("stale");
-      const parsed = taskInput.safeParse(data.form);
+      const raw = current.raw as Pick<typeof task.$inferSelect, "dueDate" | "dueTime" | "doneAt">;
+      if (raw.doneAt || raw.dueDate !== data.before.dueDate || (raw.dueTime?.slice(0, 5) ?? null) !== data.before.dueTime) throw new ApplyFailed("stale");
+      // Only the day and time were read back: the rest stays as it is now.
+      const parsed = taskInput.safeParse({ ...current.form, dueDate: data.form.dueDate, dueTime: data.form.dueTime });
       if (!parsed.success) throw new ApplyFailed("invalid");
       const result = await updateTask(data.id, parsed.data, undefined, tx);
       if (!result.ok) throw new ApplyFailed(result.error === "not_found" ? "not_found" : "invalid");

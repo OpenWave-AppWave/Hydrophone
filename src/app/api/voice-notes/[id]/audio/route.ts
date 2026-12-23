@@ -39,6 +39,11 @@ export async function GET(request: Request, { params }: RouteContext<"/api/voice
   const { start, end } = range ?? { start: 0, end: file.size - 1 };
   headers.set("Content-Length", String(end - start + 1));
   if (range) headers.set("Content-Range", `bytes ${start}-${end}/${file.size}`);
+  // Next.js answers HEAD with this handler and would never read the stream, so the file would stay open.
+  if (request.method === "HEAD") {
+    await file.handle.close();
+    return new Response(null, { status: range ? 206 : 200, headers });
+  }
   // The stream closes the file when it ends or the player goes away.
   const stream = Readable.toWeb(file.handle.createReadStream({ start, end })) as ReadableStream<Uint8Array>;
   return new Response(stream, { status: range ? 206 : 200, headers });

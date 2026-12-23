@@ -36,12 +36,17 @@ export function createMember(label: string, name = `${label[0].toUpperCase()}${l
   return member;
 }
 
+const passwords = new WeakMap<Page, string>();
+/** Fills "Your Hydrophone password" in `form` with the password of the member signed in on `page`. */
+export const fillOwnPassword = (page: Page, form: Locator) => form.getByLabel(/^(Your Hydrophone password|Twoje hasło do Hydrophone)$/).fill(passwords.get(page)!);
+
 /** Signs in and, unless a failure is expected, waits until the app has left the sign-in page. */
 export async function signIn(page: Page, member: Pick<Member, "email" | "password">, { path = "/sign-in", expectSuccess = true } = {}) {
   await page.goto(path);
   // Language-independent selectors: the same helper serves Polish and English runs.
   await page.locator("#email").fill(member.email);
   await page.locator("#password").fill(member.password);
+  passwords.set(page, member.password);
   await page.locator('form button[type="submit"]').click();
   if (expectSuccess) await expect(page).not.toHaveURL(/\/sign-in/);
 }
@@ -96,6 +101,8 @@ export async function wcagViolations(page: Page) {
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
   );
+  // A refresh right after a save swaps the document's title: for a moment there is none.
+  await expect(page).toHaveTitle(/./);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   return violations;
 }
@@ -115,9 +122,17 @@ export const hitHeight = (control: Locator) =>
  * whose text or posted value (`data-value`) is `option`, like Playwright's `selectOption` did on a native select.
  */
 export async function choose(trigger: Locator, option: string) {
-  await trigger.click();
-  const list = trigger.page().getByRole("listbox");
-  await list.getByRole("option", { name: option, exact: true }).or(list.locator(`[role="option"][data-value="${option}"]`)).first().click();
+  const page = trigger.page();
+  const list = page.getByRole("listbox");
+  const item = list.getByRole("option", { name: option, exact: true }).or(list.locator(`[role="option"][data-value="${option}"]`)).first();
+  // Something that loads above an open list moves it out of view, where the page does not scroll: closed and opened again.
+  await expect(async () => {
+    if (!(await list.isVisible())) await trigger.click();
+    await item.click({ timeout: 5_000 }).catch(async (error: unknown) => {
+      await page.keyboard.press("Escape");
+      throw error;
+    });
+  }).toPass({ timeout: 30_000 });
   // The list closes; an inline select may save at once and take its trigger with it.
   await expect(list).toBeHidden();
 }

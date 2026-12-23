@@ -31,13 +31,13 @@ export async function POST(request: Request, { params }: RouteContext<"/api/voic
   const { text, audioSeconds, end } = parsed.data;
   const s = sessionFor(id, member.id);
   if (end) {
-    await withoutQueryValues(endSession(id, member.id, end, audioSeconds));
+    await withoutQueryValues(endSession(id, member.id, end));
     forget(id);
     return Response.json({ ok: true });
   }
   if (!s || s.final || s.finishing) {
     // The server lost the session (a restart) or it already ended: the recording goes through 005/006.
-    await withoutQueryValues(endSession(id, member.id, "note", audioSeconds));
+    await withoutQueryValues(endSession(id, member.id, "note"));
     return Response.json({ ok: true, intent: "note", lost: true, proposals: [] });
   }
   s.finishing = finalRun(s, text);
@@ -45,7 +45,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/voic
   const final = s.final!;
   const proposals = final.proposals ?? [];
   const resolved = resolveIntent(s.answer, s.context, text, audioSeconds, proposals.map((p) => p.kind));
-  await withoutQueryValues(endSession(id, member.id, resolved.intent, audioSeconds));
+  await withoutQueryValues(endSession(id, member.id, resolved.intent));
   switch (resolved.intent) {
     case "note":
       return Response.json({ ok: true, intent: "note", proposals: proposalViews(proposals), failed: final.proposals === null });

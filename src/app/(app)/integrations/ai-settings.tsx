@@ -44,6 +44,7 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
   const toast = useToast();
   const router = useRouter();
   const [key, setKey] = useState("");
+  const [own, setOwn] = useState("");
   const [region, setRegion] = useState(eu);
   const reason = useReason();
   const [error, setError] = useState<string>();
@@ -59,15 +60,16 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
         e.preventDefault();
         startTransition(async () => {
           setError(undefined);
-          const result = gus ? await runLong("saveGusKey", key) : await runLong("saveAiKey", { provider, key, ...(provider === "elevenlabs" && { eu: region }) });
+          const result = gus ? await runLong("saveGusKey", key, own) : await runLong("saveAiKey", { provider, key, ...(provider === "elevenlabs" && { eu: region }) }, own);
           if (result.ok) {
             setKey("");
+            setOwn("");
             toast({ title: t("integrations.ai.keySaved", { provider: name }) });
             return router.refresh();
           }
           const { error } = result;
           if (gus && (error === "invalid_key" || error === "registry_unavailable")) setError(t("integrations.ai.notSaved", { reason: t(`integrations.research.gus.errors.${error}`), code: error }));
-          else setError(error in AI_ERRORS || error.startsWith("http_") ? t("integrations.ai.notSaved", { reason: reason(error), code: error }) : t(`errors.${error as "ai_key_invalid" | "generic"}`));
+          else setError((error in AI_ERRORS && error !== "rate_limited") || error.startsWith("http_") ? t("integrations.ai.notSaved", { reason: reason(error), code: error }) : t(`errors.${error as "ai_key_invalid" | "generic"}`));
         });
       }}
     >
@@ -91,6 +93,7 @@ export function ProviderKeyForm({ provider, state, eu = false }: { provider: AiP
           {t("integrations.ai.eu")}
         </label>
       )}
+      <Field id={`${id}-own`} type="password" label={t("team.ownPassword")} required maxLength={1024} value={own} onChange={(e) => setOwn(e.target.value)} autoComplete="current-password" className={TAP} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant={state === "connected" ? "secondary" : "default"} pending={pending} className={TAP}>
           {t(state === "connected" ? "integrations.ai.replaceKey" : "integrations.ai.saveKey")}

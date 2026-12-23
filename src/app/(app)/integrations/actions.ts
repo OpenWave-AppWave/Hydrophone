@@ -21,7 +21,7 @@ import { allow } from "@/lib/rate-limit";
 import { removeGusKey, saveGusKey, saveResearchSettings } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { clearSmtp, confirmSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
-import { stillSignedIn } from "@/lib/team";
+import { provePassword, stillSignedIn } from "@/lib/team";
 import { retentionSchema, saveRecordingRetention, resumeTranscriptions } from "@/lib/voice-notes";
 
 // Header-safe one-line text: no control characters (CR/LF would split mail headers).
@@ -151,12 +151,15 @@ export async function sendSmtpTestAction() {
 const aiKeyInput = z.object({ provider: z.enum(AI_PROVIDERS), key: z.string().trim().min(10).max(300).regex(/^[\x21-\x7e]+$/), eu: z.boolean().optional() });
 
 /** Checks a speech or AI provider key with a read-only call before saving it encrypted. */
-export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>) {
+export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>, ownPassword: string) {
   const { user, session } = await requireMember();
   if (!allow(`ai-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = aiKeyInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_key_invalid" } as const;
-  const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, { id: user.id, sessionId: session.id }, parsed.data.eu));
+  // Recordings and CRM text go to the account behind this key.
+  const own = await withoutQueryValues(provePassword(user.id, String(ownPassword).slice(0, 1024)));
+  if (!own.ok) return own;
+  const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, { id: user.id, sessionId: session.id, hash: own.hash }, parsed.data.eu));
   if (result.ok) await requeueVoiceNotes();
   revalidatePath("/", "layout");
   return result;
@@ -245,12 +248,14 @@ export async function testAiAction(input: z.input<typeof testInput>): Promise<Te
 const gusKeyInput = z.string().trim().min(10).max(300).regex(/^[\x21-\x7e]+$/);
 
 /** Checks a GUS REGON key with a GUS login before saving it encrypted (013, SR-002). */
-export async function saveGusKeyAction(key: string) {
+export async function saveGusKeyAction(key: string, ownPassword: string) {
   const { user, session } = await requireMember();
   if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = gusKeyInput.safeParse(key);
   if (!parsed.success) return { ok: false, error: "gus_key_invalid" } as const;
-  const result = await withoutQueryValues(saveGusKey(parsed.data, { id: user.id, sessionId: session.id }));
+  const own = await withoutQueryValues(provePassword(user.id, String(ownPassword).slice(0, 1024)));
+  if (!own.ok) return own;
+  const result = await withoutQueryValues(saveGusKey(parsed.data, { id: user.id, sessionId: session.id, hash: own.hash }));
   revalidatePath("/", "layout");
   return result;
 }

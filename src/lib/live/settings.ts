@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, appSetting, liveSession, user } from "@/db/schema";
-import { aiRequest } from "@/lib/ai/providers";
+import { aiRequest, readJson } from "@/lib/ai/providers";
 import { db } from "@/lib/db";
 import type { Conn } from "@/lib/team";
 import { warsawMidnight, warsawToday } from "@/lib/warsaw";
@@ -20,8 +20,6 @@ export const LIVE_DEFAULT_MINUTES: Record<LiveTransport, number> = { elevenlabs:
 /** The T001 check that failed for path (a): live transcripts may stay in the ElevenLabs history. */
 export const HISTORY_UNVERIFIED = true;
 export const LIVE_MODEL = "elevenlabs/scribe-v3-live";
-// A token lives 15 minutes (SR-002): a session that old without an end can no longer be in use.
-const OPEN_SECONDS = 15 * 60;
 
 export const liveVoiceSchema = z.strictObject({ minutesPerDay: z.number().int().min(0).max(600), allowNonZdr: z.boolean().optional() });
 export type LiveVoiceValue = z.infer<typeof liveVoiceSchema>;
@@ -51,15 +49,12 @@ export async function saveLiveVoiceSetting(value: LiveVoiceValue, memberId: stri
 /**
  * Seconds of live preview the member has used today (Europe/Warsaw day, FR-019): each session counts the relay's
  * measured seconds (path b, FR-027; written when the relay socket closes, which may be after Stop), else its charged
- * seconds; a session still open (younger than the token lifetime plus its cap) its whole reservation, so parallel tabs
- * cannot reserve past the day's minutes; a session never finished min(reserved, last activity − start + 60 s).
+ * seconds; one that was never finished, open or abandoned, its whole reservation, so neither parallel tabs nor closing
+ * the page pass the day's minutes.
  */
 export async function secondsUsedToday(memberId: string, now = new Date(), conn: Conn = db) {
-  const open = sql`${liveSession.endedAt} is null and ${liveSession.startedAt} > ${now.toISOString()}::timestamp - make_interval(secs => ${OPEN_SECONDS} + ${liveSession.reservedSeconds})`;
   const [row] = await conn
-    .select({
-      used: sql<number>`coalesce(sum(coalesce(${liveSession.measuredSeconds}, ${liveSession.chargedSeconds}, case when ${open} then ${liveSession.reservedSeconds} else least(${liveSession.reservedSeconds}, extract(epoch from ${liveSession.lastSeenAt} - ${liveSession.startedAt})::int + 60) end)), 0)::int`,
-    })
+    .select({ used: sql<number>`coalesce(sum(coalesce(${liveSession.measuredSeconds}, ${liveSession.chargedSeconds}, ${liveSession.reservedSeconds})), 0)::int` })
     .from(liveSession)
     .where(and(eq(liveSession.memberId, memberId), gte(liveSession.startedAt, warsawMidnight(warsawToday(now)))));
   return row.used;
@@ -88,10 +83,9 @@ export async function zdrListed(key: string, model: string, provider: RegExp, no
   let data = cached && now - cached.at < 600_000 ? cached.data : null;
   if (!data) {
     try {
-      // The whole endpoint list (over a thousand entries, near 2 MB): read without readJson's 2 MB cap, from the fixed host.
+      // The whole endpoint list (over a thousand entries) is near readJson's usual 2 MB.
       const response = await aiRequest({ provider: "openrouter", key }, "/endpoints/zdr", { timeoutMs: 5_000 });
-      if (Number(response.headers.get("content-length") ?? 0) > 16 * 1024 * 1024) return false;
-      data = zdrList.parse(await response.json()).data;
+      data = (await readJson(response, zdrList, 16 * 1024 * 1024)).data;
     } catch {
       return false;
     }

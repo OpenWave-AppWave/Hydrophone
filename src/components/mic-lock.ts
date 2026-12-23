@@ -30,3 +30,8 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useMicOwner = () => useSyncExternalStore(subscribe, micLock.owner, () => null);
+
+/** What uses the microphone now: each stops it; the promise settles once what was recorded is kept or sent, false when neither worked. */
+export const micUsers = new Set<() => Promise<unknown>>();
+/** Before sign-out, so that nothing is still being recorded, sent or written to the device afterwards. */
+export const stopMicrophones = async () => !(await Promise.all([...micUsers].map((stop) => stop()))).includes(false);

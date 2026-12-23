@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { micLock } from "@/components/mic-lock";
+import { micLock, micUsers } from "@/components/mic-lock";
 import { type LiveMint, type LiveRefusal } from "@/components/recorder/live";
 import { parentOf } from "@/components/recorder/recorder";
 import { type AssistantCard, assistantEvent, type AssistantEvent, type EndReason, type PendingView } from "@/lib/assistant/events";
@@ -108,6 +108,8 @@ export function useConversation() {
 
   const r = useRef({
     id: null as string | null,
+    // Which opening or ending is the latest: what an older one still waits for (an answer, the microphone) is dropped.
+    run: 0,
     audio: null as AudioContext | null,
     stream: null as MediaStream | null,
     listen: null as Listening | null,
@@ -156,30 +158,37 @@ export function useConversation() {
   const say = useCallback((text: string) => setAnnounce((a) => (a === text ? `${text} ` : text)), []);
   const resting = useCallback(() => (r.current.listen?.live ? "listening" : "typed") as Phase, []);
 
-  /** Ends the conversation (FR-008): everything closes, the server charges, the transcript stays. */
+  /** Lets go of the microphone, the socket, the speech and the screen. */
+  const release = useCallback(() => {
+    const s = r.current;
+    s.run += 1;
+    window.clearTimeout(s.silence);
+    window.clearTimeout(s.reopen);
+    window.clearTimeout(s.wait);
+    s.listen?.close();
+    s.listen = null;
+    s.playback?.stop();
+    // Bound to this conversation's id: the next conversation on this page gets its own.
+    s.playback = null;
+    s.rtPlay?.stop();
+    s.stream?.getTracks().forEach((track) => track.stop());
+    s.stream = null;
+    void s.wake?.release().catch(() => undefined);
+    s.wake = null;
+    micLock.release("assistant");
+    if ("audioSession" in navigator) (navigator as Navigator & { audioSession: { type: string } }).audioSession.type = "auto";
+  }, []);
+
+  /** Ends the conversation (FR-008): everything closes, the server charges, the transcript stays. Settles when the server knows. */
   const end = useCallback(
-    (reason: EndReason) => {
+    async (reason: EndReason) => {
       const s = r.current;
-      if (!s.id || s.phase === "ended") return;
-      const id = s.id;
-      window.clearTimeout(s.silence);
-      window.clearTimeout(s.reopen);
-      window.clearTimeout(s.wait);
-      const seconds = s.listen?.seconds() ?? 0;
-      s.listen?.close();
-      s.listen = null;
-      s.playback?.stop();
-      // Bound to this conversation's id: the next conversation on this page gets its own.
-      s.playback = null;
-      s.rtPlay?.stop();
-      s.stream?.getTracks().forEach((track) => track.stop());
-      s.stream = null;
-      void s.wake?.release().catch(() => undefined);
-      s.wake = null;
-      micLock.release("assistant");
-      if ("audioSession" in navigator) (navigator as Navigator & { audioSession: { type: string } }).audioSession.type = "auto";
+      if (s.phase === "idle" || s.phase === "ended") return;
+      release();
+      // Ended before the server answered: whoever waits for the answer closes what it opened.
+      if (!s.id) return go("idle");
       if (s.audio) earcon(s.audio, "ended");
-      void post(`/api/assistant/${id}/end`, { reason, audioSeconds: Math.min(700, seconds) }, true).catch(() => undefined);
+      const told = post(`/api/assistant/${s.id}/end`, { reason }, true).catch(() => undefined);
       s.pending = null;
       setPending(null);
       setListening(false);
@@ -187,8 +196,9 @@ export function useConversation() {
       setNotice({ key: `endReasons.${reason}` });
       say(t("announce.ended"));
       go("ended");
+      await told;
     },
-    [go, say, setLevel, t],
+    [go, release, say, setLevel, t],
   );
 
   const reportHeard = useCallback(() => {
@@ -526,10 +536,10 @@ export function useConversation() {
   );
 
   const startListening = useCallback(
-    async (mint: LiveMint, stream: MediaStream) => {
+    async (mint: LiveMint, stream: MediaStream, run: number) => {
       const s = r.current;
       setSecondsLeft(mint.secondsLeft);
-      s.listen = await openListening(mint, s.audio!, stream, {
+      const listen = await openListening(mint, s.audio!, stream, {
         ready: () => {
           setListening(true);
           if (s.phase === "connecting" || s.phase === "typed") go("listening");
@@ -563,6 +573,8 @@ export function useConversation() {
           if (s.phase === "listening") setLevel(value);
         },
       });
+      if (s.run !== run) return listen.close();
+      s.listen = listen;
     },
     [addItem, go, onRealtime, realtimeTurn, setLevel, t, updateItem],
   );
@@ -583,13 +595,17 @@ export function useConversation() {
   const connectVoice = useCallback(
     async (opened: Pick<Opened, "live" | "liveRefusal">, media: Promise<MediaStream>) => {
       const s = r.current;
+      const run = s.run;
       if (opened.live) {
         try {
-          s.stream = await media;
+          const stream = await media;
+          if (s.run !== run) return stream.getTracks().forEach((track) => track.stop());
+          s.stream = stream;
           s.stream.getAudioTracks().forEach((track) => (track.onended = () => end("hidden")));
-          await startListening(opened.live, s.stream);
+          await startListening(opened.live, s.stream, run);
           return;
         } catch {
+          if (s.run !== run) return;
           void post(`/api/voice/live/${opened.live.sessionId}/finish`, { text: "", audioSeconds: 0, end: "fallback" }, true).catch(() => undefined);
           setNotice({ key: "notices.liveRefused", values: { reason: t("liveReasons.microphone") }, tone: "warning" });
         }
@@ -607,7 +623,7 @@ export function useConversation() {
   const start = useCallback(
     (wanted: "voice" | "typed") => {
       const s = r.current;
-      if (s.id && s.phase !== "ended") return setOpen(true);
+      if (s.phase !== "idle" && s.phase !== "ended") return setOpen(true);
       if (!navigator.onLine) {
         setOpen(true);
         return setNotice({ key: "offline" });
@@ -627,6 +643,8 @@ export function useConversation() {
       s.speakOn = speakPreference(wanted);
       setSpeakOn(s.speakOn);
       go("connecting");
+      s.id = null;
+      const run = (s.run += 1);
       const parent = parentOf(s.pathname);
       void (async () => {
         let opened: Opened | { ok: false; error: string };
@@ -635,6 +653,11 @@ export function useConversation() {
           opened = (await response.json()) as typeof opened;
         } catch {
           opened = { ok: false, error: "unreachable" };
+        }
+        if (s.run !== run) {
+          void media?.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => undefined);
+          if (opened.ok) void post(`/api/assistant/${opened.conversationId}/end`, { reason: "tap" }, true).catch(() => undefined);
+          return;
         }
         if (!opened.ok) {
           void media?.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => undefined);
@@ -666,6 +689,7 @@ export function useConversation() {
         if (media) {
           go("connecting");
           await connectVoice(opened, media);
+          if (s.run !== run) return;
           say(t(r.current.listen ? "announce.open" : "announce.openTyped"));
           // 015 (US4): the saved fast mode was unavailable: one notice, the conversation runs standard.
           if (opened.fallback) setFallback(opened.fallback);
@@ -688,6 +712,7 @@ export function useConversation() {
     s.mode = "voice";
     setMode("voice");
     go("connecting");
+    const { run } = s;
     void (async () => {
       let opened: Pick<Opened, "live" | "liveRefusal"> = { live: null, liveRefusal: { ok: false, error: "unreachable" } };
       try {
@@ -697,6 +722,7 @@ export function useConversation() {
       } catch {
         // Unreachable: stays typed with the reason.
       }
+      if (s.run !== run) return void media.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => undefined);
       await connectVoice(opened, media);
     })();
   }, [connectVoice, go]);
@@ -763,7 +789,7 @@ export function useConversation() {
   }, []);
 
   const close = useCallback(() => {
-    if (r.current.id && r.current.phase !== "ended") end("tap");
+    void end("tap");
     setOpen(false);
   }, [end]);
 
@@ -783,7 +809,7 @@ export function useConversation() {
     const offline = () => end("offline");
     const leaving = () => {
       const s = r.current;
-      if (s.id && s.phase !== "ended") void post(`/api/assistant/${s.id}/end`, { reason: "hidden", audioSeconds: Math.min(700, s.listen?.seconds() ?? 0) }, true).catch(() => undefined);
+      if (s.id && s.phase !== "ended") void post(`/api/assistant/${s.id}/end`, { reason: "hidden" }, true).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("offline", offline);
@@ -794,6 +820,14 @@ export function useConversation() {
       window.removeEventListener("pagehide", leaving);
     };
   }, [end]);
+
+  // Sign-out ends it while the session still counts; leaving the signed-in pages any other way lets go of the microphone.
+  useEffect(() => {
+    const stop = () => end("tap");
+    micUsers.add(stop);
+    return () => void micUsers.delete(stop);
+  }, [end]);
+  useEffect(() => release, [release]);
 
   // The pending card rendered without speech: its voice window starts now (FR-026).
   useEffect(() => {

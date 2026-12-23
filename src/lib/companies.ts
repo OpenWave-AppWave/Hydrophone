@@ -9,7 +9,7 @@ import { escapeLike } from "@/lib/like";
 import { type Actor, memberOf } from "@/lib/origin";
 import { type ListOptions, PAGE_SIZE } from "@/lib/people";
 import type { Subject } from "@/lib/queue";
-import { deleteWithVoiceFiles } from "@/lib/notes";
+import { deleteWithVoiceFiles, forgetInProposals } from "@/lib/notes";
 import { deleteDoneTasks } from "@/lib/tasks";
 import type { Facts } from "@/lib/registry/lookup";
 import { type Conn, isUniqueViolation } from "@/lib/team";
@@ -177,6 +177,7 @@ export function deleteCompany(id: string, purged?: Subject[]) {
     const rows = await tx.delete(company).where(eq(company.id, id)).returning({ name: company.name, legalName: company.legalName, phone: company.phone, address: company.registeredAddress, nip: company.nip, regon: company.regon });
     for (const c of rows) await eraseTokens(tx, [["FIRMA", c.name], ["OSOBA", c.legalName], ["TELEFON", c.phone], ["ADRES", c.address], ["ID", c.nip], ["ID", c.regon]]);
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
+    await forgetInProposals(tx, id);
     return rows.length > 0;
   }, purged);
 }

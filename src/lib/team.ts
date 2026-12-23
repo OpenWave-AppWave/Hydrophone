@@ -68,6 +68,8 @@ export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string)
 
 /** The member and the session of an action that waits on the network before it saves: both are asked for again then. */
 export type SignedIn = { id: string; sessionId: string };
+/** The same with the password they gave (`provePassword`), where a stolen session alone must not be enough. */
+export type Proven = SignedIn & { hash: string };
 
 async function insertMember(tx: Tx, email: string, name: string, password: string, locale: Locale | null = null) {
   const id = randomUUID();

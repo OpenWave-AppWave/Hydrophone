@@ -31,6 +31,11 @@ describe("liveMessages", () => {
     expect(user.content.indexOf("C1: Acme")).toBeLessThan(user.content.indexOf("<proposals>"));
   });
 
+  it("takes a proposal's text literally, whatever it holds", () => {
+    const odd = [{ key: "K1", position: 0, kind: "create_deal" as const, targetId: null, candidates: null, payload: { values: { title: "$' $` $& $$" } } }];
+    expect(liveMessages("Dzień dobry", first, odd, new Date())[1].content).toContain("K1: create_deal title=$' $` $& $$\n</proposals>\n<transcript>\n");
+  });
+
   it("says (none) without previous proposals", () => {
     expect(liveMessages("Dzień dobry", first, [], new Date())[1].content).toContain("<proposals>\n(none)\n</proposals>");
   });

@@ -61,6 +61,8 @@ export const insightSchema = z.strictObject({
   nextSteps: z.array(z.strictObject({ title: z.string(), why: z.string(), dueDate: z.string().nullable(), cites: z.array(cite), proposal: z.uuid() })),
   // Note ids sent, N1 = sources[0]; `omitted`: eligible older notes left out (budget); `dropped`: uncited statements.
   sources: z.array(z.uuid()),
+  // People and companies whose names were sent: the contact, their company and the labelled speakers.
+  named: z.array(z.uuid()).optional(),
   omitted: z.number().int().min(0),
   dropped: z.number().int().min(0),
   trigger: z.enum(["manual", "auto"]),
