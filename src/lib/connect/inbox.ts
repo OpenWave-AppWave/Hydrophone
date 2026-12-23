@@ -53,6 +53,8 @@ export async function once<T>(source: string, id: string, type: string, request:
       return outcome;
     }
     if (fresh) await tx.delete(oceanInbox).where(and(eq(oceanInbox.sourceId, source), eq(oceanInbox.eventId, eventId)));
+    // What it created was deleted since: a late repeat must not bring it back.
+    if (seen?.status === 409) return { ok: false, status: 409, code: "erased_here", message: "What this request created was deleted" };
     if (!prints.some((p) => p.requestHash === seen?.requestHash)) return { ok: false, status: 422, code: "idempotency_key_reused", message: "This Idempotency-Key was used for another request" };
     return { ok: true, value: seen.result as T, status: seen.status as 200 | 201 };
   });

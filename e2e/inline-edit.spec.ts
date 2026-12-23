@@ -280,6 +280,44 @@ test.describe("conflict", () => {
     await other.context().close();
   });
 
+  test("a form opened before a colleague's save is refused and keeps what was typed; a conflict is not saved by a click elsewhere", async ({ page, browser }) => {
+    const id = newPerson("Formularz", `Stary ${t}`, { phone: "111" });
+    sql(`insert into task (title, person_id) values ('Oddzwonić do Formularza ${t}', '${id}');`);
+    const other = await newUserPage(browser);
+    await signIn(page, anna);
+    await signIn(other, piotr);
+    await page.goto(`/people/${id}/edit`);
+    await other.goto(`/people/${id}`);
+    await field(other, "Phone").click();
+    await other.getByRole("textbox", { name: "Phone" }).fill("222");
+    await other.keyboard.press("Enter");
+    await expect(saved(other, "Phone")).toBeVisible();
+    await page.getByLabel("Job title").fill("Prezes");
+    await page.getByRole("button", { name: /Save/ }).click();
+    await expect(page.locator("form").getByRole("alert").filter({ hasText: "Someone changed this record after the form was opened." })).toBeVisible();
+    await expect(page.getByLabel("Job title")).toHaveValue("Prezes");
+    expect(one(`select phone from person where id = '${id}';`)).toBe("222");
+
+    await page.goto(`/people/${id}`);
+    await field(page, "Phone").click();
+    sql(`update person set phone = '333' where id = '${id}';`);
+    await page.getByRole("textbox", { name: "Phone" }).fill("444");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert").filter({ hasText: "Now: 333." })).toBeVisible();
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.waitForTimeout(500);
+    expect(one(`select phone from person where id = '${id}';`)).toBe("333");
+    await page.getByRole("textbox", { name: "Phone" }).press("Escape");
+
+    // Deleting names the open task that stays.
+    await page.getByRole("button", { name: "Delete person" }).click();
+    await expect(page.getByRole("alertdialog").getByText(`Oddzwonić do Formularza ${t}`)).toBeVisible();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page).toHaveURL("/people");
+    expect(one(`select count(*) from task where title = 'Oddzwonić do Formularza ${t}' and person_id is null;`)).toBe("1");
+    await other.context().close();
+  });
+
   test("a change on the Edit page or in another tab of the same member conflicts too", async ({ page }) => {
     const id = newCompany(`Druga karta ${t}`, "Łódź");
     await signIn(page, anna);

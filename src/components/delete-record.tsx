@@ -16,9 +16,27 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { Stays } from "@/lib/people";
+
+/** What a deletion leaves behind may hold the person's data in its title: the member sees it before they decide. */
+export function WhatStays({ titles, more }: Stays) {
+  const t = useTranslations("people");
+  if (!titles.length) return null;
+  return (
+    <div className="grid gap-1.5 text-sm">
+      <p>{t("stays")}</p>
+      <ul className="grid max-h-40 list-disc gap-1 overflow-y-auto pl-4 text-text-secondary [overflow-wrap:anywhere]" tabIndex={0} aria-label={t("stays")}>
+        {titles.map((title, i) => (
+          <li key={i}>{title}</li>
+        ))}
+        {more > 0 && <li>{t("staysMore", { count: more })}</li>}
+      </ul>
+    </div>
+  );
+}
 
 /** Delete button with a confirm dialog naming the record; back to the list with a toast. Labels from `<ns>.delete*`. */
-export function DeleteRecord({ ns, name, action, listHref }: { ns: "people" | "companies" | "deals" | "tasks"; name: string; action: () => Promise<{ ok: boolean; error?: string }>; listHref: string }) {
+export function DeleteRecord({ ns, name, action, listHref, stays }: { ns: "people" | "companies" | "deals" | "tasks"; name: string; action: () => Promise<{ ok: boolean; error?: string }>; listHref: string; /** Titles that stay without the record. */ stays?: Stays }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -35,6 +53,7 @@ export function DeleteRecord({ ns, name, action, listHref }: { ns: "people" | "c
           <AlertDialogTitle>{t(`${ns}.deleteTitle`, { name })}</AlertDialogTitle>
           <AlertDialogDescription>{t(`${ns}.deleteBody`)}</AlertDialogDescription>
         </AlertDialogHeader>
+        {stays && <WhatStays {...stays} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction

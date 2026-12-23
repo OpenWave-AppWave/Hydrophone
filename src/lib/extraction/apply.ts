@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { company, deal, dealStageChange, note, oceanProposal, person, pipelineStage, task, voiceChange, voiceProposal } from "@/db/schema";
 import { createCompany, updateCompany } from "@/lib/companies";
@@ -10,10 +10,12 @@ import { db } from "@/lib/db";
 import { changedFields, currentValues } from "@/lib/extraction/context";
 import { REF_FIELDS } from "@/lib/extraction/normalise";
 import { type Candidates, fieldsOf, type Payload, type ProposalKind, type RecordType, TARGET_TYPE } from "@/lib/extraction/schema";
+import { forgetSources } from "@/lib/insights/sources";
 import type { NoteParent } from "@/lib/notes";
 import { type Actor, memberOf, originOf } from "@/lib/origin";
 import { createPerson, updatePerson } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
+import type { Subject } from "@/lib/queue";
 import { createTask } from "@/lib/tasks";
 import { isForeignKeyViolation, type Tx } from "@/lib/team";
 
@@ -87,7 +89,7 @@ export async function confirmProposals(noteId: string, version: number, items: C
       // Records created or chosen by earlier proposals of the set, by `#position`.
       const made = new Map<string, string>();
       const changes: (typeof voiceChange.$inferInsert)[] = [];
-      const touched: { type: ChangeType; id: string }[] = [];
+      const touched: Sink["touched"] = [];
       const record = (type: ChangeType, id: string, field: string | null, before: unknown, after: unknown) =>
         changes.push({ noteId, recordType: type, recordId: id, field, before: before ?? null, after: after ?? null, actorId });
       const results = new Map<string, string>();
@@ -138,7 +140,8 @@ export async function confirmProposals(noteId: string, version: number, items: C
           continue;
         }
 
-        const result = await applyOne(tx, row.kind, target, values, link, actorId, { record, touched, current }, payload.before);
+        const before = payload.before ?? candidates.target?.options.find((o) => o.id === target)?.before;
+        const result = await applyOne(tx, row.kind, target, values, link, actorId, { record, touched, current }, before);
         if ("errors" in result) fields[row.id] = result.errors;
         else if ("error" in result) failed[row.id] = result.error;
         else {
@@ -177,17 +180,47 @@ export async function confirmProposals(noteId: string, version: number, items: C
     });
   } catch (error) {
     if (!(error instanceof Rollback)) throw error;
-    for (const [id, code] of Object.entries(error.failed)) await db.update(voiceProposal).set({ status: "failed", error: code }).where(eq(voiceProposal.id, id));
+    for (const [id, code] of Object.entries(error.failed)) {
+      await db.update(voiceProposal).set({ status: "failed", error: code }).where(and(eq(voiceProposal.id, id), ne(voiceProposal.status, "applied")));
+      if (code === "changed") await showPresent(id);
+    }
     return { ok: false, error: "invalid", fields: error.fields, failed: error.failed };
   }
 }
 
 export type Sink = {
   record: (type: ChangeType, id: string, field: string | null, before: unknown, after: unknown) => void;
-  touched: { type: ChangeType; id: string }[];
+  /** `changed`: an update wrote to it, not only a note or a new record beside it. */
+  touched: { type: ChangeType; id: string; changed?: true }[];
   current: { personId: string | null; companyId: string | null; dealId: string | null };
 };
 type Applied = { id: string } | { error: string } | { errors: Record<string, string> };
+
+/** Whether the record no longer holds the values shown as its present ones. What an earlier proposal of the same set changed is known to the member. */
+const outdated = (shown: Record<string, string> | undefined, form: Record<string, string>, id: string, sink: Sink) =>
+  Boolean(shown) && !sink.touched.some((t) => t.changed && t.id === id) && Object.entries(shown!).some(([field, value]) => (form[field] ?? "") !== value);
+
+/** After a refusal because the record changed: its present values, so the next look at the proposal shows them. */
+const showPresent = (id: string) =>
+  db.transaction(async (tx) => {
+    // Locked: a deletion that takes a person's name out of the proposal must not be overwritten.
+    const [row] = await tx.select().from(voiceProposal).where(and(eq(voiceProposal.id, id), eq(voiceProposal.status, "failed"))).for("update");
+    const type = row && TARGET_TYPE[row.kind];
+    if (!type) return;
+    const payload = row.payload as Payload;
+    const candidates = row.candidates as Candidates | null;
+    const present = async (record: string, before: Record<string, string>) => {
+      const form = (await currentValues(tx, type, record))?.form ?? {};
+      if ("companyId" in before && form.companyId) {
+        const [now] = await tx.select({ name: company.name }).from(company).where(eq(company.id, form.companyId));
+        if (now) (payload.labels ??= {})[form.companyId] = now.name;
+      }
+      return Object.fromEntries(Object.keys(before).map((f) => [f, form[f] ?? ""]));
+    };
+    if (payload.before && row.targetId) payload.before = await present(row.targetId, payload.before);
+    for (const option of candidates?.target?.options ?? []) if (option.before) option.before = await present(option.id, option.before);
+    await tx.update(voiceProposal).set({ payload, candidates }).where(eq(voiceProposal.id, id));
+  });
 
 /**
  * Writes one proposal (017: also one of an AI client, with its origin); `target` set on a create means the member picked an existing record instead. Created records
@@ -209,6 +242,7 @@ export async function applyOne(
   if (type && type !== "deal" && target) {
     const before = await currentValues(tx, type, target, true);
     if (!before) return { error: "not_found" };
+    if (outdated(proposedBefore, before.form, target, sink)) return { error: "changed" };
     // An existing record chosen for a new one: only its empty fields are filled, the member saw none of the others. A
     // money field without an amount still has a currency.
     const updates = kind.startsWith("create") ? Object.fromEntries(Object.entries(values).filter(([f, v]) => v && !before.form[f.replace(/:currency$/, "")] && f !== "firstName" && f !== "lastName" && f !== "name")) : values;
@@ -261,6 +295,7 @@ export async function applyOne(
     case "update_deal": {
       const before = target ? await currentValues(tx, "deal", target, true) : null;
       if (!before) return { error: "not_found" };
+      if (outdated(proposedBefore, before.form, target!, sink)) return { error: "changed" };
       const custom = await customOf(tx, "deal", values, before);
       if (custom.errors) return { errors: custom.errors };
       const parsed = check(dealInput, { ...before.form, ...values });
@@ -310,16 +345,17 @@ export async function applyOne(
 /** One `voice_change` row per column the write changed, with the stored values before and after; custom values one per field (`cf:<id>`). */
 async function diff(tx: Tx, type: RecordType, id: string, before: Record<string, unknown>, sink: Sink) {
   for (const c of changedFields(before, (await currentValues(tx, type, id))!.raw)) sink.record(type, id, c.field, c.before, c.after);
-  sink.touched.push({ type, id });
+  sink.touched.push({ type, id, changed: true });
 }
 
 /**
  * Undo of a confirm: refused when the note was confirmed or re-run since, any record it wrote changed since, or
  * another note or task now refers to a record it created. Updated fields go back to their values before (with the
  * reverse rows added), created records are deleted with their history rows, the note leaves the record it was put on
- * and its proposals can be confirmed again.
+ * and its proposals can be confirmed again. `purged` collects the analyses that read a note it created, for the caller to
+ * queue.
  */
-export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok: true } | { ok: false; error: "changed" }> {
+export async function undoConfirm(undo: UndoData, actorId: string, purged: Subject[] = []): Promise<{ ok: true } | { ok: false; error: "changed" }> {
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select({ status: note.extractionStatus, version: note.extractionVersion })
@@ -342,6 +378,8 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
       const [row] = await tx.select({ at: table.updatedAt }).from(table).where(eq(table.id, stamp.id)).for("update");
       if (!row || row.at.toISOString() !== stamp.at) return { ok: false, error: "changed" } as const;
     }
+    // Read before the records were locked: a deletion or a purge since then took history away, and its old values stay gone.
+    if (rows.length && (await tx.$count(voiceChange, inArray(voiceChange.id, rows.map((r) => r.id)))) < rows.length) return { ok: false, error: "changed" } as const;
     const created = (type: ChangeType) => rows.filter((r) => !r.field && r.recordType === type).map((r) => r.recordId);
     const [people, companies, deals] = [created("person"), created("company"), created("deal")];
     if (people.length || companies.length || deals.length) {
@@ -395,6 +433,8 @@ export async function undoConfirm(undo: UndoData, actorId: string): Promise<{ ok
       const table = type === "note" ? note : TABLES[type];
       await tx.delete(table).where(inArray(table.id, ids));
       await tx.delete(voiceChange).where(inArray(voiceChange.recordId, ids));
+      // An analysis may have read the note already.
+      if (type === "note") purged.push(...(await forgetSources(tx, ids)));
     }
     if (reverse.size) await tx.insert(voiceChange).values([...reverse.values()]);
     await tx.update(voiceProposal).set({ status: "proposed", resultId: null, error: null }).where(and(eq(voiceProposal.noteId, undo.noteId), eq(voiceProposal.status, "applied")));

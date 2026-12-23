@@ -212,6 +212,26 @@ describe("extraction job and confirm", () => {
     expect(await db.$count(deal, eq(deal.id, demo.id))).toBe(1);
   });
 
+  it("a record changed after the proposal was shown is refused, the proposal then shows what it holds now, and a second confirm writes", async () => {
+    const [{ id: companyId }] = await db.insert(company).values({ name: `Zmienna${t}`, city: "Gdańsk", createdById: actor }).returning({ id: company.id });
+    const id = await voiceNote("Przenoszą się", { companyId });
+    await db.update(note).set({ extractionStatus: "proposed", extractionVersion: 1 }).where(eq(note.id, id));
+    await db.insert(voiceProposal).values([
+      { noteId: id, position: 0, kind: "add_note", payload: { values: { body: "Przenoszą się." }, labels: {} } },
+      { noteId: id, position: 1, kind: "update_company", targetId: companyId, payload: { values: { city: "Sopot" }, before: { city: "Gdańsk" }, labels: {} } },
+      // The second change of one set knows about the first.
+      { noteId: id, position: 2, kind: "update_company", targetId: companyId, payload: { values: { city: "Sopot", phone: "1" }, before: { city: "Gdańsk", phone: "" }, labels: {} } },
+    ]);
+    await db.update(company).set({ city: "Gdynia" }).where(eq(company.id, companyId));
+    const rows = await proposals(id);
+    const failed = await confirmProposals(id, 1, include(rows), actor);
+    expect(failed).toMatchObject({ ok: false, error: "invalid", failed: { [rows[1].id]: "changed" } });
+    expect((await db.select().from(company).where(eq(company.id, companyId)))[0].city).toBe("Gdynia");
+    expect((await proposals(id))[1].payload).toMatchObject({ before: { city: "Gdynia" } });
+    expect(await confirmProposals(id, 1, include(rows), actor)).toMatchObject({ ok: true, applied: 3 });
+    expect((await db.select().from(company).where(eq(company.id, companyId)))[0]).toMatchObject({ city: "Sopot", phone: "1" });
+  });
+
   it("asks for a choice, validates edits like the forms, and a failing item rolls the whole set back", async () => {
     const id = await extract(`${NOWAK} zmienił telefon`, [
       { kind: "update_person", person: ["P1"], firstName: null, lastName: null, email: null, phone: "+48 500 000 000", title: null, company: [] },

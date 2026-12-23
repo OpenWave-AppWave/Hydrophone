@@ -25,7 +25,7 @@ export function PersonForm({
   custom,
 }: {
   personId: string | null;
-  initial?: Values;
+  initial?: Values & { updatedAt: Date };
   fields: CustomFieldDef[];
   custom: Record<string, string>;
 }) {
@@ -68,6 +68,8 @@ export function PersonForm({
         });
       }}
     >
+      {/* As it was loaded: saving refuses if someone changed the record meanwhile. */}
+      <input type="hidden" name="version" value={initial?.updatedAt?.toISOString() ?? ""} />
       <div className="grid gap-4 sm:grid-cols-2">
         {text("firstName", "text", { required: true, autoComplete: "off" })}
         {text("lastName", "text", { autoComplete: "off" })}

@@ -77,7 +77,7 @@ export type ChangeData =
   | { kind: "complete_tasks"; ids: string[] }
   | { kind: "reschedule_task"; id: string; form: TaskForm; before: { dueDate: string | null; dueTime: string | null } }
   | { kind: "move_deal"; id: string; from: string; to: string; lostReason: string | null }
-  | { kind: "update_deal"; id: string; changes: Record<string, string>; before: Record<string, unknown> }
+  | { kind: "update_deal"; id: string; changes: Record<string, string>; before: Record<string, unknown>; /** The money as it was read out. */ shown: Record<string, unknown> }
   | { kind: "add_note"; parent: { type: "person" | "company" | "deal"; id: string }; body: string };
 
 type TaskRow = { id: string; title: string; dueDate: string | null; dueTime: string | null; doneAt: Date | null };
@@ -196,7 +196,7 @@ export const PROPOSE_TOOLS = [
       if (!fields.length) return { data: { error: "no_change" } };
       const show = (f: (typeof fields)[number], v: unknown, currency: string) => (v === null ? null : f === "amountMinor" ? `${(Number(v) / 100).toFixed(2)} ${currency}` : String(v));
       const rows = fields.map((f) => ({ record: cut(raw.title), field: f === "amountMinor" ? "amount" : f, before: text(show(f, raw[f], raw.currency)), after: text(show(f, after[f], after.currency)) }));
-      return propose({ kind: "update_deal", targets: [target], rows, requiresTap: false, data: { kind: "update_deal", id: target.id, changes, before: Object.fromEntries(fields.map((f) => [f, raw[f]])) } });
+      return propose({ kind: "update_deal", targets: [target], rows, requiresTap: false, data: { kind: "update_deal", id: target.id, changes, before: Object.fromEntries(fields.map((f) => [f, raw[f]])), shown: { amountMinor: raw.amountMinor, currency: raw.currency } } });
     },
   }),
   defineTool({
@@ -264,7 +264,9 @@ export async function applyChange(c: ApplyCtx, data: ChangeData): Promise<Applie
       const current = await currentValues(tx, "deal", data.id, true);
       if (!current) throw new ApplyFailed("not_found");
       const raw = current.raw as Record<string, unknown>;
-      if (Object.entries(data.before).some(([f, v]) => raw[f] !== v)) throw new ApplyFailed("stale");
+      // An amount means nothing without its currency: both must be as they were read out.
+      const money = "amountMinor" in data.before || "currency" in data.before ? data.shown : {};
+      if (Object.entries({ ...data.before, ...money }).some(([f, v]) => raw[f] !== v)) throw new ApplyFailed("stale");
       const parsed = dealInput.safeParse({ ...current.form, ...data.changes });
       if (!parsed.success) throw new ApplyFailed("invalid");
       const result = await updateDeal(data.id, actorId, parsed.data, String(raw.stageId), tx);

@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ProposalView } from "@/components/proposals/proposal-row";
-import { apiKey, company, deal, note, oauthGrant, oceanProposal, person, voiceChange } from "@/db/schema";
+import { apiKey, appConnection, company, deal, externalRef, note, oauthGrant, oceanProposal, person, piiToken, voiceChange } from "@/db/schema";
 import { type Link, peopleAround, recordIds } from "@/lib/api/people";
 import { stamp } from "@/lib/api/read";
 import { linkedRecord } from "@/lib/crm-read";
@@ -13,8 +13,10 @@ import type { NoteParent } from "@/lib/notes";
 import { findTokens, unmask, unmaskFor } from "@/lib/ocean/pii";
 import type { McpPrincipal } from "@/lib/ocean/mcp";
 import { type Actor, originOf } from "@/lib/origin";
+import { type Stays, staysWithout } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import { actorIsActive } from "@/lib/team";
+import { APP_NAMES } from "./receive";
 import { tokens } from "./tokens";
 
 /**
@@ -98,10 +100,20 @@ const nameOf = async (type: string, id: string) => (await linkedRecord({ personI
 const alike = async (kind: ProposalKind, values: Values) => (kind === "create_person" || kind === "create_company" ? await duplicates(kind === "create_person" ? "person" : "company", { ...values, name: values.name ?? "" }) : null);
 
 /** 017 (FR-025, FR-049): someone or a recording `app` sent was deleted there. */
-export type Erasure = { id: string; app: string; createdAt: Date; what: "person" | "recording"; name: string; href: string };
+export type Erasure = { id: string; app: string; createdAt: Date; what: "person" | "recording"; name: string; /** Other names they were sent with: only the address matched. */ sentAs: string[]; /** Titles that stay without them. */ stays: Stays; href: string };
 async function erasure(row: typeof oceanProposal.$inferSelect): Promise<Erasure> {
-  const common = { id: row.id, app: row.sourceName, createdAt: row.createdAt };
-  if (row.subjectType === "person") return { ...common, what: "person", name: (await nameOf("person", row.subjectId!)) ?? "", href: `/people/${row.subjectId}` };
+  const common = { id: row.id, app: row.sourceName, createdAt: row.createdAt, sentAs: [], stays: { titles: [], more: 0 } };
+  if (row.subjectType === "person") {
+    // Several apps, or several records of one, may have told of the same person: one decision answers all of them.
+    const told = await db
+      .select({ app: appConnection.app, name: sql<string | null>`${externalRef.status}->>'name'` })
+      .from(externalRef)
+      .innerJoin(appConnection, eq(appConnection.id, externalRef.connectionId))
+      .where(and(eq(externalRef.localType, "person"), eq(externalRef.localId, row.subjectId!), sql`${externalRef.status}->>'erasedBy' = 'remote'`));
+    const name = (await nameOf("person", row.subjectId!)) ?? "";
+    const apps = [...new Set([row.sourceName, ...told.map((l) => APP_NAMES[l.app])])];
+    return { ...common, app: apps.join(", "), what: "person", name, sentAs: [...new Set(told.flatMap((l) => (l.name && l.name.toLowerCase() !== name.toLowerCase() ? [l.name] : [])))], stays: await staysWithout(row.subjectId!), href: `/people/${row.subjectId}` };
+  }
   const [entry] = await db.select({ personId: note.personId, name: sql<string | null>`${note.received}->>'fileName'` }).from(note).where(eq(note.id, row.subjectId!));
   return { ...common, what: "recording", name: entry?.name ?? "", href: `/people/${entry?.personId}#note-${row.subjectId}` };
 }
@@ -217,6 +229,14 @@ export async function confirmProposal(memberId: string, input: ConfirmInput): Pr
         if (update && now.version !== input.version) return { ok: false, error: "record_changed" } as const;
       }
       const held = chosen && type ? ((await currentValues(tx, type, input.target, true))?.form ?? {}) : null;
+      // The records it links before the tokens, as a deletion takes them.
+      for (const [key, table] of [["person", person], ["company", company], ["deal", deal]] as const) {
+        const ids = [linkType === key ? linkId : "", key === "deal" ? "" : values[`${key}Id`]].filter((v) => z.uuid().safeParse(v).success);
+        if (ids.length) await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids)).orderBy(table.id).for("key share");
+      }
+      // Decoded before the transaction: a person deleted since took their tokens along, and their name must not come back.
+      const used = [...new Set(findTokens(Object.values(row.params.values ?? {}).join("\n")))];
+      if (used.length && (await tx.select({ token: piiToken.token }).from(piiToken).where(inArray(piiToken.token, used)).orderBy(piiToken.token).for("key share")).length < used.length) return { ok: false, error: "proposal_gone" } as const;
       // The second of two members finds it decided.
       const [mine] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.id, row.id), waiting())).for("update");
       if (!mine) return { ok: false, error: "proposal_gone" } as const;

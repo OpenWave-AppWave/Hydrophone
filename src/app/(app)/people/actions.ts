@@ -7,6 +7,7 @@ import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { queueAnalyses, type Subject } from "@/lib/queue";
 import { createPerson, deletePerson, updatePerson } from "@/lib/people";
+import { saveForm } from "@/lib/inline-edit";
 import { requireMember } from "@/lib/session";
 
 export type PersonFormState = { ok?: boolean; id?: string; name?: string; error?: string; errors?: Record<string, string>; existing?: { id: string; name: string } };
@@ -19,7 +20,7 @@ export async function savePersonAction(personId: string | null, form: FormData):
   const parsed = parseForm(personInput, form);
   const custom = parseCustom(await activeFields("person"), form, id.data ? await currentCustom("person", id.data) : {});
   if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
-  const result = await withoutQueryValues(id.data ? updatePerson(id.data, parsed.data, undefined, custom.values) : createPerson(user.id, parsed.data, undefined, custom.values));
+  const result = await withoutQueryValues(id.data ? saveForm(user.id, "person", id.data, form.get("version"), (tx) => updatePerson(id.data!, parsed.data, tx, custom.values)) : createPerson(user.id, parsed.data, undefined, custom.values));
   if (result.ok) {
     revalidatePath("/(app)", "layout");
     return { ok: true, id: result.id, name: fullName(parsed.data) };

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, appSetting, company, deal, liveSession, note, person, user, voiceProposal } from "@/db/schema";
+import { accountEvent, appSetting, company, deal, liveSession, note, oceanInbox, person, user, voiceProposal } from "@/db/schema";
 import { aiConfig } from "@/lib/ai/settings";
 import { AiError } from "@/lib/ai/providers";
 import { forgetTranscript, keyterms, MAX_TERMS, OPENROUTER_MAX_AUDIO, openRouterDiarizes, transcribe } from "@/lib/ai/transcribe";
@@ -46,8 +46,8 @@ export const voiceNoteByClientId = async (clientId: string) => (await db.select(
 
 /**
  * Stores the file and the note. Idempotent by the browser's `clientId`: a repeated upload (a lost answer, a second tab)
- * returns the first note and `created: false`. A parent deleted meanwhile puts the note into the Voice inbox; a
- * recording (012) never goes there: ParentGone, and its file is removed. A live note (011) is stored transcribed, with
+ * returns the first note and `created: false`. A company or deal deleted meanwhile puts the note into the Voice inbox; a
+ * note of a deleted person and a recording (012) never go there: ParentGone, and its file is removed. A live note (011) is stored transcribed, with
  * its proposals and the link from its live session, in the same transaction.
  */
 export async function createVoiceNote({ clientId, parent, authorId, audio, durationMs, recordedAt, live, notice }: VoiceUpload): Promise<{ id: string; created: boolean; live: boolean }> {
@@ -55,6 +55,11 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
   if (existing) {
     if ("temp" in audio) await dropTemp(audio.temp);
     return { id: existing.id, created: false, live: false };
+  }
+  // Deleted here while the device still held it (migration 0040): taken, so that the device lets go of it, and not saved.
+  if (await db.$count(oceanInbox, and(eq(oceanInbox.sourceId, clientId), eq(oceanInbox.eventId, "note_deleted")))) {
+    if ("temp" in audio) await dropTemp(audio.temp);
+    return { id: clientId, created: false, live: false };
   }
   // The device's clock is trusted only within reason: not in the future, not before the retention window.
   const now = Date.now();
@@ -101,7 +106,8 @@ export async function createVoiceNote({ clientId, parent, authorId, audio, durat
       return await insert(Boolean(parent), attach);
     } catch (error) {
       if (!parent || !isForeignKeyViolation(error)) throw error;
-      if (notice !== undefined) throw new ParentGone();
+      // A deleted person does not come back by a note that still waited on a device.
+      if (notice !== undefined || "personId" in parent) throw new ParentGone();
       return insert(false, attach);
     }
   };

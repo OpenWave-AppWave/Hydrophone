@@ -30,6 +30,7 @@ const columns = {
   dealTitle: deal.title,
   doneAt: task.doneAt,
   createdAt: task.createdAt,
+  updatedAt: task.updatedAt,
   custom: task.custom,
 };
 

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
+import { WhatStays } from "@/components/delete-record";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -19,7 +20,7 @@ import type { Erasure } from "@/lib/connect/proposals";
 import { dismissProposalAction, eraseHereAction } from "./actions";
 
 /** 017 (FR-025): what another app sent was deleted there: here too, or does it stay? */
-export function ErasureCard({ item: { id, app, what, name } }: { item: Erasure }) {
+export function ErasureCard({ item: { id, app, what, name, sentAs, stays } }: { item: Erasure }) {
   const t = useTranslations();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
@@ -31,6 +32,7 @@ export function ErasureCard({ item: { id, app, what, name } }: { item: Erasure }
   return (
     <>
       <p className="text-sm [overflow-wrap:anywhere]">{t(`confirm.erasure.${what}`, { app, name })}</p>
+      {sentAs.length > 0 && <p className="text-sm [overflow-wrap:anywhere]">{t("confirm.erasure.sentAs", { names: sentAs.join(", ") })}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -43,6 +45,7 @@ export function ErasureCard({ item: { id, app, what, name } }: { item: Erasure }
               <AlertDialogTitle>{t(what === "person" ? "people.deleteTitle" : "received.deleteTitle", { name })}</AlertDialogTitle>
               <AlertDialogDescription>{t(what === "person" ? "people.deleteBody" : "received.deleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
+            <WhatStays {...stays} />
             <AlertDialogFooter>
               <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={() => decide(eraseHereAction, t(what === "person" ? "people.deleted" : "received.deleted", { name }))}>

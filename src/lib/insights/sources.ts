@@ -217,7 +217,7 @@ export async function dueAnalyses(now = new Date()): Promise<string[]> {
 
 /**
  * FR-008: deleted notes (one, or all of a deleted record, or a reopened task's "done" entry) take what analyses said
- * from them: their output and unconfirmed next steps are cleared in the caller's transaction and they wait for a new
+ * from them: their output and next steps are cleared in the caller's transaction and they wait for a new
  * run (the caller queues it). The version moves on, so a run that read a note while it existed cannot store its
  * output. Confirmed tasks stay. `gone`: a deleted person or company, whose name an analysis of another record may repeat.
  */
@@ -229,6 +229,6 @@ export async function forgetSources(tx: Tx, noteIds: string[], gone?: string): P
     .where(and(eq(note.kind, "analysis"), or(sql`${note.insight}->'sources' ?| ${sql.param(noteIds)}::text[]`, gone ? sql`${note.insight}->'named' ? ${gone}::text` : undefined)))
     .returning({ id: note.id, dealId: note.dealId, personId: note.personId });
   if (!rows.length) return [];
-  await tx.delete(voiceProposal).where(and(inArray(voiceProposal.noteId, rows.map((r) => r.id)), eq(voiceProposal.status, "proposed")));
+  await tx.delete(voiceProposal).where(inArray(voiceProposal.noteId, rows.map((r) => r.id)));
   return rows.map((r) => (r.dealId ? { type: "deal", id: r.dealId } : { type: "person", id: r.personId! }));
 }

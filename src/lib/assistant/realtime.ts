@@ -114,12 +114,16 @@ const words = (text: string) => normalise(normalized(text)).split(" ").filter(Bo
 
 /**
  * FR-014: the spoken read-back matches the template when the word sequences are equal or differ by at most one word in
- * ten (Levenshtein on words; numbers may come out as digits or words). Case, punctuation and diacritics do not count.
+ * ten (Levenshtein on words). Case, punctuation and diacritics do not count. `values`: the names, dates and amounts the
+ * change is about: every word of them must be there, in order; one said another way is confirmed by a tap.
  */
-export function readBackMatches(spoken: string, expected: string) {
+export function readBackMatches(spoken: string, expected: string, values: string[] = []) {
   const a = words(spoken);
   const b = words(expected);
   if (!a.length || !b.length) return false;
+  const decisive = new Set(values.flatMap(words));
+  const told = (list: string[]) => list.filter((w) => decisive.has(w)).join(" ");
+  if (told(a) !== told(b)) return false;
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const row = [i];

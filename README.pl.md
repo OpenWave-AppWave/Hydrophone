@@ -221,8 +221,9 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   notatek. Nazwy firm i tytuły zadań są wysyłane zawsze.
 - Kwoty to liczby całkowite w najmniejszej jednostce waluty (`amountMinor`), daty są w ISO i w UTC, a listy kontynuuje
   `nextCursor`.
-- `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz. `PATCH` wymaga
-  odczytanej wcześniej `version`; `409` oznacza, że rekord zmienił się w międzyczasie.
+- `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz, a gdy to, co
+  utworzyło, usunięto, odpowie `409` `erased_here`. `PATCH` wymaga odczytanej wcześniej `version`; `409` oznacza, że
+  rekord zmienił się w międzyczasie.
 - Żeby śledzić zmiany, pytaj listę z `updatedSince` ustawionym na minutę przed początkiem poprzedniej rundy i pomijaj
   `id` z `version`, które już masz. Usuniętych rekordów na listach nie ma, a powiązanie z
   takim rekordem znika bez nowej `version`.

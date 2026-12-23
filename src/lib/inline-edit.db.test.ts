@@ -8,7 +8,7 @@ import { archiveField, createField, type FieldInput, saveCustomField } from "@/l
 import { db } from "@/lib/db";
 import { createDeal } from "@/lib/deals";
 import { currentValues } from "@/lib/extraction/context";
-import { type FieldInput as SaveInput, saveField, UNDO_MS, undoField } from "@/lib/inline-edit";
+import { type FieldInput as SaveInput, saveField, saveForm, UNDO_MS, undoField } from "@/lib/inline-edit";
 import { createPerson, deletePerson, updatePerson } from "@/lib/people";
 import { addStage, createPipeline, deleteStage } from "@/lib/pipelines";
 import { encryptSecret } from "@/lib/secrets";
@@ -260,6 +260,29 @@ describe("saveField", () => {
     await save("company", companyId, "city", { city: "Gdynia" });
     await deleteCompany(companyId);
     expect(await history(companyId)).toEqual([]);
+  });
+});
+
+describe("saveForm", () => {
+  it("refuses a form opened before somebody else's change, and leaves history of what it wrote", async () => {
+    const id = await newCompany({ city: "Gdańsk" });
+    const version = async () => (await db.select({ at: company.updatedAt }).from(company).where(eq(company.id, id)))[0].at.toISOString();
+    const opened = await version();
+    const values = { name: `Firma ${t}`, website: null, phone: "500 1", city: "Sopot" };
+    const save = (at: unknown, ok = true) => saveForm(me, "company", id, at, async (tx) => ((await updateCompany(id, values, tx)) && ok ? { ok: true } : { ok: false, error: "x" }) as { ok: boolean });
+    await updateCompany(id, { ...values, phone: "500 2", city: "Gdynia" });
+    for (const stale of [opened, null, ""]) expect(await save(stale)).toEqual({ ok: false, error: "record_newer" });
+    expect(await form("company", id)).toMatchObject({ city: "Gdynia", phone: "500 2" });
+    expect(await save(await version())).toEqual({ ok: true });
+    expect((await history(id)).map((h) => [h.field, h.before, h.after, h.actorId, h.source]).sort()).toEqual([["city", "Gdynia", "Sopot", me, "inline"], ["phone", "500 2", "500 1", me, "inline"]]);
+    expect(await saveForm(me, "company", randomUUID(), opened, async () => ({ ok: true }))).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("two saves of one form at once: one wins", async () => {
+    const id = await newPerson();
+    const [{ at }] = await db.select({ at: person.updatedAt }).from(person).where(eq(person.id, id));
+    const save = (title: string) => saveForm(me, "person", id, at.toISOString(), (tx) => updatePerson(id, { firstName: "Jan", lastName: null, email: null, phone: null, title, companyId: null }, tx));
+    expect((await Promise.all([save("A"), save("B")])).map((r) => r.ok).sort()).toEqual([false, true]);
   });
 });
 

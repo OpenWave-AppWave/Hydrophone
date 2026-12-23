@@ -13,6 +13,8 @@ import { allow } from "@/lib/rate-limit";
 import { type Facts, lookupRegistries, openFacts, refreshRegistry, sealFacts } from "@/lib/registry/lookup";
 import { confirmResearch, dismissResearch, startResearch, type WebState } from "@/lib/research/apply";
 import { gusKey } from "@/lib/research/settings";
+import { saveForm } from "@/lib/inline-edit";
+import type { Tx } from "@/lib/team";
 import { requireMember } from "@/lib/session";
 
 /** What "Fetch from registries" found, with the sealed token for the save. */
@@ -35,19 +37,18 @@ export async function saveCompanyAction(companyId: string | null, form: FormData
   if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
   const sealed = openFacts(String(form.get("registry") ?? ""), parsed.data.nip);
   // The unique index decides a NIP clash (two saves at once cannot slip past a check); read before the error loses its code.
+  const save = async (tx: Tx) => {
+    const done = id.data ? (await updateCompany(id.data, parsed.data, tx, custom.values)) && id.data : await createCompany(user.id, parsed.data, tx, custom.values);
+    if (!done) return { ok: false, error: "not_found" } as const;
+    if (sealed && parsed.data.nip) await writeRegistry(tx, done, parsed.data.nip, sealed, sealed.at);
+    return { ok: true, id: done } as const;
+  };
   const saved = await withoutQueryValues(
-    db
-      .transaction(async (tx) => {
-        const done = id.data ? (await updateCompany(id.data, parsed.data, tx, custom.values)) && id.data : await createCompany(user.id, parsed.data, tx, custom.values);
-        if (done && sealed && parsed.data.nip) await writeRegistry(tx, done, parsed.data.nip, sealed, sealed.at);
-        return done;
-      })
-      .catch((error: unknown) => nipTaken(error, parsed.data.nip)),
+    (id.data ? saveForm(user.id, "company", id.data, form.get("version"), save) : db.transaction(save)).catch(async (error: unknown) => ({ ok: false as const, ...(await nipTaken(error, parsed.data.nip)) })),
   );
-  if (typeof saved === "object") return saved.error === "nip_taken" ? { errors: { nip: "nip_taken" }, owner: saved.owner } : { error: saved.error };
-  if (!saved) return { error: "not_found" };
+  if (!saved.ok) return saved.error === "nip_taken" ? { errors: { nip: "nip_taken" }, owner: saved.owner } : { error: saved.error };
   revalidatePath("/(app)", "layout");
-  return { ok: true, id: saved, name: parsed.data.name };
+  return { ok: true, id: saved.id, name: parsed.data.name };
 }
 
 export async function deleteCompanyAction(companyId: string) {

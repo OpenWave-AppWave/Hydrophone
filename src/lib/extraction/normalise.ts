@@ -187,7 +187,9 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
         const options: Candidates[string]["options"] = [];
         for (const option of subject) {
           const current = await lookups.current(type, option.id);
-          if (current) options.push({ ...option, before: Object.fromEntries(Object.keys(values).map((f) => [f, current.form[f] ?? ""])) });
+          if (!current) continue;
+          options.push({ ...option, before: Object.fromEntries(Object.keys(values).map((f) => [f, current.form[f] ?? ""])) });
+          if (values.companyId !== undefined && current.form.companyId) labels[current.form.companyId] ??= context.records.find((r) => r.id === current.form.companyId)?.label ?? "";
         }
         candidates.target = { options };
       } else {
@@ -195,10 +197,18 @@ export async function normalise(answer: Answer, context: ExtractionContext, look
         const current = await lookups.current(type, targetId);
         if (!current) continue;
         // Only what really changes, compared as the form would store it.
+        const said = { ...values };
         for (const field of Object.keys(values)) {
           if (candidates[field]) continue;
           const parse = (v: string | undefined) => (REF_FIELDS.has(field) ? v : shape[field].safeParse(v ?? "").data);
           if (same(parse(values[field]), parse(current.form[field]))) delete values[field];
+        }
+        // An amount and its currency are one value: shown and changed together, or not at all.
+        for (const [key, value] of Object.entries(said)) {
+          if (!key.endsWith(":currency")) continue;
+          const amount = key.slice(0, -":currency".length);
+          if (dropped.includes(amount)) delete values[key];
+          else if (amount in values || key in values) Object.assign(values, { [amount]: said[amount], [key]: value });
         }
         payload.before = Object.fromEntries(Object.keys(values).map((f) => [f, current.form[f] ?? ""]));
         const before = payload.before.companyId;

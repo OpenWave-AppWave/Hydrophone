@@ -32,6 +32,7 @@ import { freeBytes } from "@/lib/recordings";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { failResearch, runResearch } from "@/lib/research/run";
 import { sendDueReminders, sendSummaryPushes, sendTimedPushes } from "@/lib/task-reminders";
+import { safely } from "@/worker/safely";
 import { cleanupRecordings, resumeExtractions, resumeTranscriptions, transcribeVoiceNote } from "@/lib/voice-notes";
 
 // Background work (transcription, AI extraction, reminders) runs here, in the same image as the web app.
@@ -48,59 +49,59 @@ await boss.start();
 // so a worker that was down at 7:00 still sends that day's on start). One run at a time, at most one more waiting.
 await boss.createQueue("task-reminders", { policy: "stately", expireInSeconds: 600 });
 await boss.schedule("task-reminders", "*/15 * * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("task-reminders", async () => {
+await boss.work("task-reminders", safely(async () => {
   const s = await withoutQueryValues(sendDueReminders());
   if (s.sent || s.failed) console.log(`task-reminders: ${s.sent} sent, ${s.failed} failed`);
   const p = await withoutQueryValues(sendSummaryPushes());
   if (p.sent || p.failed) console.log(`push summaries: ${p.sent} sent, ${p.failed} failed`);
-});
+}));
 await boss.send("task-reminders");
 
 // Every minute: timed task reminders by push (010), once per task, assignee and due moment.
 await boss.createQueue("push-reminders", { policy: "stately", expireInSeconds: 120 });
 await boss.schedule("push-reminders", "* * * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("push-reminders", async () => {
+await boss.work("push-reminders", safely(async () => {
   const s = await withoutQueryValues(sendTimedPushes());
   if (s.sent || s.failed) console.log(`push-reminders: ${s.sent} sent, ${s.failed} failed`);
-});
+}));
 
 // Voice notes: two transcriptions at a time per worker (SR-003). Job data is only the note id; the job logs codes only.
 await boss.createQueue(TRANSCRIBE_QUEUE, TRANSCRIBE_OPTIONS);
 await boss.createQueue(EXTRACT_QUEUE, EXTRACT_OPTIONS);
-await boss.work<{ noteId: string }>(TRANSCRIBE_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+await boss.work<{ noteId: string }>(TRANSCRIBE_QUEUE, { localConcurrency: 2 }, safely(async ([job]) => {
   const outcome = await withoutQueryValues(transcribeVoiceNote(job.data.noteId));
   if (outcome === "done") await queueExtraction(job.data.noteId, boss);
   else if (outcome !== "skipped") console.log(`transcribe: ${outcome}`);
-});
+}));
 // Proposed CRM changes from a transcript (006): the job logs its outcome and cost (a number), never content.
-await boss.work<{ noteId: string }>(EXTRACT_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+await boss.work<{ noteId: string }>(EXTRACT_QUEUE, { localConcurrency: 2 }, safely(async ([job]) => {
   const { outcome, cost } = await withoutQueryValues(extractVoiceNote(job.data.noteId, job.retryCount < EXTRACT_OPTIONS.retryLimit));
   if (outcome !== "skipped") console.log(`extract: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
-});
+}));
 // 012: recordings of whole conversations, diarized, up to 2 hours of audio: one at a time per worker (SR-008).
 await boss.createQueue(CONVERSATION_QUEUE, CONVERSATION_OPTIONS);
-await boss.work<{ noteId: string }>(CONVERSATION_QUEUE, { localConcurrency: 1 }, async ([job]) => {
+await boss.work<{ noteId: string }>(CONVERSATION_QUEUE, { localConcurrency: 1 }, safely(async ([job]) => {
   const outcome = await withoutQueryValues(transcribeVoiceNote(job.data.noteId));
   if (outcome !== "skipped") console.log(`transcribe-conversation: ${outcome}`);
-});
+}));
 // 012: analyses of deals and people; one per record at a time (stately key). Logs the outcome and cost, never content.
 await boss.createQueue(INSIGHT_QUEUE, INSIGHT_OPTIONS);
-await boss.work<{ subject: Subject; trigger?: "manual" | "auto" }>(INSIGHT_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+await boss.work<{ subject: Subject; trigger?: "manual" | "auto" }>(INSIGHT_QUEUE, { localConcurrency: 2 }, safely(async ([job]) => {
   const { outcome, cost } = await withoutQueryValues(analyse(job.data.subject, { trigger: job.data.trigger, canRetry: job.retryCount < INSIGHT_OPTIONS.retryLimit }));
   if (outcome !== "skipped") console.log(`insight: ${outcome}${cost === undefined ? "" : `, cost ${cost}`}`);
-});
+}));
 // Every minute: open deals whose notes have been quiet for 3 minutes and are not yet analysed (FR-006), at most 20.
 await boss.createQueue("insights-sweep", { policy: "stately", expireInSeconds: 120 });
 await boss.schedule("insights-sweep", "* * * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("insights-sweep", async () => {
+await boss.work("insights-sweep", safely(async () => {
   const due = await withoutQueryValues(dueAnalyses());
   for (const id of due) await queueAnalysis({ type: "deal", id }, { trigger: "auto", client: boss });
   if (due.length) console.log(`insights-sweep: ${due.length} queued`);
-});
+}));
 
 // Company research, the web part (013): logs the outcome code and cost only, never names, URLs or excerpts (SR-014).
 await boss.createQueue(RESEARCH_QUEUE, RESEARCH_OPTIONS);
-await boss.work<{ researchId: string }>(RESEARCH_QUEUE, { localConcurrency: 2 }, async ([job]) => {
+await boss.work<{ researchId: string }>(RESEARCH_QUEUE, { localConcurrency: 2 }, safely(async ([job]) => {
   const canRetry = job.retryCount < RESEARCH_OPTIONS.retryLimit;
   try {
     const { outcome, error, cost } = await withoutQueryValues(runResearch(job.data.researchId, canRetry));
@@ -110,7 +111,7 @@ await boss.work<{ researchId: string }>(RESEARCH_QUEUE, { localConcurrency: 2 },
     if (!canRetry) await withoutQueryValues(failResearch(job.data.researchId, "worker"));
     throw error;
   }
-});
+}));
 const queueUntranscribed = async () => {
   await queueTranscription(await withoutQueryValues(resumeTranscriptions()), boss);
   for (const id of await withoutQueryValues(resumeExtractions())) await queueExtraction(id, boss);
@@ -121,24 +122,24 @@ await queueUntranscribed();
 // Every minute: how sent deals are doing, and what was deleted here, for the app each came from (017). Counts only.
 await boss.createQueue("ocean-outbox", { policy: "stately", expireInSeconds: 600 });
 await boss.schedule("ocean-outbox", "* * * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("ocean-outbox", async () => {
+await boss.work("ocean-outbox", safely(async () => {
   const sent = await withoutQueryValues(deliverEvents());
   if (sent) console.log(`ocean-outbox: ${sent} tried`);
-});
+}));
 
 // Every minute: recordings the other apps sent (017), fetched in parts for at most ten minutes at a time. Counts only.
 await boss.createQueue("ocean-files", { policy: "stately", expireInSeconds: 900 });
 await boss.schedule("ocean-files", "* * * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("ocean-files", async () => {
+await boss.work("ocean-files", safely(async () => {
   const { ready, failed } = await withoutQueryValues(downloadRecordings());
   if (ready || failed) console.log(`ocean-files: ${ready} ready, ${failed} failed`);
-});
+}));
 console.log(`recordings volume: ${await freeBytes()} bytes free`);
 
 // Daily at 03:30 Warsaw: audio past the retention setting and files without a note are deleted.
 await boss.createQueue("recordings-cleanup", { policy: "stately", expireInSeconds: 3600 });
 await boss.schedule("recordings-cleanup", "30 3 * * *", null, { tz: "Europe/Warsaw" });
-await boss.work("recordings-cleanup", async () => {
+await boss.work("recordings-cleanup", safely(async () => {
   const { expired, stray } = await withoutQueryValues(cleanupRecordings());
   console.log(`recordings-cleanup: ${expired} expired, ${stray} without a note`);
   console.log(`live-sessions-cleanup: ${await withoutQueryValues(cleanupLiveSessions())} deleted`);
@@ -149,7 +150,7 @@ await boss.work("recordings-cleanup", async () => {
   await withoutQueryValues(cleanUpOauth());
   await expireProposals();
   await queueUntranscribed();
-});
+}));
 console.log("worker ready");
 
 // Heartbeat for the container healthcheck (compose.yaml): rewritten every 30 s while the database answers.

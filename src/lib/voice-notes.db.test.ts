@@ -43,7 +43,7 @@ let actor = "";
 let personId = "";
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, ...randomBytes(64)]);
 const audio = { bytes: WEBM, mime: "audio/webm" as const, ext: "webm" };
-const upload = (parent: { personId: string } | null = null) => createVoiceNote({ clientId: randomUUID(), parent, authorId: actor, audio, durationMs: 4_000 });
+const upload = (parent: Parameters<typeof createVoiceNote>[0]["parent"] = null) => createVoiceNote({ clientId: randomUUID(), parent, authorId: actor, audio, durationMs: 4_000 });
 const files = () => readdir(dir);
 const row = async (id: string) => (await db.select().from(note).where(eq(note.id, id)))[0];
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -88,7 +88,7 @@ describe("voice notes", () => {
     expect(await voiceAudio(first.id)).toEqual({ path: `${first.id}.webm`, mime: "audio/webm" });
   });
 
-  it("a note without a record waits in the inbox until assigned; a deleted record sends it there too", async () => {
+  it("a note without a record waits in the inbox until assigned; a deleted company sends it there too, a deleted person refuses it", async () => {
     const { id } = await upload();
     expect((await voiceInbox()).map((n) => n.id)).toContain(id);
     expect(await assignVoiceNote(id, { personId: randomUUID() })).toBe(false);
@@ -98,7 +98,8 @@ describe("voice notes", () => {
     // Assigned once: not moved again from here.
     expect(await assignVoiceNote(id, { personId })).toBe(false);
 
-    const gone = await upload({ personId: randomUUID() });
+    await expect(upload({ personId: randomUUID() })).rejects.toBeInstanceOf(ParentGone);
+    const gone = await upload({ companyId: randomUUID() });
     expect(gone.created).toBe(true);
     expect(await row(gone.id)).toMatchObject({ personId: null, companyId: null, dealId: null });
     // A typed note still needs exactly one record.
@@ -133,6 +134,13 @@ describe("voice notes", () => {
     expect(await files()).not.toContain(`${id}.webm`);
     expect(await row(id)).toBeUndefined();
     expect(await deleteVoiceNote(id)).toBeNull();
+    // The device that never got the answer sends it again: taken, and not brought back.
+    const clientId = randomUUID();
+    const send = () => createVoiceNote({ clientId, parent: { personId }, authorId: actor, audio, durationMs: 1_000 });
+    const first = await send();
+    await deleteVoiceNote(first.id);
+    expect(await send()).toEqual({ id: clientId, created: false, live: false });
+    expect(await db.$count(note, eq(note.clientId, clientId))).toBe(0);
   });
 });
 

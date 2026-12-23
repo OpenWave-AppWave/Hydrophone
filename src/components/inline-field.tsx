@@ -105,14 +105,17 @@ export function InlineField({
     setPrev(loaded);
     setBase(loaded);
   }
-  const baseRef = useRef(base);
-  useEffect(() => {
-    baseRef.current = base;
-  }, [base]);
+  // The value the open editor's draft was made from: it is what a save replaces, also when a refresh brought a newer one.
+  const from = useRef(base);
+  // The tab's last save of this field: a save queued behind it replaces what that one stored.
+  const last = useRef<{ from: Values; to: Values } | null>(null);
+  const conflict = useRef(false);
   // Numbers and amounts show the locale's decimal sign; the server takes either.
   const decimalKind = kind === "number" || kind === "money";
   const local = (v: Values) => (decimalKind ? { ...v, [keys[0]]: v[keys[0]].replace(".", decimal) } : v);
   const [open, setOpen] = useState(false);
+  // A reopened editor leaves the focus where the member is now.
+  const [quiet, setQuiet] = useState(false);
   const [draft, setDraft] = useState<Values>(() => local(loaded));
   const [problem, setProblem] = useState<Problem | null>(null);
   const [shown, setShown] = useOptimistic<string | null>(null);
@@ -150,6 +153,9 @@ export function InlineField({
   };
 
   const begin = () => {
+    from.current = base;
+    conflict.current = false;
+    setQuiet(false);
     setDraft(local(base));
     setProblem(null);
     editing.current = true;
@@ -157,12 +163,14 @@ export function InlineField({
   };
   const cancel = () => {
     editing.current = false;
+    conflict.current = false;
     setProblem(null);
     setOpen(false);
   };
 
   /** Saves in order with the tab's other saves of this field; `reopen`: the editor comes back on failure. */
-  const send = (value: Values, optimistic: string, reopen: boolean) =>
+  const send = (value: Values, optimistic: string, reopen: boolean) => {
+    const made = from.current;
     startTransition(async () => {
       setShown(optimistic);
       const before = queue.current;
@@ -172,14 +180,14 @@ export function InlineField({
       try {
         let answer: InlineSaveAnswer;
         try {
-          answer = await save(baseRef.current, value);
+          answer = await save(last.current?.from === made ? last.current.to : made, value);
         } catch {
           answer = { ok: false, error: "generic" };
         }
         if (answer.ok) {
           setProblem(null);
           setBase(answer.values);
-          baseRef.current = answer.values;
+          last.current = { from: made, to: answer.values };
           const token = answer.undo;
           if (token) toast({ title: t("inline.saved", { field: label }), undo: () => runUndo(token) });
           return;
@@ -187,11 +195,14 @@ export function InlineField({
         if (answer.error === "not_found") return toast({ variant: "error", title: t("errors.not_found") });
         if (answer.error === "stale" && "current" in answer) {
           setBase(answer.current.values);
-          baseRef.current = answer.current.values;
+          from.current = answer.current.values;
+          conflict.current = true;
           setProblem({ conflict: answer.current.text });
         } else setProblem({ code: answer.error, existing: "existing" in answer ? answer.existing : undefined });
         if (!reopen) return;
-        // The editor reopens with what the member typed.
+        // The editor reopens with what the member typed, without taking the focus from where they are now.
+        const at = document.activeElement;
+        setQuiet(Boolean(at && at !== document.body && !root.current?.contains(at)));
         setDraft(value);
         editing.current = true;
         setOpen(true);
@@ -199,6 +210,7 @@ export function InlineField({
         turn.resolve();
       }
     });
+  };
 
   const commit = (value: Values, focusBack: boolean, pickedLabel?: string) => {
     editing.current = false;
@@ -208,7 +220,8 @@ export function InlineField({
     if (!focusBack) hadFocus.current = false;
     setOpen(false);
     // FR-009: nothing changed, nothing sent.
-    if (same(canonical, base) && same(base, canonical)) return setProblem(null);
+    if (same(canonical, from.current) && same(from.current, canonical)) return setProblem(null);
+    conflict.current = false;
     send(value, pickedLabel ?? (textOf(normal) || t("inline.empty")), true);
   };
 
@@ -233,7 +246,9 @@ export function InlineField({
   // A Select's list and a DateField's calendar live in a portal: their keys and focus belong to them, not to the editor.
   const inList = (el: EventTarget | null) => el instanceof Element && el.closest('[data-slot="select-content"], [data-slot="popover-content"]') !== null;
   // The editor's first control (a Select's button, a DateField's text) takes the focus when it opens (stable, so it runs once per mount).
-  const focusFirst = useCallback((el: HTMLElement | null) => el?.querySelector<HTMLElement>('input:not([type="hidden"]), button')?.focus(), []);
+  const focusFirst = useCallback((el: HTMLElement | null) => {
+    if (el && !quiet) el.querySelector<HTMLElement>('input:not([type="hidden"]), button')?.focus();
+  }, [quiet]);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.defaultPrevented || inList(e.target)) return;
     if (e.key === "Escape") {
@@ -266,6 +281,8 @@ export function InlineField({
   };
   const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
     if (!editing.current || root.current?.contains(e.relatedTarget as Node | null) || inList(e.relatedTarget)) return;
+    // The other value was just shown: replacing it takes Enter, not a click elsewhere.
+    if (conflict.current) return;
     commit(draft, false);
   };
 
@@ -286,7 +303,7 @@ export function InlineField({
           </div>
         );
       case "multiline":
-        return <textarea autoFocus aria-label={label} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-base outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm", control)} />;
+        return <textarea autoFocus={!quiet} aria-label={label} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-base outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm", control)} />;
       case "due":
         return (
           <div ref={focusFirst} className="flex flex-wrap gap-2">
@@ -297,7 +314,7 @@ export function InlineField({
       case "money":
         return (
           <div className="flex gap-2">
-            <Input autoFocus type="text" inputMode="decimal" aria-label={label} value={draft[k]} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-w-0 flex-1 tabular-nums", control)} />
+            <Input autoFocus={!quiet} type="text" inputMode="decimal" aria-label={label} value={draft[k]} onChange={(e) => set(k, e.target.value)} {...common} className={cn("min-w-0 flex-1 tabular-nums", control)} />
             <Select aria-label={keyLabels?.[keys[1]] ?? label} value={draft[keys[1]]} onValueChange={(v) => set(keys[1], v)} options={currencies.map((c) => ({ value: c, label: c }))} className={cn("w-24", TOUCH)} />
           </div>
         );
@@ -325,7 +342,7 @@ export function InlineField({
               <label key={o.value} className={cn("flex items-center gap-2 text-sm", TOUCH)}>
                 <input
                   type="checkbox"
-                  autoFocus={i === 0}
+                  autoFocus={i === 0 && !quiet}
                   checked={chosen.has(o.value)}
                   onChange={(e) => {
                     const next = new Set(chosen);
@@ -348,11 +365,11 @@ export function InlineField({
           return (
             <div className="flex flex-wrap gap-2">
               {keys.map((key, i) => (
-                <Input key={key} autoFocus={i === 0} type="text" aria-label={keyLabels?.[key] ?? label} value={draft[key]} maxLength={max} onChange={(e) => set(key, e.target.value)} {...common} className={cn("min-w-0 flex-1", control)} />
+                <Input key={key} autoFocus={i === 0 && !quiet} type="text" aria-label={keyLabels?.[key] ?? label} value={draft[key]} maxLength={max} onChange={(e) => set(key, e.target.value)} {...common} className={cn("min-w-0 flex-1", control)} />
               ))}
             </div>
           );
-        return <Input autoFocus aria-label={label} type={INPUT[kind]?.type} inputMode={INPUT[kind]?.inputMode} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn(kind === "number" && "tabular-nums", control)} />;
+        return <Input autoFocus={!quiet} aria-label={label} type={INPUT[kind]?.type} inputMode={INPUT[kind]?.inputMode} value={draft[k]} maxLength={max} onChange={(e) => set(k, e.target.value)} {...common} className={cn(kind === "number" && "tabular-nums", control)} />;
     }
   };
 
@@ -399,7 +416,11 @@ export function InlineField({
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             checked={checked}
-            onChange={(e) => send({ [k]: e.target.checked ? "true" : "" }, e.target.checked ? "true" : "", false)}
+            onChange={(e) => {
+              // No editor was opened: what it replaces is what is shown now, or what the save before it stored.
+              if (!pending) from.current = base;
+              send({ [k]: e.target.checked ? "true" : "" }, e.target.checked ? "true" : "", false);
+            }}
             className="size-4 cursor-pointer accent-[var(--brand-ink)]"
           />
         </label>

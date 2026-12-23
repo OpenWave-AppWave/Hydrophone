@@ -10,6 +10,7 @@ import { createDeal, deleteDeal, moveDeal, type MoveUndo, updateDeal } from "@/l
 import { SEARCH_MAX, SEARCH_MIN } from "@/lib/extraction/read";
 import { searchPeople } from "@/lib/people";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { saveForm } from "@/lib/inline-edit";
 import { requireMember } from "@/lib/session";
 
 export type DealFormState = { ok?: boolean; id?: string; name?: string; error?: string; errors?: Record<string, string> };
@@ -39,7 +40,7 @@ export async function saveDealAction(dealId: string | null, form: FormData): Pro
   const loaded = z.uuid().safeParse(form.get("loadedStageId"));
   if (id.data && !loaded.success) return { error: "changed" };
   const result = await withoutQueryValues(
-    id.data && loaded.success ? updateDeal(id.data, user.id, parsed.data, loaded.data, undefined, custom.values) : createDeal(user.id, parsed.data, undefined, custom.values),
+    id.data && loaded.success ? saveForm(user.id, "deal", id.data, form.get("version"), (tx) => updateDeal(id.data!, user.id, parsed.data, loaded.data, tx, custom.values), parsed.data.stageId) : createDeal(user.id, parsed.data, undefined, custom.values),
   );
   if (!result.ok) return FIELD_OF[result.error] ? { errors: { [FIELD_OF[result.error]]: result.error } } : { error: result.error };
   refresh();

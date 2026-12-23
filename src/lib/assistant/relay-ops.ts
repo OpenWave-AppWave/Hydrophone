@@ -6,6 +6,7 @@ import type { AssistantEvent } from "@/lib/assistant/events";
 import { callTool, MAX_TOOL_CALLS, matchTurn, say, translator } from "@/lib/assistant/loop";
 import { systemPrompt } from "@/lib/assistant/prompt";
 import { COST_CAP_USD, type FallbackReason, REALTIME_RULES, REALTIME_VOICE_CONFIRM, readBackMatches, type RelayAnswer, type RelayOp, realtimeTools } from "@/lib/assistant/realtime";
+import { formatValue } from "@/lib/assistant/events";
 import { split } from "@/lib/assistant/sentences";
 import { TOOL_DEFINITIONS, toolMessage } from "@/lib/assistant/tools";
 import { db, withoutQueryValues } from "@/lib/db";
@@ -116,7 +117,7 @@ export async function reply(state: ConversationState, memberId: string, { text, 
 export function heard(state: ConversationState, memberId: string, { pendingId, transcript }: Op<"heard">, now = Date.now()): Answer<"heard"> {
   const pending = pendingFor(state.id, memberId, now);
   if (!pending || pending.id !== pendingId) return { voice: false, events: [] };
-  if (REALTIME_VOICE_CONFIRM && !pending.requiresTap && readBackMatches(transcript, pending.readback)) {
+  if (REALTIME_VOICE_CONFIRM && !pending.requiresTap && readBackMatches(transcript, pending.readback, pending.rows.flatMap((r) => [r.record, r.after ? formatValue(r.after, state.locale) : ""]))) {
     markHeard(state.id, memberId, pendingId, now);
     return { voice: true, events: [] };
   }

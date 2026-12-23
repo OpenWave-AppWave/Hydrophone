@@ -741,10 +741,11 @@ export function useConversation() {
     window.clearTimeout(s.reopen);
     s.listen?.gate(false);
     setLevel(0);
-    reportHeard();
+    // A read-back cut short is not heard: that change takes a tap. With speech switched off the card is read instead.
+    if (s.pending && s.speakOn) s.heardSent = s.pending.id;
     if (s.endAfterSpeech) return end(s.endAfterSpeech);
     go(resting());
-  }, [end, go, reportHeard, resting, setLevel]);
+  }, [end, go, resting, setLevel]);
 
   const toggleSpeak = useCallback(() => {
     const s = r.current;
