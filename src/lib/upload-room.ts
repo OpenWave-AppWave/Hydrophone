@@ -27,8 +27,9 @@ export function reserveRoom(memberId: string, kind: Kind, bytes: number) {
   streaming += bytes;
   add(onTheWay, key, bytes);
   const today = () => {
-    if (day !== warsawToday()) accepted.clear();
-    day = warsawToday();
+    const now = warsawToday(new Date());
+    if (day !== now) accepted.clear();
+    day = now;
     return accepted;
   };
   return {
