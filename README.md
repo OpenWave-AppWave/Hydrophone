@@ -215,8 +215,9 @@ curl -H "Authorization: Bearer ocn_hydrophone_…" "https://crm.example.com/api/
   Company names and task titles are always sent.
 - Amounts are whole numbers in the currency's smallest unit (`amountMinor`), dates are ISO in UTC, lists continue with
   `nextCursor`.
-- `POST` needs an `Idempotency-Key` header: the same request sent again applies once. `PATCH` needs the `version` you
-  read; `409` means the record changed meanwhile.
+- `POST` needs an `Idempotency-Key` header: the same request sent again applies once, and answers `409`
+  `erased_here` when what it created was deleted since. `PATCH` needs the `version` you read; `409` means the record
+  changed meanwhile.
 - To follow changes, ask a list with `updatedSince` set to a minute before your previous round began, and skip an `id`
   and `version` you already have. Deleted records are not listed, and a link to one
   disappears without a new `version`.
