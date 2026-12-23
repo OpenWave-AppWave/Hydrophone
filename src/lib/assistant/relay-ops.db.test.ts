@@ -2,13 +2,14 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/assistant/[id]/relay/route";
-import { assistantConversation, task, voiceChange } from "@/db/schema";
+import { assistantConversation, session, task, voiceChange } from "@/db/schema";
 import { forgetAll, noteForModel, openConversation } from "@/lib/assistant/conversations";
 import { COST_CAP_USD } from "@/lib/assistant/realtime";
 import { signRelayRequest } from "@/lib/assistant/relay-auth";
 import { fallback, heard, recordFallback, reply, start, TAP_NOTES, tool, turn } from "@/lib/assistant/relay-ops";
 import { db } from "@/lib/db";
-import { createMember } from "@/lib/team";
+import { createMember, deactivateMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 vi.stubEnv("ENCRYPTION_KEYS", process.env.ENCRYPTION_KEYS ?? `k1:${Buffer.alloc(32, 7).toString("base64")}`);
 const t = randomBytes(3).toString("hex");
@@ -23,7 +24,7 @@ async function member(label: string) {
 /** A realtime conversation in memory with its row, as the open route makes it. */
 async function conversation(memberId = me, engine: "realtime" | "cascaded" = "realtime") {
   const [row] = await db.insert(assistantConversation).values({ memberId, mode: "voice", engine }).returning({ id: assistantConversation.id });
-  return openConversation({ id: row.id, memberId, memberName: "Jan Testowy", locale: "pl", mode: "voice", liveSessionId: null, page: null, turnsLeft: 100, engine });
+  return openConversation({ id: row.id, memberId, memberName: "Jan Testowy", locale: "pl", mode: "voice", liveSessionId: null, page: null, turnsLeft: 100, engine, sessionId: (await signedIn(memberId)).sessionId });
 }
 const toolOp = (name: string, args: unknown) => ({ op: "tool" as const, memberId: me, seq: 1, callId: "call_1", name, arguments: JSON.stringify(args) });
 const title = () => `Zadzwonić do Kowalskiego ${randomBytes(3).toString("hex")}`;
@@ -200,5 +201,21 @@ describe("internal route (SR-001)", () => {
     // After a fallback neither.
     expect((await call(state.id, { op: "fallback", memberId: me, seq: 11, reason: "stalled", retryText: null })).status).toBe(200);
     expect((await call(state.id, { op: "start", memberId: me, seq: 12 })).status).toBe(404);
+  });
+
+  it("ends with the access: a change waiting for a spoken yes is not written after the session or the member is gone", async () => {
+    const gone = await member("gone");
+    for (const end of [(id: string) => db.delete(session).where(eq(session.id, id)), () => deactivateMember(me, gone)]) {
+      const state = await conversation(gone);
+      expect((await call(state.id, { op: "start", memberId: gone, seq: 1 })).status).toBe(200);
+      const name = title();
+      const args = JSON.stringify({ title: name, due: "2026-12-24", dueTime: "10:00" });
+      const { readBack } = await (await call(state.id, { op: "tool", memberId: gone, seq: 2, callId: "call_1", name: "propose_create_task", arguments: args })).json();
+      expect(readBack).toBeTruthy();
+      await end(state.sessionId as string);
+      expect((await call(state.id, { op: "turn", memberId: gone, seq: 3, text: "Tak" })).status).toBe(404);
+      expect(state.turn).toBe(0);
+      expect(await taskRows(name)).toEqual([]);
+    }
   });
 });

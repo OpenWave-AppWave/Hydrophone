@@ -173,13 +173,31 @@ test("US5: a password change elsewhere detaches the device; signing in again re-
   await other.getByLabel("New password", { exact: true }).fill(password);
   await other.getByLabel("Repeat new password").fill(password);
   await other.getByRole("button", { name: "Change password" }).click();
-  await expect(other.getByText("Password changed. Your other sessions have ended.")).toBeVisible();
+  await expect(other.getByText("Password changed. Your other sessions and open invites have ended.")).toBeVisible();
   await other.context().close();
   const detached = () => sql(`select session_id is null from push_subscription where endpoint = '${endpoint(id)}';`).trim();
   expect(detached()).toBe("t");
 
   await signIn(page, { email: member.email, password });
   await expect.poll(detached).toBe("f");
+  expect(await stubState(page)).toEqual({ subscribed: true, unsubscribed: false });
+});
+
+test("US5: the browser that changes the password keeps its reminders", async ({ page }) => {
+  const { id } = await stub(page);
+  const member = pushMember("push-own");
+  await signIn(page, member);
+  await turnOn(page);
+  const session = () => sql(`select coalesce(session_id, '') from push_subscription where endpoint = '${endpoint(id)}';`).trim();
+  const before = session();
+  const password = `e2e-new-${tag()}${tag()}${tag()}`;
+  await page.getByLabel("Current password").fill(member.password);
+  await page.getByLabel("New password", { exact: true }).fill(password);
+  await page.getByLabel("Repeat new password").fill(password);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed.")).toBeVisible();
+  await expect.poll(session).toMatch(/.+/);
+  expect(session()).not.toBe(before);
   expect(await stubState(page)).toEqual({ subscribed: true, unsubscribed: false });
 });
 

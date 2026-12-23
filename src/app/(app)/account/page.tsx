@@ -7,6 +7,7 @@ import { activeKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { workingGrants } from "@/lib/oauth-grants";
 import { requireMember } from "@/lib/session";
+import { smtpStatus } from "@/lib/system-mail";
 import { publicPushKey } from "@/lib/push/send";
 import { LeadTimeSelect, PasswordForm, PreferenceToggle, ProfileForm, PushDevice } from "./account-forms";
 
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
-  const [publicKey, keys, assistants] = await Promise.all([publicPushKey(), withoutQueryValues(activeKeys(user.id)), withoutQueryValues(workingGrants(user.id))]);
+  const [mail, publicKey, keys, assistants] = await Promise.all([smtpStatus(), publicPushKey(), withoutQueryValues(activeKeys(user.id)), withoutQueryValues(workingGrants(user.id))]);
   return (
     <div className="grid w-full max-w-work gap-6">
       <PageHeader title={t("account.title")} />
@@ -30,7 +31,13 @@ export default async function AccountPage() {
         <h2 id="password-title" className="text-base font-medium">
           {t("account.passwordTitle")}
         </h2>
-        <PasswordForm />
+        <PasswordForm publicKey={publicKey} />
+        {/* The mail server this member answered for stopped with the old password. */}
+        {mail && !mail.trusted && mail.updatedById === user.id && (
+          <p role="status" className="text-sm">
+            {t.rich("account.mailWaits", { link: (chunks) => <Link href="/integrations#mail" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link> })}
+          </p>
+        )}
         {keys + assistants > 0 && (
           <p className="text-sm text-text-secondary">
             {t.rich("account.workingKeys", { keys, assistants, link: (chunks) => <Link href="/integrations#api-title" className="font-medium text-brand-ink underline-offset-4 hover:underline">{chunks}</Link> })}

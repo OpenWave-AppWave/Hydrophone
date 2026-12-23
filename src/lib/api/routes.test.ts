@@ -41,7 +41,7 @@ describe("/api/v1", () => {
     const ALLOWED: Record<string, string[]> = {
       "@/db/schema": ["accountEvent", "apiKey", "appConnection", "company", "CONNECTED_APPS", "connectionCode", "customField", "deal", "dealStageChange", "externalRef", "note", "NOTE_KINDS", "oauthGrant", "oceanInbox", "oceanOutbox", "oceanProposal", "ORIGIN_KINDS", "person", "piiToken", "piiTokenRef", "pipelineStage", "RECEIVED_KINDS", "session", "task", "user", "VAT_STATUSES", "voiceChange"],
       "@/lib/db": ["db", "withoutQueryValues"],
-      "@/lib/team": ["actorIsActive", "isUniqueViolation"],
+      "@/lib/team": ["actorIsActive", "isUniqueViolation", "stillSignedIn"],
       // The assistants members signed in: only whose token it is, never ending or making one.
       "@/lib/oauth-grants": ["authenticateGrant", "oauthPossible", "origin"],
       // Other apps are reached only at public addresses.

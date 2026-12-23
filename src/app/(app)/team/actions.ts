@@ -7,17 +7,17 @@ import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { sendSystemMail } from "@/lib/system-mail";
-import { createInvite, deactivateMember, reactivateMember, revokeInvite, setTemporaryPassword } from "@/lib/team";
+import { createInvite, deactivateMember, provePassword, reactivateMember, type Result, revokeInvite, setTemporaryPassword, stillProven, stillSignedIn, type Tx } from "@/lib/team";
 
 export type InviteState = { error?: string; email?: string; link?: string; expiresAt?: string; mailed?: boolean; mailError?: string };
 
 const memberId = z.string().min(1).max(100);
 
 export async function createInviteAction(_state: InviteState, form: FormData): Promise<InviteState> {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const email = z.email().max(254).safeParse(String(form.get("email") ?? "").trim());
   if (!email.success) return { error: "invalid_email" };
-  const result = await withoutQueryValues(createInvite(user.id, email.data));
+  const result = await withoutQueryValues(createInvite(user.id, email.data, (tx) => stillSignedIn(tx, user.id, session.id)));
   if (!result.ok) return { error: result.error };
   revalidatePath("/team");
   // Built from the configured public URL, never from the Host header (no poisoned links).
@@ -47,13 +47,22 @@ export async function revokeInviteAction(form: FormData) {
   revalidatePath("/team");
 }
 
-export async function setTemporaryPasswordAction(targetId: string) {
-  const { user } = await requireMember();
+/** Lets somebody into another account, so a session alone (a stolen cookie) is not enough: with the member's own password. */
+async function withOwnPassword<T extends object>(targetId: string, ownPassword: string, act: (actorId: string, targetId: string, allowed: (tx: Tx) => Promise<boolean>) => Promise<Result<T>>): Promise<Result<T>> {
+  const { user, session } = await requireMember();
   const id = memberId.safeParse(targetId);
-  if (!id.success) return { ok: false, error: "not_found" } as const;
-  const result = await withoutQueryValues(setTemporaryPassword(user.id, id.data));
+  if (!id.success) return { ok: false, error: "not_found" };
+  const own = z.string().max(1024).safeParse(ownPassword);
+  if (!own.success) return { ok: false, error: "wrong_password" };
+  const proof = await withoutQueryValues(provePassword(user.id, own.data));
+  if (!proof.ok) return proof;
+  const result = await withoutQueryValues(act(user.id, id.data, (tx) => stillProven(tx, { id: user.id, sessionId: session.id }, proof.hash)));
   revalidatePath("/team");
   return result;
+}
+
+export async function setTemporaryPasswordAction(targetId: string, ownPassword: string) {
+  return withOwnPassword(targetId, ownPassword, setTemporaryPassword);
 }
 
 export async function deactivateMemberAction(targetId: string) {
@@ -65,11 +74,6 @@ export async function deactivateMemberAction(targetId: string) {
   return result;
 }
 
-export async function reactivateMemberAction(targetId: string) {
-  const { user } = await requireMember();
-  const id = memberId.safeParse(targetId);
-  if (!id.success) return { ok: false, error: "not_found" } as const;
-  const result = await withoutQueryValues(reactivateMember(user.id, id.data));
-  revalidatePath("/team");
-  return result;
+export async function reactivateMemberAction(targetId: string, ownPassword: string) {
+  return withOwnPassword(targetId, ownPassword, reactivateMember);
 }

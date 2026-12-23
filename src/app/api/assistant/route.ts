@@ -12,6 +12,7 @@ import { recordFallback } from "@/lib/assistant/relay-ops";
 import { assistantSetting, turnsLeftToday } from "@/lib/assistant/settings";
 import { db, withoutQueryValues } from "@/lib/db";
 import { mintLive } from "@/lib/live/mint";
+import { getSession } from "@/lib/session";
 
 const body = z.strictObject({
   mode: z.enum(["voice", "typed"]),
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
   const { tts } = config;
   const speech = !tts.key ? { available: false, reason: tts.state === "unreadable" ? "unreadable" : "not_configured" } : !tts.voice ? { available: false, reason: "voice_required" } : { available: true, sampleRate: ttsFormat(tts).sampleRate };
   const locale = member.locale === "en" ? "en" : "pl";
-  const state = openConversation({ id: row.id, memberId: member.id, memberName: member.name, locale, mode, liveSessionId: mint?.ok ? mint.sessionId : null, page: null, turnsLeft, engine });
+  const state = openConversation({ id: row.id, memberId: member.id, memberName: member.name, locale, mode, liveSessionId: mint?.ok ? mint.sessionId : null, page: null, turnsLeft, engine, sessionId: (await getSession())?.session.id });
   if (input.parentType && input.parentId) await withoutQueryValues(setPage(state, { type: input.parentType, id: input.parentId }));
   console.info(`assistant ${row.id} open ${mode} ${engine}${fallback ? ` fallback ${fallback}` : ""}${mint && !mint.ok ? ` live_refused ${mint.error}` : ""}`);
   return ok({ conversationId: row.id, mode, engine, ...(fallback && { fallback }), live: mint?.ok ? mint : null, ...(mint && !mint.ok && { liveRefusal: mint }), tts: speech, turnsLeft }, 201);

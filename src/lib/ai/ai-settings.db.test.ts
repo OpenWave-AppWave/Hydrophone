@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { accountEvent, appSetting } from "@/db/schema";
 import { DEFAULT_FUNCTIONS } from "@/lib/ai/models";
 import { aiConfig, providerStatus, removeKey, saveFunctions, saveKey } from "@/lib/ai/settings";
+import { signedIn } from "@/test/signed-in";
 import { testFunction } from "@/lib/ai/test";
 import { db } from "@/lib/db";
 import { createMember } from "@/lib/team";
@@ -35,14 +36,14 @@ const events = () => db.select({ type: accountEvent.type, detail: accountEvent.d
 describe("AI provider settings", () => {
   it("stores a checked key encrypted with only its last four characters shown", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 401 }));
-    expect(await saveKey("openrouter", KEY, member)).toEqual({ ok: false, error: "invalid_key" });
+    expect(await saveKey("openrouter", KEY, await signedIn(member))).toEqual({ ok: false, error: "invalid_key" });
     expect((await providerStatus()).openrouter.state).toBe("missing");
 
     fetch.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect(await saveKey("openrouter", KEY, member)).toEqual({ ok: false, error: "unreachable" });
+    expect(await saveKey("openrouter", KEY, await signedIn(member))).toEqual({ ok: false, error: "unreachable" });
 
     fetch.mockResolvedValueOnce(Response.json({ data: { label: "sk-or-v1-012...XYZ", limit: 20, usage: 1.5 } }));
-    expect(await saveKey("openrouter", KEY, member)).toEqual({ ok: true });
+    expect(await saveKey("openrouter", KEY, await signedIn(member))).toEqual({ ok: true });
     expect(fetch.mock.calls.at(-1)?.[1]?.headers).toEqual({ Authorization: `Bearer ${KEY}` });
 
     const [row] = await db.select({ value: appSetting.value }).from(appSetting).where(eq(appSetting.name, "openrouter"));
@@ -69,7 +70,7 @@ describe("AI provider settings", () => {
 
   it("keeps the EU host choice for ElevenLabs and removes keys with an event", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json([{ model_id: "scribe_v3" }]));
-    expect(await saveKey("elevenlabs", "xi-0000000000-abcd", member, true)).toEqual({ ok: true });
+    expect(await saveKey("elevenlabs", "xi-0000000000-abcd", await signedIn(member), true)).toEqual({ ok: true });
     expect(String(fetch.mock.calls[0][0])).toBe("https://api.eu.residency.elevenlabs.io/v1/models");
     expect((await providerStatus()).elevenlabs).toMatchObject({ state: "connected", eu: true, last4: "abcd" });
     expect((await events())[0]).toEqual({ type: "ai_key_saved", detail: "elevenlabs (EU)" });
@@ -96,7 +97,7 @@ describe("AI provider settings", () => {
     await saveFunctions(choice, member);
 
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ data: { limit: null, usage: 0 } }));
-    await saveKey("openrouter", KEY, member);
+    await saveKey("openrouter", KEY, await signedIn(member));
     fetch.mockResolvedValueOnce(Response.json({ text: "Dzień dobry." }));
     expect(await testFunction("stt", choice.stt)).toMatchObject({ ok: true, text: "Dzień dobry." });
     const body = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body));

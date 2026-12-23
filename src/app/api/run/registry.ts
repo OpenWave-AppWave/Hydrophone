@@ -1,6 +1,6 @@
 import { sendTestPushAction } from "@/app/(app)/account/actions";
 import { confirmResearchAction, lookupNipAction, researchCompanyAction } from "@/app/(app)/companies/actions";
-import { connectAppAction, disconnectAppAction, saveAiKeyAction, saveGusKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction, testAppConnectionAction } from "@/app/(app)/integrations/actions";
+import { clearSmtpAction, connectAppAction, disconnectAppAction, saveAiKeyAction, saveGusKeyAction, saveSmtpAction, sendSmtpTestAction, testAiAction, testAppConnectionAction } from "@/app/(app)/integrations/actions";
 
 /**
  * Server Actions that wait on the network (SMTP, speech and AI providers, push services). The browser calls them through
@@ -9,6 +9,7 @@ import { connectAppAction, disconnectAppAction, saveAiKeyAction, saveGusKeyActio
  */
 export const LONG_ACTIONS = {
   saveSmtp: saveSmtpAction,
+  clearSmtp: clearSmtpAction,
   sendSmtpTest: sendSmtpTestAction,
   saveAiKey: saveAiKeyAction,
   testAi: testAiAction,

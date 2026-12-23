@@ -6,6 +6,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountEvent, appSetting, company, deal, liveSession, note, person, task, user, voiceProposal } from "@/db/schema";
 import { saveFunctions, saveKey } from "@/lib/ai/settings";
+import { signedIn } from "@/test/signed-in";
 import { db } from "@/lib/db";
 import type { Ref } from "@/lib/live/intent";
 import { mintLive } from "@/lib/live/mint";
@@ -39,7 +40,7 @@ const session = (memberId: string, values: Partial<typeof liveSession.$inferInse
 /** The speech function on a provider with a key (checked through a mocked provider). */
 async function speech(provider: "openrouter" | "elevenlabs", key: string, actor: string) {
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(provider === "openrouter" ? json({ data: { limit: null, usage: 0 } }) : json([{ model_id: "scribe_v3" }]));
-  expect(await saveKey(provider, key, actor)).toEqual({ ok: true });
+  expect(await saveKey(provider, key, await signedIn(actor))).toEqual({ ok: true });
   vi.restoreAllMocks();
   await saveFunctions({ llm: { provider: "openrouter", model: "google/gemini-3.8-flash" }, stt: { provider, model: provider === "openrouter" ? "elevenlabs/scribe-v2" : "scribe_v3" }, tts: { provider: "elevenlabs", model: "eleven_multilingual_v2", voice: "" } }, actor);
 }

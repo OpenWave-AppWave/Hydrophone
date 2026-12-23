@@ -6,6 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { appSetting, note, user } from "@/db/schema";
 import { saveFunctions, saveKey } from "@/lib/ai/settings";
+import { signedIn } from "@/test/signed-in";
 import { DEFAULT_FUNCTIONS } from "@/lib/ai/models";
 import { createCompany } from "@/lib/companies";
 import { dealInput } from "@/lib/crm-input";
@@ -143,7 +144,7 @@ describe("transcription job", () => {
     expect(await resumeTranscriptions()).toContainEqual({ id, conversation: false });
 
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer([{ model_id: "scribe_v3" }]));
-    expect(await saveKey("elevenlabs", "xi-db-test-key-0000", actor)).toEqual({ ok: true });
+    expect(await saveKey("elevenlabs", "xi-db-test-key-0000", await signedIn(actor))).toEqual({ ok: true });
     await saveFunctions(DEFAULT_FUNCTIONS, actor);
     await db.update(user).set({ locale: "en" }).where(eq(user.id, actor));
     fetch.mockResolvedValueOnce(answer({ text: "Call Łucja on Monday.", language_code: "eng", audio_duration_secs: 4.5, transcription_id: "tr_db" })).mockResolvedValueOnce(answer({}));
@@ -251,8 +252,8 @@ describe("recordings of whole conversations (012)", () => {
 
   it("goes only to the chosen transcription function, and only one that separates speakers", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer([{ model_id: "scribe_v3" }])).mockResolvedValueOnce(answer({ data: { limit: null, usage: 0 } }));
-    expect(await saveKey("elevenlabs", "xi-db-test-key-0000", actor)).toEqual({ ok: true });
-    expect(await saveKey("openrouter", "sk-or-db-test-0000", actor)).toEqual({ ok: true });
+    expect(await saveKey("elevenlabs", "xi-db-test-key-0000", await signedIn(actor))).toEqual({ ok: true });
+    expect(await saveKey("openrouter", "sk-or-db-test-0000", await signedIn(actor))).toEqual({ ok: true });
     const { id } = await record({ personId });
 
     // OpenRouter with a model that cannot diarize: it waits, although an ElevenLabs key is saved (never used silently).

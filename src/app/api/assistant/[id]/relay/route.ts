@@ -4,8 +4,9 @@ import { NO_STORE } from "@/lib/assistant/http";
 import { MAX_RELAY_BODY, relayOp } from "@/lib/assistant/realtime";
 import { verifyRelayRequest } from "@/lib/assistant/relay-auth";
 import { fallback, heard, reply, start, tool, turn } from "@/lib/assistant/relay-ops";
-import { withoutQueryValues } from "@/lib/db";
+import { db, withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
+import { stillSignedIn } from "@/lib/team";
 
 const publicHost = (() => {
   try {
@@ -42,6 +43,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/assi
   if (!state || state.engine !== "realtime" || state.fellBack || op.seq <= state.relaySeq) return refused();
   if (!allow(`assistant-relay:${id}`, 300, 60_000)) return refused();
   state.relaySeq = op.seq;
+  // A conversation must not outlive the access: no cookie comes this way, so the sign-in behind it is asked for each time.
+  const { sessionId } = state;
+  if (!sessionId || !(await withoutQueryValues(db.transaction((tx) => stillSignedIn(tx, op.memberId, sessionId))))) return refused();
   const answer = await withoutQueryValues(
     (async () => {
       switch (op.op) {

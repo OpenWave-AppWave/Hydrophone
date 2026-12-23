@@ -20,7 +20,8 @@ import { queueTranscription } from "@/lib/queue";
 import { allow } from "@/lib/rate-limit";
 import { removeGusKey, saveGusKey, saveResearchSettings } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
-import { clearSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
+import { clearSmtp, confirmSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
+import { stillSignedIn } from "@/lib/team";
 import { retentionSchema, saveRecordingRetention, resumeTranscriptions } from "@/lib/voice-notes";
 
 // Header-safe one-line text: no control characters (CR/LF would split mail headers).
@@ -108,19 +109,32 @@ export async function decodeTokensAction(text: string) {
 }
 
 /** Logs in to the SMTP server for system mail (password reset links, invites) before saving it. */
-export async function saveSmtpAction(input: SmtpInput) {
-  const { user } = await requireMember();
+export async function saveSmtpAction(input: SmtpInput, ownPassword: string) {
+  const { user, session } = await requireMember();
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const own = z.string().max(1024).safeParse(ownPassword);
+  if (!own.success) return { ok: false, error: "wrong_password" } as const;
   const parsed = smtpInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "smtp_invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") } as const;
-  const result = await withoutQueryValues(saveSmtp(parsed.data, user.id));
+  const result = await withoutQueryValues(saveSmtp(parsed.data, { id: user.id, sessionId: session.id }, own.data));
   revalidatePath("/", "layout");
   return result;
 }
 
+/** Answers for a server whose member lost access or changed their password: mail goes out through it again. */
+export async function confirmSmtpAction(ownPassword: string, seen: string) {
+  const { user, session } = await requireMember();
+  const parsed = z.object({ ownPassword: z.string().max(1024), seen: z.string().max(40) }).safeParse({ ownPassword, seen });
+  if (!parsed.success) return { ok: false, error: "wrong_password" } as const;
+  const result = await withoutQueryValues(confirmSmtp({ id: user.id, sessionId: session.id }, parsed.data.ownPassword, parsed.data.seen));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** Waits on the network: the team is told through the server that goes. */
 export async function clearSmtpAction() {
-  const { user } = await requireMember();
-  const result = await withoutQueryValues(clearSmtp(user.id));
+  const { user, session } = await requireMember();
+  const result = await withoutQueryValues(clearSmtp(user.id, (tx) => stillSignedIn(tx, user.id, session.id)));
   revalidatePath("/", "layout");
   return result;
 }
@@ -138,11 +152,11 @@ const aiKeyInput = z.object({ provider: z.enum(AI_PROVIDERS), key: z.string().tr
 
 /** Checks a speech or AI provider key with a read-only call before saving it encrypted. */
 export async function saveAiKeyAction(input: z.input<typeof aiKeyInput>) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`ai-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = aiKeyInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ai_key_invalid" } as const;
-  const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, user.id, parsed.data.eu));
+  const result = await withoutQueryValues(saveKey(parsed.data.provider, parsed.data.key, { id: user.id, sessionId: session.id }, parsed.data.eu));
   if (result.ok) await requeueVoiceNotes();
   revalidatePath("/", "layout");
   return result;
@@ -232,11 +246,11 @@ const gusKeyInput = z.string().trim().min(10).max(300).regex(/^[\x21-\x7e]+$/);
 
 /** Checks a GUS REGON key with a GUS login before saving it encrypted (013, SR-002). */
 export async function saveGusKeyAction(key: string) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`gus-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = gusKeyInput.safeParse(key);
   if (!parsed.success) return { ok: false, error: "gus_key_invalid" } as const;
-  const result = await withoutQueryValues(saveGusKey(parsed.data, user.id));
+  const result = await withoutQueryValues(saveGusKey(parsed.data, { id: user.id, sessionId: session.id }));
   revalidatePath("/", "layout");
   return result;
 }

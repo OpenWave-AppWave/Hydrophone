@@ -31,6 +31,8 @@ export type Entry = { turn: number; message: ToolChatMessage };
 export type ConversationState = {
   id: string;
   memberId: string;
+  // The sign-in it was opened with: the relay has no cookie, so its route asks whether this one still holds.
+  sessionId: string | null;
   memberName: string;
   locale: "pl" | "en";
   mode: "voice" | "typed";
@@ -67,7 +69,7 @@ function sweep(now: number) {
 
 export const openCount = (memberId: string) => [...conversations.values()].filter((s) => s.memberId === memberId).length;
 
-export function openConversation(init: Pick<ConversationState, "id" | "memberId" | "memberName" | "locale" | "mode" | "liveSessionId" | "page" | "turnsLeft"> & { engine?: Engine }, now = Date.now()) {
+export function openConversation(init: Pick<ConversationState, "id" | "memberId" | "memberName" | "locale" | "mode" | "liveSessionId" | "page" | "turnsLeft"> & { engine?: Engine; sessionId?: string }, now = Date.now()) {
   sweep(now);
   // Past 100 the least recently active one goes (it ends as idle).
   while (conversations.size >= MAX_CONVERSATIONS) {
@@ -77,6 +79,7 @@ export function openConversation(init: Pick<ConversationState, "id" | "memberId"
   }
   const state: ConversationState = {
     engine: "cascaded",
+    sessionId: null,
     ...init,
     refs: newRefs(),
     history: [],

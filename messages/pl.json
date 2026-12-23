@@ -64,7 +64,7 @@
     "sent": "Jeśli ten adres należy do konta Hydrophone, link jest w drodze. Działa raz, przez 1 godzinę. Sprawdź też spam.",
     "toSignIn": "Wróć do logowania",
     "resetTitle": "Ustaw nowe hasło",
-    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Utworzone przez Ciebie klucze API i połączeni przez Ciebie asystenci AI przestaną działać.",
+    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Klucze API, otwarte zaproszenia i asystenci AI połączeni z tego konta przestaną działać.",
     "newPassword": "Nowe hasło",
     "repeat": "Powtórz nowe hasło",
     "save": "Zapisz i zaloguj",
@@ -108,10 +108,10 @@
     "currentPassword": "Obecne hasło",
     "newPassword": "Nowe hasło",
     "repeatPassword": "Powtórz nowe hasło",
-    "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
+    "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje i wysłane przez Ciebie zaproszenia wygasną.",
     "workingKeys": "Twoje działające klucze API: {keys}, połączeni asystenci AI: {assistants}. Zmiana hasła ich nie wyłącza. <link>Sprawdź je</link>",
     "changePassword": "Zmień hasło",
-    "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
+    "passwordChanged": "Hasło zmienione. Pozostałe sesje i otwarte zaproszenia wygasły.",
     "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
     "reminders": "Przypomnienia",
     "push": {
@@ -143,7 +143,8 @@
     },
     "menu": "Menu konta",
     "page": "Konto",
-    "signOut": "Wyloguj"
+    "signOut": "Wyloguj",
+    "mailWaits": "Poczta systemowa (linki do zmiany hasła, zaproszenia, poranne maile o zadaniach) czeka na Twoje potwierdzenie: odpowiadasz za jej serwer, więc zatrzymała się razem ze starym hasłem. <link>Potwierdź go w Integracjach</link>."
   },
   "nav": {
     "home": "Pulpit",
@@ -200,7 +201,11 @@
     "nothingTitle": "Na dziś nic nie ma",
     "nothingBody": "Zaległych zadań też nie. Zaplanuj kolejny krok poniżej.",
     "quickAdd": "Dodaj zadanie",
-    "allTasks": "Wszystkie zadania"
+    "allTasks": "Wszystkie zadania",
+    "mail": {
+      "unconfirmed": "Poczta systemowa stoi: potwierdź serwer",
+      "changed": "Poczta systemowa idzie przez {host}, ustawia: {name}"
+    }
   },
   "integrations": {
     "ocean": {
@@ -381,7 +386,25 @@
         "heading": "Poczta systemowa działa",
         "footer": "Wysłane z Hydrophone › Integracje › Poczta systemowa."
       },
-      "portHelp": "465 (SSL/TLS) albo 587 (STARTTLS)"
+      "portHelp": "465 (SSL/TLS) albo 587 (STARTTLS)",
+      "removeTitle": "Usunąć serwer poczty systemowej?",
+      "removeBody": "Reset hasła i zaproszenia e-mailem nie będą działać, dopóki znowu nie zapiszesz serwera. Otwarte zaproszenia i linki do zmiany hasła, które powstały od jego zapisania, wygasną.",
+      "removeConfirm": "Usuń serwer",
+      "ownPassword": "Twoje hasło do Hydrophone",
+      "ownPasswordHelp": "Przez ten serwer idą wszystkie linki do zmiany hasła, dlatego sprawdzamy, że to Ty.",
+      "confirm": {
+        "badge": "Do potwierdzenia",
+        "why": "Przez {host} nic teraz nie wychodzi, a poranne maile o zadaniach czekają do końca dnia. Osoba, która zapisała lub potwierdziła ten serwer, straciła dostęp albo zmieniła hasło. Czy to nadal serwer Twojego zespołu? Potwierdź go swoim hasłem. Jeśli go nie znasz, zapisz poniżej inny.",
+        "submit": "Potwierdź serwer"
+      },
+      "notice": {
+        "subject": "Hydrophone: zmienił się serwer poczty systemowej",
+        "changed": "{name}, {when}: ustawiono inny serwer poczty systemowej, {host}.",
+        "removed": "{name}, {when}: usunięto serwer poczty systemowej.",
+        "check": "Przez ten serwer idą linki do zmiany hasła i zaproszenia. Jeśli zespół nie planował tej zmiany, sprawdź ją teraz i zmień hasła osób, których dotyczy.",
+        "button": "Otwórz Integracje",
+        "footer": "Wysłane do wszystkich aktywnych osób w zespole przez poprzedni serwer poczty."
+      }
     },
     "ai": {
       "title": "Mowa i AI",
@@ -550,7 +573,8 @@
     "address_not_allowed": "ten adres serwera jest niedozwolony",
     "port_not_allowed": "niedozwolony port",
     "connection_failed": "nie udało się połączyć",
-    "not_configured": "poczta systemowa nie jest skonfigurowana"
+    "not_configured": "poczta systemowa nie jest skonfigurowana",
+    "unconfirmed": "poczta systemowa czeka: ktoś z zespołu musi potwierdzić serwer w Integracjach"
   },
   "team": {
     "title": "Zespół",
@@ -586,14 +610,15 @@
       "actionsFor": "Akcje dla {name}",
       "deactivatedTitle": "Dezaktywowani ({count})",
       "deactivatedRecent": "Ostatnio dezaktywowani: {shown} z {count}.",
-      "showAllDeactivated": "Pokaż wszystkich ({count})"
+      "showAllDeactivated": "Pokaż wszystkich ({count})",
+      "needsPassword": "Hasło tymczasowe już nie działa: nadaj nowe"
     },
     "temporaryPassword": {
       "action": "Ustaw hasło tymczasowe",
       "title": "Hasło tymczasowe dla {name}",
-      "body": "Wszystkie sesje tej osoby zostaną zakończone. Przy logowaniu będzie musiała ustawić nowe hasło. Klucze API, które utworzyła, przestaną działać.",
+      "body": "Wszystkie sesje tej osoby zostaną zakończone, a jej klucze API, otwarte zaproszenia i asystenci AI przestaną działać. W ciągu {hours} godzin musi się zalogować i ustawić nowe hasło.",
       "confirm": "Ustaw hasło",
-      "result": "Przekaż to hasło osobie {name}. Widać je tylko teraz."
+      "result": "Przekaż to hasło: {name}. Widać je tylko teraz, działa przez {hours} godziny."
     },
     "deactivate": {
       "action": "Dezaktywuj",
@@ -602,7 +627,9 @@
       "confirm": "Dezaktywuj"
     },
     "reactivate": {
-      "action": "Przywróć"
+      "action": "Przywróć",
+      "title": "Przywrócić konto: {name}?",
+      "body": "Ta osoba znowu zaloguje się dawnym hasłem. Jeśli może je znać ktoś jeszcze, zaraz potem nadaj jej hasło tymczasowe."
     },
     "invites": {
       "title": "Otwarte zaproszenia",
@@ -626,6 +653,7 @@
         "invite_created": "Zaproszenie utworzone",
         "invite_accepted": "Zaproszenie przyjęte",
         "invite_revoked": "Zaproszenie anulowane",
+        "integrations_to_check": "Zapisane przez tę osobę integracje: sprawdź je",
         "temporary_password_set": "Hasło tymczasowe ustawione",
         "member_deactivated": "Członek dezaktywowany",
         "member_reactivated": "Członek przywrócony",
@@ -648,10 +676,15 @@
         "app_connected": "Połączono aplikację Ocean",
         "app_disconnected": "Rozłączono aplikację Ocean",
         "assistant_connected": "Połączono asystenta AI",
-        "assistant_disconnected": "Odłączono asystenta AI"
+        "assistant_disconnected": "Odłączono asystenta AI",
+        "smtp_unconfirmed": "Serwer poczty czeka na potwierdzenie",
+        "smtp_confirmed": "Potwierdzono serwer poczty",
+        "temporary_password_ended": "Hasło tymczasowe przestało działać",
+        "accounts_to_check": "Konta, do których ta osoba dawała dostęp: sprawdź je"
       },
       "system": "System"
-    }
+    },
+    "ownPassword": "Twoje hasło do Hydrophone"
   },
   "pageHeader": {
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
@@ -766,7 +799,9 @@
     "assistant_busy": "Masz już otwartą rozmowę w innej karcie.",
     "busy": "Asystent jeszcze odpowiada.",
     "not_editable": "Tego pola nie można tu zmienić.",
-    "record_invalid": "Najpierw popraw inne pole tego rekordu."
+    "record_invalid": "Najpierw popraw inne pole tego rekordu.",
+    "smtp_changed": "Ktoś w międzyczasie zmienił serwer. Sprawdź, co jest teraz zapisane, i potwierdź jeszcze raz.",
+    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe."
   },
   "offline": {
     "title": "Jesteś offline",

@@ -64,7 +64,7 @@
     "sent": "If this address belongs to a Hydrophone account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys you created and AI assistants you connected stop working.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys, open invites and AI assistants connected from this account stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",
@@ -108,10 +108,10 @@
     "currentPassword": "Current password",
     "newPassword": "New password",
     "repeatPassword": "Repeat new password",
-    "passwordHelp": "At least 12 characters. Your other sessions end.",
+    "passwordHelp": "At least 12 characters. Your other sessions and the invites you sent end.",
     "workingKeys": "You made {keys, plural, one {# working API key} other {# working API keys}} and connected {assistants, plural, one {# AI assistant} other {# AI assistants}}. Changing your password does not stop them. <link>Check them</link>",
     "changePassword": "Change password",
-    "passwordChanged": "Password changed. Your other sessions have ended.",
+    "passwordChanged": "Password changed. Your other sessions and open invites have ended.",
     "languageHelp": "Applies to the whole interface on all your devices.",
     "reminders": "Reminders",
     "push": {
@@ -143,7 +143,8 @@
     },
     "menu": "Account menu",
     "page": "Account",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "mailWaits": "System mail (reset links, invites, morning task emails) waits for you: you set its server, so it stopped with your old password. <link>Confirm it in Integrations</link>."
   },
   "nav": {
     "home": "Home",
@@ -200,7 +201,11 @@
     "nothingTitle": "Nothing due today",
     "nothingBody": "No overdue tasks either. Plan the next step below.",
     "quickAdd": "Add a task",
-    "allTasks": "All tasks"
+    "allTasks": "All tasks",
+    "mail": {
+      "unconfirmed": "System mail is stopped: confirm the server",
+      "changed": "System mail goes through {host}, set by {name}"
+    }
   },
   "integrations": {
     "ocean": {
@@ -381,7 +386,25 @@
         "heading": "System mail works",
         "footer": "Sent from Hydrophone › Integrations › System mail."
       },
-      "portHelp": "465 (SSL/TLS) or 587 (STARTTLS)"
+      "portHelp": "465 (SSL/TLS) or 587 (STARTTLS)",
+      "removeTitle": "Remove the system mail server?",
+      "removeBody": "Password reset and invites by email stop until you save a server again. Open invites and reset links made since it was saved end.",
+      "removeConfirm": "Remove server",
+      "ownPassword": "Your Hydrophone password",
+      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you.",
+      "confirm": {
+        "badge": "To confirm",
+        "why": "Nothing is sent through {host} now; the morning task emails wait until the end of the day. The person who saved or confirmed it lost access or changed their password. Is it still your team's server? Confirm it with your password. If you do not know it, save another one below.",
+        "submit": "Confirm the server"
+      },
+      "notice": {
+        "subject": "Hydrophone: the system mail server changed",
+        "changed": "{name} set another system mail server on {when}: {host}.",
+        "removed": "{name} removed the system mail server on {when}.",
+        "check": "Password reset links and invites go through this server. If your team did not plan this change, check it now and change the passwords of the people involved.",
+        "button": "Open Integrations",
+        "footer": "Sent to every active member of your team through the previous mail server."
+      }
     },
     "ai": {
       "title": "Speech and AI",
@@ -550,7 +573,8 @@
     "address_not_allowed": "this server address is not allowed",
     "port_not_allowed": "port not allowed",
     "connection_failed": "could not connect",
-    "not_configured": "system mail is not set up"
+    "not_configured": "system mail is not set up",
+    "unconfirmed": "system mail waits: a member must confirm the server in Integrations"
   },
   "team": {
     "title": "Team",
@@ -586,14 +610,15 @@
       "actionsFor": "Actions for {name}",
       "deactivatedTitle": "Deactivated ({count})",
       "deactivatedRecent": "Most recently deactivated: {shown} of {count}.",
-      "showAllDeactivated": "Show all ({count})"
+      "showAllDeactivated": "Show all ({count})",
+      "needsPassword": "Temporary password no longer works: set a new one"
     },
     "temporaryPassword": {
       "action": "Set temporary password",
       "title": "Temporary password for {name}",
-      "body": "All of their sessions end. They must set a new password when they sign in. API keys they created stop working.",
+      "body": "All of their sessions end. Their API keys, open invites and AI assistants stop working. They must set a new password when they sign in, within {hours} hours.",
       "confirm": "Set password",
-      "result": "Give this password to {name}. It is shown only now."
+      "result": "Give this password to {name}. It is shown only now and works for {hours} hours."
     },
     "deactivate": {
       "action": "Deactivate",
@@ -602,7 +627,9 @@
       "confirm": "Deactivate"
     },
     "reactivate": {
-      "action": "Reactivate"
+      "action": "Reactivate",
+      "title": "Reactivate {name}?",
+      "body": "They can sign in again with their old password. If somebody else may know it, set a temporary password right after this."
     },
     "invites": {
       "title": "Open invites",
@@ -626,6 +653,7 @@
         "invite_created": "Invite created",
         "invite_accepted": "Invite accepted",
         "invite_revoked": "Invite revoked",
+        "integrations_to_check": "Integrations they saved: check them",
         "temporary_password_set": "Temporary password set",
         "member_deactivated": "Member deactivated",
         "member_reactivated": "Member reactivated",
@@ -648,10 +676,15 @@
         "app_connected": "Ocean app connected",
         "app_disconnected": "Ocean app disconnected",
         "assistant_connected": "AI assistant connected",
-        "assistant_disconnected": "AI assistant disconnected"
+        "assistant_disconnected": "AI assistant disconnected",
+        "smtp_unconfirmed": "Mail server waits to be confirmed",
+        "smtp_confirmed": "Mail server confirmed",
+        "temporary_password_ended": "Temporary password ended",
+        "accounts_to_check": "Accounts they let people into: check them"
       },
       "system": "System"
-    }
+    },
+    "ownPassword": "Your Hydrophone password"
   },
   "pageHeader": {
     "team": "Who can sign in, open invites and a log of account changes.",
@@ -766,7 +799,9 @@
     "assistant_busy": "You already have a conversation open in another tab.",
     "busy": "The assistant is still answering.",
     "not_editable": "This field cannot be changed here.",
-    "record_invalid": "Another field of this record needs fixing first."
+    "record_invalid": "Another field of this record needs fixing first.",
+    "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
+    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one."
   },
   "offline": {
     "title": "You are offline",
