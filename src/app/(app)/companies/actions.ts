@@ -13,7 +13,7 @@ import { allow } from "@/lib/rate-limit";
 import { type Facts, lookupRegistries, openFacts, refreshRegistry, sealFacts } from "@/lib/registry/lookup";
 import { confirmResearch, dismissResearch, startResearch, type WebState } from "@/lib/research/apply";
 import { gusKey } from "@/lib/research/settings";
-import { type LeadSubject, linkCompany, LinkRefused, type SimilarCompany, similarCompanies } from "@/lib/lead-company";
+import { type LeadSubject, linkCompany, LinkRefused, lockLeadCompanies, type SimilarCompany, similarCompanies } from "@/lib/lead-company";
 import { saveForm } from "@/lib/inline-edit";
 import { sameSession, type Tx } from "@/lib/team";
 import { requireMember } from "@/lib/session";
@@ -31,7 +31,7 @@ const leadInput = z.object({ type: z.enum(["person", "deal"]), id: z.uuid() });
  * Creates a company (`companyId` null) or saves its changes. A `registry` token from "Fetch from registries" stores the
  * facts it sealed when it is genuine, fresh and for the saved NIP (FR-006, SR-015); otherwise it is ignored. 018: a new
  * company with `for` ("person:<id>", "deal:<id>") is linked to that lead in the same transaction; one we may have already
- * is named first, unless `anyway`.
+ * is named first, unless it was (`shown`: their ids).
  */
 export async function saveCompanyAction(companyId: string | null, form: FormData): Promise<CompanyFormState> {
   const { user } = await requireMember();
@@ -43,13 +43,15 @@ export async function saveCompanyAction(companyId: string | null, form: FormData
   const [type, leadId] = id.data ? [] : String(form.get("for") ?? "").split(":");
   const lead = type ? leadInput.safeParse({ type, id: leadId }).data : undefined;
   if (type && !lead) return { error: "not_found" };
-  if (lead && !form.get("anyway")) {
-    const similar = await withoutQueryValues(similarCompanies(parsed.data.website, parsed.data.name));
-    if (similar.length) return { similar };
-  }
+  const shown = String(form.get("shown") ?? "").split(",");
   const sealed = openFacts(String(form.get("registry") ?? ""), parsed.data.nip);
   // The unique index decides a NIP clash (two saves at once cannot slip past a check); read before the error loses its code.
   const save = async (tx: Tx) => {
+    if (lead) {
+      await lockLeadCompanies(tx);
+      const similar = await similarCompanies(parsed.data.website, parsed.data.name, tx);
+      if (similar.some((c) => !shown.includes(c.id))) return { ok: false, error: "similar", similar } as const;
+    }
     const done = id.data ? (await updateCompany(id.data, parsed.data, tx, custom.values)) && id.data : await createCompany(user.id, parsed.data, tx, custom.values);
     if (!done) return { ok: false, error: "not_found" } as const;
     if (sealed && parsed.data.nip) await writeRegistry(tx, done, parsed.data.nip, sealed, sealed.at);
@@ -59,6 +61,7 @@ export async function saveCompanyAction(companyId: string | null, form: FormData
   const saved = await withoutQueryValues(
     (id.data ? saveForm(user.id, "company", id.data, form.get("version"), save) : db.transaction(save)).catch(async (error: unknown) => ({ ok: false as const, ...(error instanceof LinkRefused ? ({ error: "lead_changed" } as const) : await nipTaken(error, parsed.data.nip)) })),
   );
+  if (!saved.ok && "similar" in saved) return { similar: saved.similar };
   if (!saved.ok) return saved.error === "nip_taken" ? { errors: { nip: "nip_taken" }, owner: saved.owner } : { error: saved.error };
   revalidatePath("/(app)", "layout");
   return { ok: true, id: saved.id, name: parsed.data.name };

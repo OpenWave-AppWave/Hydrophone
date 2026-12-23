@@ -1,3 +1,4 @@
+import { domainToUnicode } from "node:url";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { company, deal, note, person } from "@/db/schema";
 import { fullName } from "@/lib/crm-input";
@@ -5,20 +6,20 @@ import { db } from "@/lib/db";
 import { mailDomain, ownDomain } from "@/lib/domains";
 import { setCompany } from "@/lib/inline-edit";
 import { lockStage } from "@/lib/pipelines";
-import type { Tx } from "@/lib/team";
+import type { Conn, Tx } from "@/lib/team";
 
 /** 018: the company of a lead, made or linked right on the person's or deal's page. */
 export type LeadSubject = { type: "person" | "deal"; id: string };
 export type SimilarCompany = { id: string; name: string };
 
 /** Companies we may already have it as: the same website's domain or the same name. */
-export function similarCompanies(website: string | null, name: string | null): Promise<SimilarCompany[]> {
+export function similarCompanies(website: string | null, name: string | null, conn: Conn = db): Promise<SimilarCompany[]> {
   const domain = ownDomain(website);
   const same = [
-    ...(domain ? [sql`regexp_replace(lower(${company.website}), '^https?://(www\\.)?([^/:?#]*).*$', '\\2') = ${domain}`] : []),
+    ...(domain ? [sql`regexp_replace(lower(${company.website}), '^https?://(www\\.)?([^/:?#]*).*$', '\\2') in (${domain}, ${domainToUnicode(domain)})`] : []),
     ...(name?.trim() ? [sql`lower(${company.name}) = lower(${name.trim()})`] : []),
   ];
-  return same.length ? db.select({ id: company.id, name: company.name }).from(company).where(or(...same)).orderBy(asc(company.createdAt)).limit(3) : Promise.resolve([]);
+  return same.length ? conn.select({ id: company.id, name: company.name }).from(company).where(or(...same)).orderBy(asc(company.createdAt)).limit(3) : Promise.resolve([]);
 }
 
 const openWithout = and(isNull(deal.companyId), isNull(deal.closedAt));
@@ -47,21 +48,30 @@ export async function leadCompany({ type, id }: LeadSubject) {
   return { person: row.personId && fullName({ firstName: row.firstName!, lastName: row.lastName }), deals, name, website, similar: await similarCompanies(website && `https://${website}`, name) };
 }
 
+/** Two leads of one company at once: the second looks for it after the first has saved it. */
+export const lockLeadCompanies = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('lead_company', 0))`);
+
 /** The record got another company, or is gone: the caller's transaction rolls back. */
 export class LinkRefused extends Error {}
 
 /**
  * Links the company to the person (a deal's contact: they have to be in its company), the deal, and the person's other
- * open deals without one; each with its history. A deal of theirs that cannot be saved is left as it is.
+ * open deals without one; each with its history. A deal of theirs that cannot be saved is left as it is. A contact who
+ * is in the company already: this deal alone.
  */
 export async function linkCompany(tx: Tx, memberId: string, { type, id }: LeadSubject, companyId: string) {
-  const [of] = type === "deal" ? await tx.select({ personId: deal.personId }).from(deal).where(eq(deal.id, id)) : [{ personId: id }];
+  const [of] =
+    type === "deal"
+      ? await tx.select({ personId: deal.personId, theirs: person.companyId }).from(deal).leftJoin(person, eq(person.id, deal.personId)).where(eq(deal.id, id))
+      : [{ personId: id, theirs: null }];
   if (!of) throw new LinkRefused();
-  const theirs = or(type === "deal" ? eq(deal.id, id) : undefined, of.personId ? and(eq(deal.personId, of.personId), openWithout) : undefined);
-  // Stages, deals, then the person: the order in which every other save takes them.
+  const theirs = or(type === "deal" ? eq(deal.id, id) : undefined, of.personId && !of.theirs ? and(eq(deal.personId, of.personId), openWithout) : undefined);
+  // Stages, deals, then the person, as a deal's own save takes them.
   const found = await tx.select({ id: deal.id, stageId: deal.stageId }).from(deal).where(theirs);
   for (const stageId of [...new Set(found.map((d) => d.stageId))].sort()) await lockStage(tx, stageId);
-  const deals = found.length ? await tx.select({ id: deal.id }).from(deal).where(and(inArray(deal.id, found.map((d) => d.id)), theirs)).orderBy(deal.id).for("update") : [];
+  const deals = found.length ? await tx.select({ id: deal.id, personId: deal.personId }).from(deal).where(and(inArray(deal.id, found.map((d) => d.id)), theirs)).orderBy(deal.id).for("update") : [];
+  // Deleted, or given another contact, while this waited for it.
+  if (type === "deal" && deals.find((d) => d.id === id)?.personId !== of.personId) throw new LinkRefused();
   if (of.personId && !(await setCompany(tx, memberId, "person", of.personId, companyId)).ok) throw new LinkRefused();
   for (const d of deals) if (!(await setCompany(tx, memberId, "deal", d.id, companyId)).ok && d.id === id) throw new LinkRefused();
 }

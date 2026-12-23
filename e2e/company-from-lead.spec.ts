@@ -55,6 +55,15 @@ test("a company we have is offered first; a new one with its name is made only o
   await sheet(page).getByRole("button", { name: "Add company" }).click();
   await expect(sheet(page).getByRole("heading", { name: "This company may already be here" })).toBeVisible();
   expect(sql(`select count(*) from company where lower(name) = 'znana ${t}';`).trim()).toBe("1");
+  // Another one we have: named too, though this is the second save.
+  seedCompany(`Druga ${t}`);
+  await sheet(page).getByLabel("Name").fill(`Druga ${t}`);
+  await sheet(page).getByRole("button", { name: "Create anyway" }).click();
+  await expect(sheet(page).getByRole("button", { name: `Link this one: Druga ${t}` })).toBeVisible();
+  expect(sql(`select count(*) from company where name = 'Druga ${t}';`).trim()).toBe("1");
+  await sheet(page).getByLabel("Name").fill(`znana ${t}`);
+  await sheet(page).getByRole("button", { name: "Create anyway" }).click();
+  await expect(sheet(page).getByRole("button", { name: `Link this one: Znana ${t}` })).toBeVisible();
   await sheet(page).getByRole("button", { name: "Create anyway" }).click();
   await expect(toast(page, `Added and linked: znana ${t}`)).toBeVisible();
   expect(sql(`select count(*) from company where lower(name) = 'znana ${t}';`).trim()).toBe("2");

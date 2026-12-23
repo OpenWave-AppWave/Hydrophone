@@ -70,8 +70,10 @@ it("a contact who has a company: the deal is offered that one, and takes no othe
   expect(await leadCompany({ type: "deal", id })).toEqual({ contactCompany: { id: theirs, name: "Ich" } });
   await expect(link({ type: "deal", id }, another)).rejects.toThrow(LinkRefused);
   expect(await companyOf(id)).toBeNull();
+  // Their other deals are not mentioned there, so they stay.
+  const other = await aDeal(jan);
   await link({ type: "deal", id }, theirs);
-  expect(await companyOf(id)).toBe(theirs);
+  expect([await companyOf(id), await companyOf(other)]).toEqual([theirs, null]);
 });
 
 it("a company somebody else chose meanwhile stays, and the new one is not made", async () => {
@@ -90,8 +92,28 @@ it("finds a company we have by its domain or name; free mail and shared sites sa
   const found = async (website: string | null, name: string | null) => (await similarCompanies(website, name)).map((c) => c.id);
   expect(await found(`http://zolw-${t}.pl`, null)).toEqual([id]);
   expect(await found(null, ` żółw ${t} `)).toEqual([id]);
+  const polish = await aCompany(`Ź ${t}`, `https://żółw-${t}.pl`);
+  expect(await found(`https://www.żółw-${t}.pl/o-nas`, null)).toEqual([polish]);
   expect(await found(`https://sklep.zolw-${t}.pl`, `Żółw`)).toEqual([]);
   await aCompany(`Profil ${t}`, "https://www.facebook.com/profil");
   expect(await found("https://facebook.com/inny", null)).toEqual([]);
   expect(await leadCompany({ type: "person", id: await someone(`${t}@gmail.com`) })).toMatchObject({ website: "" });
+});
+
+it("a deal deleted or given another contact while this waits for it takes no company with it", async () => {
+  for (const change of ["delete", "contact"]) {
+    const jan = await someone(null);
+    const id = await aDeal(jan);
+    const companyId = await aCompany("Firma");
+    let waiting: Promise<unknown>;
+    await db.transaction(async (tx) => {
+      await tx.select({ id: deal.id }).from(deal).where(eq(deal.id, id)).for("update");
+      waiting = link({ type: "deal", id }, companyId).then(() => "linked", (error) => error);
+      await new Promise((done) => setTimeout(done, 300));
+      if (change === "delete") await tx.delete(deal).where(eq(deal.id, id));
+      else await tx.update(deal).set({ personId: null }).where(eq(deal.id, id));
+    });
+    expect(await waiting!).toBeInstanceOf(LinkRefused);
+    expect(await companyOfPerson(jan)).toBeNull();
+  }
 });

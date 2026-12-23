@@ -51,7 +51,7 @@ export function CompanyForm({ companyId, initial, fields, custom, lead }: { lead
   // A NIP problem from the save (field error) or from the fetch.
   const nipProblem: NipProblem | undefined = state.errors?.nip ? { error: state.errors.nip, owner: state.owner } : problem;
 
-  const similar = lead ? (nipProblem?.owner ? [nipProblem.owner] : (state.similar ?? lead.similar)) : [];
+  const similar = lead ? [...new Map([...(nipProblem?.owner ? [nipProblem.owner] : []), ...(state.similar ?? lead.similar)].map((c) => [c.id, c])).values()] : [];
 
   /** "Fetch from registries" (FR-006): checked here first, so an invalid NIP never reaches a registry (SC-002). */
   function fetchRegistries() {
@@ -91,9 +91,10 @@ export function CompanyForm({ companyId, initial, fields, custom, lead }: { lead
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+        const form = new FormData(event.currentTarget);
         startTransition(async () => {
           const result = await saveCompanyAction(companyId, form);
+          setProblem(undefined);
           setState(result);
           if (result.similar) document.getElementById("company-similar")?.focus();
           if (result.errors) document.getElementById(`company-${Object.keys(result.errors)[0]}`)?.focus();
@@ -109,6 +110,8 @@ export function CompanyForm({ companyId, initial, fields, custom, lead }: { lead
       {lead && (
         <>
           <input type="hidden" name="for" value={lead.subject} />
+          {/* Saving goes on past these: the member has seen them. */}
+          <input type="hidden" name="shown" value={similar.map((c) => c.id).join()} />
           {similar.length > 0 && (
             <section id="company-similar" tabIndex={-1} aria-labelledby="company-similar-title" className="grid gap-3 rounded-md border border-border p-4 outline-none">
               <h3 id="company-similar-title" className="text-sm font-medium">
@@ -190,8 +193,7 @@ export function CompanyForm({ companyId, initial, fields, custom, lead }: { lead
       <CustomFields prefix="company" fields={fields} values={custom} errors={state.errors} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex flex-wrap gap-2">
-        {/* Named once, a company we may have already is made only on purpose. */}
-        <Button type="submit" {...(lead && { name: "anyway", value: state.similar ? "1" : "" })} pending={pending} className="max-md:h-11">
+        <Button type="submit" pending={pending} className="max-md:h-11">
           {companyId ? t("companies.saveChanges") : t(state.similar ? "companies.lead.anyway" : "companies.add")}
         </Button>
         {lead ? (
