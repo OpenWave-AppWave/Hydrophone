@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { company, deal, dealStageChange, note, oceanProposal, person, pipelineStage, task, voiceChange, voiceProposal } from "@/db/schema";
 import { createCompany, updateCompany } from "@/lib/companies";
@@ -181,7 +181,7 @@ export async function confirmProposals(noteId: string, version: number, items: C
   } catch (error) {
     if (!(error instanceof Rollback)) throw error;
     for (const [id, code] of Object.entries(error.failed)) {
-      await db.update(voiceProposal).set({ status: "failed", error: code }).where(eq(voiceProposal.id, id));
+      await db.update(voiceProposal).set({ status: "failed", error: code }).where(and(eq(voiceProposal.id, id), ne(voiceProposal.status, "applied")));
       if (code === "changed") await showPresent(id);
     }
     return { ok: false, error: "invalid", fields: error.fields, failed: error.failed };

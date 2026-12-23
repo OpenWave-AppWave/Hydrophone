@@ -77,7 +77,7 @@ it("a deleted person is nowhere in the database but where the dialog says", asyn
   await db.insert(voiceChange).values([{ recordType: "task", recordId: open, field: "title", before: `Zadzwonić do ${name}`, after: "Zadzwonić do klientki", source: "inline" }, { recordType: "deal", recordId: corrected, field: "title", before: `Umowa ${name}`, after: "Umowa z klientką", source: "inline" }]);
   expect(await staysWithout(id)).toMatchObject({ titles: expect.arrayContaining([`Wysłać umowę: ${name}`, `Umowa ${name}`]), more: 0 });
   const view = (label: string, filters: unknown[]) => ({ entity: "person" as const, name: label, ownerId: member.userId, shared: true, config: { columns: [], sort: [], filters } as never });
-  await db.insert(savedView).values([view(`Klientka ${last}`, [{ field: "name", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
+  await db.insert(savedView).values([{ ...view(`Szanse ${letters.slice(0, 2)}`, [{ field: "title", op: "contains", value: name }]), entity: "deal" as const }, view(`Klientka ${last}`, [{ field: "name", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
 
   const where = async () => {
     const { rows } = await db.execute<{ t: string; c: string }>(sql`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`);

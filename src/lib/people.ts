@@ -170,7 +170,7 @@ async function forgetInViews(tx: Tx, held: Held) {
   const others = held.lastName && (await tx.select({ id: person.id }).from(person).where(eq(sql`lower(${person.lastName})`, held.lastName.toLowerCase())).limit(1)).length;
   const names = held.lastName ? [fullName(held), others ? null : held.lastName] : [];
   for (const view of await tx.select({ id: savedView.id, name: savedView.name, entity: savedView.entity, config: savedView.config }).from(savedView).orderBy(savedView.id).for("update")) {
-    const filters = view.config.filters.filter(({ field, value }) => typeof value !== "string" || (without(value, [held.email, ...(view.entity === "person" && field === "name" ? names : [])]) === value && !holdsPhone(value, held.phone)));
+    const filters = view.config.filters.filter(({ field, value }) => typeof value !== "string" || (without(value, [held.email, ...(view.entity === "person" && field === "name" ? names : names.slice(0, 1))]) === value && !holdsPhone(value, held.phone)));
     // Two views of a list cannot have one name.
     const name = without(view.name, [held.email, ...names]) === view.name && !holdsPhone(view.name, held.phone) ? view.name : `${ERASED_NAME} (${view.id.slice(0, 8)})`;
     if (name !== view.name || filters.length < view.config.filters.length) await tx.update(savedView).set({ name, config: { ...view.config, filters }, updatedAt: new Date() }).where(eq(savedView.id, view.id));
