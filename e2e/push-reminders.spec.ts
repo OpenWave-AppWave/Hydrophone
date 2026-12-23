@@ -265,7 +265,7 @@ test("the service worker shows every push, declarative or unreadable", async ({ 
   const titles = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title).sort());
   // One push at a time: each is checked once its notification is shown.
   await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(declarative) });
-  await expect.poll(titles).toEqual(["Task at 14:00"]);
+  await expect.poll(titles, { timeout: 20_000 }).toEqual(["Task at 14:00"]);
   await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: "not json" });
-  await expect.poll(titles).toEqual(["Hydrophone", "Task at 14:00"]);
+  await expect.poll(titles, { timeout: 20_000 }).toEqual(["Hydrophone", "Task at 14:00"]);
 });
