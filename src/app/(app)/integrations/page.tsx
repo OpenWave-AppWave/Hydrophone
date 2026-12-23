@@ -16,7 +16,7 @@ import { researchStatus } from "@/lib/research/settings";
 import { requireMember } from "@/lib/session";
 import { smtpStatus } from "@/lib/system-mail";
 import { recordingRetention } from "@/lib/voice-notes";
-import { FunctionsForm, KeyBadge, ProviderKeyForm } from "./ai-settings";
+import { FunctionsForm, KeyBadge, NotWorking, ProviderKey } from "./ai-settings";
 import { ApiKeys } from "./api-keys";
 import { AssistantForm } from "./assistant-form";
 import { LiveVoiceForm } from "./live-voice-form";
@@ -24,7 +24,7 @@ import { McpSection } from "./mcp-section";
 import { OceanSection } from "./ocean-section";
 import { WebResearchForm } from "./research-settings";
 import { RetentionForm } from "./retention-form";
-import { SmtpConfirm, SmtpForm } from "./smtp-form";
+import { Smtp, SmtpConfirm } from "./smtp-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("integrations"))("title") };
@@ -75,20 +75,31 @@ export default async function IntegrationsPage() {
             <h2 id="mail-title" className="text-base font-medium">
               {t("smtp.title")}
             </h2>
-            <span className={smtp ? `inline-flex items-center gap-1.5 text-xs font-medium ${smtp.trusted ? "text-success" : "text-warning"}` : "text-xs text-text-secondary"}>
+            <span className={smtp ? `inline-flex items-center gap-1.5 text-xs font-medium ${smtp.trusted && smtp.readable ? "text-success" : "text-warning"}` : "text-xs text-text-secondary"}>
               {smtp && <span aria-hidden className="size-1.5 bg-current" />}
-              {!smtp ? t("smtp.off") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}
+              {!smtp ? t("smtp.off") : !smtp.readable ? t("smtp.broken") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}
             </span>
           </div>
           <p className="text-sm text-text-secondary">{t("smtp.intro")}</p>
         </div>
-        {smtp?.updatedAt && (
-          <p className="text-xs text-muted-foreground">
-            {changed(smtp.updatedBy, smtp.updatedAt)}
-          </p>
-        )}
-        {smtp && !smtp.trusted && <SmtpConfirm host={smtp.host} seen={smtp.updatedAt.toISOString()} />}
-        <SmtpForm trusted={smtp?.trusted === true} saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+        {smtp?.readable && !smtp.trusted && <SmtpConfirm host={smtp.host} seen={smtp.updatedAt.toISOString()} />}
+        <Smtp readable={smtp?.readable !== false} trusted={smtp?.trusted === true} saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }}>
+          {smtp && (
+            <div className="grid gap-0.5 text-sm [overflow-wrap:anywhere]">
+              <p className="font-medium">
+                {smtp.host}:{smtp.port}
+              </p>
+              <p className="text-text-secondary">
+                {t("smtp.fields.username")}: {smtp.username}
+              </p>
+              <p className="text-text-secondary">
+                {t("smtp.fields.fromEmail")}: {smtp.fromName} &lt;{smtp.fromEmail}&gt;
+              </p>
+              <p className="text-xs text-muted-foreground">{changed(smtp.updatedBy, smtp.updatedAt)}</p>
+              {!smtp.readable && <NotWorking>{t("smtp.unreadable")}</NotWorking>}
+            </div>
+          )}
+        </Smtp>
       </section>
       <section aria-labelledby="ai-title" className="surface-panel grid gap-5 rounded-lg p-5">
         <div className="grid gap-1.5">
@@ -106,17 +117,16 @@ export default async function IntegrationsPage() {
             return (
               <div key={provider} aria-labelledby={`ai-${provider}-title`} role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
                 <div className="grid gap-1">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <h3 id={`ai-${provider}-title`} className="text-sm font-medium">
                       {t(`ai.providers.${provider}`)}
                     </h3>
-                    <KeyBadge state={status.state} />
+                    <KeyBadge state={status.state} last4={status.last4} />
                   </div>
                   <p className="text-xs text-text-secondary">{t(`ai.providerIntro.${provider}`)}</p>
                 </div>
-                {status.last4 && (
-                  <div className="grid gap-0.5 text-sm">
-                    <p className="font-mono tabular-nums">{t("ai.keyEnding", { last4: status.last4 })}</p>
+                <ProviderKey provider={provider} state={status.state} eu={status.eu}>
+                  <div className="grid gap-1 text-sm">
                     {status.usage !== undefined && (
                       <p className="text-text-secondary tabular-nums">
                         {status.limit == null ? t("ai.creditNoLimit", { usage: usd(status.usage) }) : t("ai.credit", { limit: usd(status.limit), usage: usd(status.usage) })}
@@ -124,9 +134,9 @@ export default async function IntegrationsPage() {
                     )}
                     {status.eu && <p className="text-text-secondary">{t("ai.euOn")}</p>}
                     {status.updatedAt && <p className="text-xs text-muted-foreground">{changed(status.updatedBy, status.updatedAt)}</p>}
+                    {status.state === "unreadable" && <NotWorking>{t("ai.unreadable")}</NotWorking>}
                   </div>
-                )}
-                <ProviderKeyForm provider={provider} state={status.state} eu={status.eu} />
+                </ProviderKey>
               </div>
             );
           })}
@@ -152,21 +162,20 @@ export default async function IntegrationsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <div aria-labelledby="research-gus-title" role="group" className="grid content-start gap-3 rounded-md border border-border p-4">
             <div className="grid gap-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 id="research-gus-title" className="text-sm font-medium">
                   {t("research.gus.name")}
                 </h3>
-                <KeyBadge state={research.gus.state} />
+                <KeyBadge state={research.gus.state} last4={research.gus.last4} />
               </div>
               <p className="text-xs text-text-secondary">{t("research.gus.intro")}</p>
             </div>
-            {research.gus.last4 && (
-              <div className="grid gap-0.5 text-sm">
-                <p className="font-mono tabular-nums">{t("ai.keyEnding", { last4: research.gus.last4 })}</p>
+            <ProviderKey provider="gus" state={research.gus.state}>
+              <div className="grid gap-1">
                 {research.gus.updatedAt && <p className="text-xs text-muted-foreground">{changed(research.gus.updatedBy, research.gus.updatedAt)}</p>}
+                {research.gus.state === "unreadable" && <NotWorking>{t("ai.unreadable")}</NotWorking>}
               </div>
-            )}
-            <ProviderKeyForm provider="gus" state={research.gus.state} />
+            </ProviderKey>
           </div>
           <div className="grid content-start gap-3">
             <WebResearchForm webSearch={research.webSearch} />

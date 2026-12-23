@@ -363,6 +363,8 @@
       "intro": "Serwer, przez który Hydrophone wysyła własne wiadomości: linki do resetu hasła i zaproszenia. Użyj usługi transakcyjnej (Postmark, Amazon SES, Brevo, Mailgun) albo skrzynki przeznaczonej do tego.",
       "on": "Skonfigurowano",
       "off": "Nie skonfigurowano: reset hasła i zaproszenia przez e-mail są wyłączone",
+      "broken": "Nie działa",
+      "unreadable": "Zapisanego hasła nie da się odczytać, więc poczta systemowa nie wychodzi. Wpisz je jeszcze raz.",
       "fields": {
         "host": "Serwer SMTP",
         "port": "Port",
@@ -419,11 +421,10 @@
         "elevenlabs": "Transkrypcja (Scribe) i głosy o najlepszej jakości po polsku. ElevenLabs zapisuje zapytania w swoich logach (tryb bez przechowywania jest tylko w planach Enterprise); Hydrophone usuwa każdą transkrypcję z jego historii zaraz po zapisaniu."
       },
       "status": {
-        "connected": "Połączono",
-        "missing": "Nie połączono",
-        "unreadable": "Nie da się odczytać klucza, wklej go ponownie"
+        "saved": "Zapisany: ••••{last4}",
+        "missing": "Nie połączono"
       },
-      "keyEnding": "Klucz …{last4}",
+      "unreadable": "Zapisanego klucza nie da się odczytać, więc nie działa. Zapisz go jeszcze raz.",
       "credit": "Limit {limit}, wykorzystano {usage} (przy ostatnim sprawdzeniu)",
       "creditNoLimit": "Bez limitu, wykorzystano {usage} (przy ostatnim sprawdzeniu)",
       "key": "Klucz API",
@@ -2362,5 +2363,10 @@
     "home": "Przejdź do Hydrophone",
     "onlyYours": "Połącz tylko wtedy, gdy łączenie zostało przed chwilą rozpoczęte przez Ciebie w {client}. Jeśli ktoś przysłał Ci ten link, anuluj.",
     "untilHour": "Działa przez około godzinę. Nigdy nie rusza ustawień ani zespołu."
+  },
+  "replaceable": {
+    "change": "Zmień",
+    "changeFor": "Zmień: {name}",
+    "cancel": "Anuluj"
   }
 }

@@ -363,6 +363,8 @@
       "intro": "The server Hydrophone sends its own mail through: password reset links and invites. Use a transactional service (Postmark, Amazon SES, Brevo, Mailgun) or a mailbox meant for it.",
       "on": "Set up",
       "off": "Not set up: password reset and invites by email are off",
+      "broken": "Not working",
+      "unreadable": "The saved password cannot be read, so system mail is not sent. Enter it again.",
       "fields": {
         "host": "SMTP server",
         "port": "Port",
@@ -419,11 +421,10 @@
         "elevenlabs": "Transcription (Scribe) and voices with the best Polish quality. ElevenLabs keeps requests in its logs (zero retention is for Enterprise plans only); Hydrophone deletes each transcript from its history once saved."
       },
       "status": {
-        "connected": "Connected",
-        "missing": "Not connected",
-        "unreadable": "Key unreadable, paste it again"
+        "saved": "Saved: ••••{last4}",
+        "missing": "Not connected"
       },
-      "keyEnding": "Key …{last4}",
+      "unreadable": "The saved key cannot be read, so it does not work. Save it again.",
       "credit": "Limit {limit}, used {usage} (at the last check)",
       "creditNoLimit": "No limit, used {usage} (at the last check)",
       "key": "API key",
@@ -2362,5 +2363,10 @@
     "home": "Go to Hydrophone",
     "onlyYours": "Connect only if you started this yourself in {client} just now. If someone sent you this link, cancel.",
     "untilHour": "It works for about an hour. It never touches settings or the team."
+  },
+  "replaceable": {
+    "change": "Change",
+    "changeFor": "Change: {name}",
+    "cancel": "Cancel"
   }
 }

@@ -1,4 +1,4 @@
-import { createMember, expect, newPassword, newUserPage, signIn, test } from "./fixtures";
+import { createMember, expect, newPassword, newUserPage, signIn, test, openSaved } from "./fixtures";
 import { inbox, sql } from "./mail";
 
 test("the mail server stops with the password of whoever set it, until somebody confirms it", async ({ page, browser }) => {
@@ -9,6 +9,7 @@ test("the mail server stops with the password of whoever set it, until somebody 
   await page.goto("/integrations");
   const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
   const save = async (from: string) => {
+    await openSaved(smtp);
     await smtp.getByLabel("SMTP server").fill("greenmail");
     await smtp.getByLabel("Port").fill("3465");
     await smtp.getByLabel("Login").fill("jan");
@@ -16,7 +17,7 @@ test("the mail server stops with the password of whoever set it, until somebody 
     await smtp.getByLabel("Sender address").fill(from);
     await smtp.getByLabel("Your Hydrophone password").fill(setter.password);
     await smtp.getByRole("button", { name: "Test and save" }).click();
-    await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible({ timeout: 40_000 });
+    await expect(smtp.getByText(`<${from}>`)).toBeVisible({ timeout: 40_000 });
   };
   await save("no-reply@hydrophone.test");
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
@@ -24,6 +25,18 @@ test("the mail server stops with the password of whoever set it, until somebody 
   await save("elsewhere@hydrophone.test");
   await expect.poll(async () => (await inbox(other.email).catch(() => [])).map((m) => m.subject), { timeout: 30_000 }).toContain("Hydrophone: the system mail server changed");
   await save("no-reply@hydrophone.test");
+  await expect(smtp.locator("input")).toHaveCount(0);
+  await expect(smtp.getByText("greenmail:3465")).toBeVisible();
+  // A password the server can no longer read (another ENCRYPTION_KEYS): said at once, and a new one is asked for.
+  sql(`update app_setting set value = jsonb_set(value::jsonb, '{password}', '"k1:x"')::text where name = 'system_smtp'`);
+  await page.reload();
+  await expect(smtp.getByText(/^The saved password cannot be read/)).toBeVisible();
+  await expect(smtp.getByRole("button", { name: "Send me a test" })).toHaveCount(0);
+  await openSaved(smtp);
+  await expect(smtp.getByLabel("SMTP server")).toHaveValue("greenmail");
+  await expect(smtp.getByLabel("Password", { exact: true })).toHaveAttribute("required");
+  await save("no-reply@hydrophone.test");
+  await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
 
   await page.goto("/account");
   const chosen = newPassword();

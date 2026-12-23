@@ -168,8 +168,7 @@ test("US4: GUS key checked before saving and never shown; web research switch wi
   await fillOwnPassword(page, gus);
   await gus.getByRole("button", { name: "Check and save" }).click();
   await expect(toast(page, "GUS REGON connected.")).toBeVisible();
-  await expect(gus.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(gus.getByText("Key …2345")).toBeVisible();
+  await expect(gus.getByText("Saved: ••••2345")).toBeVisible();
   await expect(gus.getByText(new RegExp(`^Changed by ${member.name}`))).toBeVisible();
   await page.reload();
   const served = await (await page.request.get("/integrations")).text();

@@ -174,7 +174,7 @@ export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="ghost" className={`text-destructive ${TAP}`} aria-label={ariaLabel}>
+        <Button type="button" variant="ghost" className="text-destructive" aria-label={ariaLabel}>
           {label}
         </Button>
       </AlertDialogTrigger>
