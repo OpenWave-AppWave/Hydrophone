@@ -1,0 +1,91 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, expect, it } from "vitest";
+import { appConnection, company, deal, externalRef, note, oceanProposal, person, savedView, task, voiceProposal } from "@/db/schema";
+import { personInput } from "@/lib/crm-input";
+import { db } from "@/lib/db";
+import { saveForm } from "@/lib/inline-edit";
+import { unknownSignals } from "@/lib/insights/schema";
+import { deletePerson, updatePerson } from "@/lib/people";
+import { createMember } from "@/lib/team";
+import { sales } from "@/test/sales";
+
+afterAll(() => db.$client.end());
+
+/**
+ * Where a deleted person's data may stay, each for a reason a member is told. Anything else in the whole database is a
+ * leak: a new table or column that keeps a copy has to be cleared by `deletePerson`, or explained here.
+ */
+const STAYS = [
+  // The text of notes on other records; the dialog says so.
+  "note.body",
+  // Open tasks; the dialog lists them.
+  "task.title",
+];
+
+it("a deleted person is nowhere in the database but where the dialog says", async () => {
+  const letters = randomBytes(4).toString("hex").replace(/\d/g, (d) => "ghijklmnop"[Number(d)]);
+  const [first, last, former] = ["Zenobia", `Erasowa${letters}`, `Dawna${letters}`];
+  const digits = `6${String(randomBytes(4).readUInt32BE()).padStart(8, "0").slice(-8)}`;
+  const [email, phone] = [`zenobia.${letters}@klient.example`, `+48 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`];
+  const member = await createMember(`erasure.${letters}@db-test.example`, "Anna Testowa", `db-test-${randomBytes(8).toString("hex")}`);
+  if (!member.ok) throw new Error(member.error);
+  const st = await sales();
+  const name = `${first} ${last}`;
+  const [{ id: firm }] = await db.insert(company).values({ name: `Firma ${letters.slice(0, 3)}` }).returning({ id: company.id });
+  const [{ id, at }] = await db.insert(person).values({ firstName: first, lastName: former, email, phone, companyId: firm }).returning({ id: person.id, at: person.updatedAt });
+
+  // Renamed in the Edit form: the history keeps both names, and an assistant is not told the former one.
+  const renamed = personInput.parse({ firstName: first, lastName: last, email, phone, title: "", companyId: firm });
+  expect(await saveForm(member.userId, "person", id, at.toISOString(), (tx) => updatePerson(id, renamed, tx))).toMatchObject({ ok: true });
+
+  const newDeal = async (title: string, personId: string | null) => (await db.insert(deal).values({ title, pipelineId: st.id, stageId: st.lead, currency: "PLN", personId }).returning({ id: deal.id }))[0].id;
+  const [named, reached, other] = [await newDeal(`Oferta: ${name}`, id), await newDeal(`${email}, ${digits.slice(0, 3)}-${digits.slice(3)}`, id), await newDeal("Inna szansa", null)];
+  const connectionId = randomUUID();
+  await db.insert(appConnection).values({ id: connectionId, app: "adtsunami", baseUrl: "https://ads.example", state: "closed" });
+  for (const dealId of [named, reached]) {
+    const remoteId = randomUUID();
+    const [{ title }] = await db.select({ title: deal.title }).from(deal).where(eq(deal.id, dealId));
+    await db.insert(externalRef).values([
+      { connectionId, remoteType: "person", remoteId, localType: "person", localId: id, status: { name } },
+      { connectionId, remoteType: "lead", remoteId, localType: "deal", localId: dealId, status: { title } },
+    ]);
+  }
+
+  // Their own notes go with them; another record's note proposed a change of them and offers them in its lists.
+  await db.insert(note).values([{ personId: id, body: `${name}, ${phone}` }, { personId: id, kind: "voice", clientId: randomUUID(), body: `Dzwonić do ${name}`, transcriptStatus: "done" }]);
+  const [{ id: about }] = await db.insert(note).values({ companyId: firm, kind: "voice", body: `Rozmowa: ${name}`, transcriptStatus: "done", extractionStatus: "proposed" }).returning({ id: note.id });
+  const values = { firstName: first, lastName: last, email, phone };
+  const option = { id, label: name, before: { phone } };
+  await db.insert(voiceProposal).values([
+    { noteId: about, position: 0, kind: "update_person", targetId: id, payload: { values, before: { lastName: former }, labels: { [id]: name } } },
+    { noteId: about, position: 1, kind: "create_person", status: "applied", resultId: id, payload: { values, labels: {} } },
+    { noteId: about, position: 2, kind: "update_person", payload: { values: { title: "x" }, labels: { [id]: name } }, candidates: { target: { options: [option, { id: randomUUID(), label: "Ktoś inny" }] } } },
+    { noteId: about, position: 3, kind: "create_task", payload: { values: { title: "Oddzwonić", link: `person:${id}` }, labels: { [`person:${id}`]: name } }, candidates: { link: { options: [{ id: `person:${id}`, label: name }] } } },
+  ]);
+  const insight = (named: string[], sources: string[]) => ({ summary: [{ text: `Decyduje ${name}`, cites: [] }], signals: unknownSignals(), risks: [], nextSteps: [], sources, named, omitted: 0, dropped: 0, trigger: "manual" as const, model: "m", at: "2026-12-20T10:00:00Z" });
+  const [{ id: analysis }] = await db.insert(note).values({ dealId: other, kind: "analysis", extractionStatus: "applied", insight: insight([id], []) }).returning({ id: note.id });
+  await db.insert(voiceProposal).values((["applied", "skipped", "proposed"] as const).map((status, position) => ({ noteId: analysis, position, status, kind: "create_task" as const, payload: { values: { title: `Zadzwonić do ${name}` }, why: `${name} prosi`, labels: {} } })));
+  await db.insert(oceanProposal).values({ source: "mcp", sourceId: randomUUID(), sourceName: "Claude", kind: "update_person", subjectType: "person", subjectId: id, params: { values: { lastName: last } }, expiresAt: new Date(Date.now() + 86_400_000) });
+  await db.insert(task).values([{ title: `Wysłać umowę: ${name}`, personId: id }, { title: `Zrobione dla ${name}`, personId: id, doneAt: new Date() }]);
+  const view = (label: string, filters: unknown[]) => ({ entity: "person" as const, name: label, ownerId: member.userId, shared: true, config: { columns: [], sort: [], filters } as never });
+  await db.insert(savedView).values([view(`Klientka ${last}`, [{ field: "lastName", op: "contains", value: last.toLowerCase() }]), view(`Telefon ${letters.slice(0, 2)}`, [{ field: "phone", op: "contains", value: digits }, { field: "email", op: "eq", value: email }, { field: "title", op: "contains", value: "Prezes" }])]);
+
+  const where = async () => {
+    const { rows } = await db.execute<{ t: string; c: string }>(sql`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`);
+    const found: string[] = [];
+    for (const { t, c } of rows) {
+      const column = sql`${sql.identifier(c)}::text`;
+      const { rows: hits } = await db.execute(sql`select 1 from ${sql.identifier(t)} where ${column} ilike any(${sql.param([last, former, email].map((v) => `%${v}%`))}::text[]) or regexp_replace(${column}, '\\D', '', 'g') like ${`%${digits}%`} limit 1`);
+      if (hits.length) found.push(`${t}.${c}`);
+    }
+    return found;
+  };
+  // The scan sees every kind of place filled above.
+  expect(await where()).toEqual(expect.arrayContaining(["deal.title", "external_ref.status", "note.body", "note.insight", "ocean_proposal.params", "person.email", "saved_view.config", "saved_view.name", "task.title", "voice_change.before", "voice_proposal.candidates", "voice_proposal.payload"]));
+  expect(await deletePerson(id)).toBe(true);
+  expect(await where()).toEqual(STAYS);
+  // What is not about them stays.
+  expect((await db.select({ config: savedView.config }).from(savedView).where(eq(savedView.ownerId, member.userId))).flatMap((v) => v.config.filters)).toEqual([{ field: "title", op: "contains", value: "Prezes" }]);
+  expect(await db.$count(voiceProposal, eq(voiceProposal.noteId, about))).toBe(2);
+});

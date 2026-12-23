@@ -226,6 +226,13 @@ describe("custom fields (007)", () => {
     expect(out[0].payload.values).toMatchObject({ [`cf:${f.branza}`]: o.prod, [`cf:${f.staff}`]: "120,5", [`cf:${f.vip}`]: "true" });
     // "Rolnictwo" is no option: dropped, never added; 12 employees is no change.
     expect(out[1].payload).toMatchObject({ values: { [`cf:${f.vip}`]: "true" }, before: { [`cf:${f.vip}`]: "" }, dropped: [`cf:${f.branza}`] });
+    // An amount and its currency are one value: a change of either shows both.
+    const money = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const [amount, currency] = [`cf:${money}`, `cf:${money}:currency`];
+    const budget: AiFields = { ...NO_AI_FIELDS, company: [{ id: money, label: "Budżet", type: "money", hint: null, options: [] }] };
+    const said = async (value: string, code: string) => (await normalise({ proposals: [{ kind: "update_company", company: ["C1"], name: null, website: null, phone: null, city: null, custom: { F1: { amount: value, currency: code } } }] }, context, { ...custom, current: async () => ({ form: { ...acme, [amount]: "100,00", [currency]: "EUR" } }) }, budget)).map((p) => p.payload);
+    expect(await said("200", "EUR")).toMatchObject([{ values: { [amount]: "200", [currency]: "EUR" }, before: { [amount]: "100,00", [currency]: "EUR" } }]);
+    expect(await said("100", "PLN")).toMatchObject([{ values: { [amount]: "100", [currency]: "PLN" }, before: { [currency]: "EUR" } }]);
     // Tasks have no AI-fillable fields here: nothing custom.
     expect(Object.keys(out[2].payload.values).some((k) => k.startsWith("cf:"))).toBe(false);
   });

@@ -5,7 +5,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { takeFinal } from "@/lib/live/sessions";
 import { queueExtraction, queueTranscription } from "@/lib/queue";
 import { allow, secondsLeft } from "@/lib/rate-limit";
-import { createVoiceNote } from "@/lib/voice-notes";
+import { createVoiceNote, ParentGone } from "@/lib/voice-notes";
 
 // The file plus the form fields and multipart framing.
 const MAX_BODY = MAX_AUDIO_BYTES + 64 * 1024;
@@ -60,9 +60,13 @@ export async function POST(request: Request) {
   // The live transcript when this server still holds it (FR-004); otherwise the note is transcribed as in 005.
   const final = liveSessionId ? await takeFinal(liveSessionId, member.id) : null;
   const live = final && liveSessionId ? { sessionId: liveSessionId, transcript: final.text, proposals: final.proposals } : undefined;
-  const note = await withoutQueryValues(
-    createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }),
-  );
+  let note;
+  try {
+    note = await withoutQueryValues(createVoiceNote({ clientId, parent, authorId: member.id, audio: { bytes, ...audio }, durationMs, recordedAt: recordedAt === undefined ? undefined : new Date(recordedAt), live }));
+  } catch (error) {
+    if (error instanceof ParentGone) return refuse(404, "not_found");
+    throw error;
+  }
   if (note.created) {
     // The note is saved either way; the worker queues notes left untranscribed or unextracted at start and daily.
     const queued = !note.live ? queueTranscription([{ id: note.id, conversation: false }]) : live?.proposals === null && live.transcript.trim() ? queueExtraction(note.id) : null;

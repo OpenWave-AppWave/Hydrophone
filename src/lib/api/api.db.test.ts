@@ -255,12 +255,16 @@ describe("writing", () => {
   });
 
   it("a deleted person takes the stored answers about them along", async () => {
-    const { id } = await created("/people", { firstName: "Usunięta" });
+    const key = randomUUID();
+    const { id } = (await call(full, "POST", "/people", { firstName: "Usunięta" }, key)).body as { id: string };
     const noteId = (await created("/notes", { personId: id, text: "x" })).id;
     const about = sql`${oceanInbox.result}->>'id' in (${id}, ${noteId})`;
     expect(await db.$count(oceanInbox, about)).toBe(2);
     expect(await deletePerson(id)).toBe(true);
     expect(await db.$count(oceanInbox, about)).toBe(0);
+    // A client that repeats the request late does not make the person again.
+    expect(await call(full, "POST", "/people", { firstName: "Usunięta" }, key)).toMatchObject({ status: 409, body: { error: { code: "erased_here" } } });
+    expect(await db.$count(person, eq(person.firstName, "Usunięta"))).toBe(0);
   });
 
   it("deals move by stage id and tasks swap links and complete", async () => {

@@ -6,6 +6,7 @@ import { parseForm, taskInput } from "@/lib/crm-input";
 import { activeFields, currentCustom, parseCustom } from "@/lib/custom-fields";
 import { withoutQueryValues } from "@/lib/db";
 import { queueAnalyses, type Subject } from "@/lib/queue";
+import { saveForm } from "@/lib/inline-edit";
 import { requireMember } from "@/lib/session";
 import { completeTask, createTask, deleteTask, reopenTask, updateTask } from "@/lib/tasks";
 
@@ -22,7 +23,7 @@ export async function saveTaskAction(taskId: string | null, form: FormData): Pro
   // Quick-add forms (home, record pages) carry no custom fields: they save nothing custom.
   const custom = form.has("customFields") ? parseCustom(await activeFields("task"), form, id.data ? await currentCustom("task", id.data) : {}) : ({ ok: true, values: undefined } as const);
   if (!parsed.ok || !custom.ok) return { errors: { ...(parsed.ok ? {} : parsed.errors), ...(custom.ok ? {} : custom.errors) } };
-  const result = await withoutQueryValues(id.data ? updateTask(id.data, parsed.data, custom.values) : createTask(member.id, parsed.data, undefined, custom.values));
+  const result = await withoutQueryValues(id.data ? saveForm(member.id, "task", id.data, form.get("version"), (tx) => updateTask(id.data!, parsed.data, custom.values, tx)) : createTask(member.id, parsed.data, undefined, custom.values));
   if (!result.ok) return result.error === "assignee_inactive" ? { errors: { assigneeId: result.error } } : { error: result.error };
   refresh();
   return { ok: true, id: result.id };

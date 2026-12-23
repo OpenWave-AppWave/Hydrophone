@@ -188,7 +188,8 @@
       "recording": "{app}: the recording {name} was deleted there. Delete it from the CRM too?",
       "delete": "Delete here too",
       "keep": "Keep",
-      "kept": "Nothing changes: it stays in the CRM."
+      "kept": "Nothing changes: it stays in the CRM.",
+      "sentAs": "This person was also sent as: {names}. Only the email address matched, so check that it is them."
     },
     "failed": "This change was not saved"
   },
@@ -801,7 +802,8 @@
     "not_editable": "This field cannot be changed here.",
     "record_invalid": "Another field of this record needs fixing first.",
     "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
-    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one."
+    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one.",
+    "record_newer": "Someone changed this record after the form was opened. Copy your changes, reload the page and enter them again."
   },
   "offline": {
     "title": "You are offline",
@@ -866,7 +868,8 @@
     "delete": "Delete person",
     "deleteTitle": "Delete {name}?",
     "deleteBody": "This deletes the person and all their notes. Their name written in the notes of other records stays. It cannot be undone.",
-    "deleted": "{name} deleted"
+    "deleted": "{name} deleted",
+    "tasksStay": "These open tasks stay, no longer linked to the person. If a title holds their data, change it or delete the task:"
   },
   "companies": {
     "title": "Companies",
@@ -1366,7 +1369,7 @@
       "failed": {
         "not_found": "The record no longer exists.",
         "email_taken": "Someone else already has this email.",
-        "changed": "The record changed in the meantime.",
+        "changed": "The record changed meanwhile. Check what it holds now and tick this change again.",
         "company_missing": "The company no longer exists.",
         "person_missing": "The person no longer exists.",
         "person_not_in_company": "The contact person does not work at this company.",

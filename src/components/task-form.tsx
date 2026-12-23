@@ -15,7 +15,7 @@ import type { CustomFieldDef } from "@/lib/crm-constants";
 import { MAX } from "@/lib/crm-input";
 import { Select } from "@/components/ui/select";
 
-export type TaskValues = { title: string; dueDate: string | null; dueTime: string | null; assigneeId: string | null; personId: string | null; companyId: string | null; dealId: string | null };
+export type TaskValues = { title: string; dueDate: string | null; dueTime: string | null; assigneeId: string | null; personId: string | null; companyId: string | null; dealId: string | null; updatedAt?: Date };
 
 /**
  * Adds a task (`taskId` null: the form clears for the next one) or saves one (then back to `done`). The linked record
@@ -65,6 +65,8 @@ export function TaskForm({
         });
       }}
     >
+      {/* As it was loaded: saving refuses if someone changed the record meanwhile. */}
+      <input type="hidden" name="version" value={initial.updatedAt?.toISOString() ?? ""} />
       {(["personId", "companyId", "dealId"] as const).map((key) => (
         <input key={key} type="hidden" name={key} value={initial[key] ?? ""} />
       ))}

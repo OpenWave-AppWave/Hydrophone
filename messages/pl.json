@@ -188,7 +188,8 @@
       "recording": "{app}: usunięto tam nagranie {name}. Usunąć je też z CRM?",
       "delete": "Usuń też tutaj",
       "keep": "Zostaw",
-      "kept": "Bez zmian: zostaje w CRM."
+      "kept": "Bez zmian: zostaje w CRM.",
+      "sentAs": "Przysłano tę osobę także jako: {names}. Zgadzał się tylko adres e-mail, więc sprawdź, czy to ona."
     },
     "failed": "Nie zapisano tej zmiany"
   },
@@ -801,7 +802,8 @@
     "not_editable": "Tego pola nie można tu zmienić.",
     "record_invalid": "Najpierw popraw inne pole tego rekordu.",
     "smtp_changed": "Ktoś w międzyczasie zmienił serwer. Sprawdź, co jest teraz zapisane, i potwierdź jeszcze raz.",
-    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe."
+    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe.",
+    "record_newer": "Ktoś zmienił ten rekord, odkąd otwarto formularz. Skopiuj swoje zmiany, odśwież stronę i wpisz je ponownie."
   },
   "offline": {
     "title": "Jesteś offline",
@@ -866,7 +868,8 @@
     "delete": "Usuń osobę",
     "deleteTitle": "Usunąć osobę {name}?",
     "deleteBody": "Osoba zostanie usunięta razem ze wszystkimi notatkami. Jej nazwisko wpisane w notatkach innych rekordów zostanie. Tego nie można cofnąć.",
-    "deleted": "Usunięto: {name}"
+    "deleted": "Usunięto: {name}",
+    "tasksStay": "Te otwarte zadania zostają, bez powiązania z osobą. Jeśli mają w tytule jej dane, zmień go lub usuń zadanie:"
   },
   "companies": {
     "title": "Firmy",
@@ -1366,7 +1369,7 @@
       "failed": {
         "not_found": "Ten rekord już nie istnieje.",
         "email_taken": "Ten adres e-mail ma już ktoś inny.",
-        "changed": "Rekord zmienił się w międzyczasie.",
+        "changed": "Rekord zmienił się w międzyczasie. Sprawdź, co jest w nim teraz, i zaznacz tę zmianę ponownie.",
         "company_missing": "Ta firma już nie istnieje.",
         "person_missing": "Ta osoba już nie istnieje.",
         "person_not_in_company": "Osoba kontaktowa nie pracuje w tej firmie.",

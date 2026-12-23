@@ -169,7 +169,8 @@ export function ProposalRow({
     const pickerId = `${id}-${field}`;
     const label = t(labelKey(p.kind, field));
     const invalid = errors?.[field] ? true : undefined;
-    const describedBy = errors?.[field] ? `${pickerId}-error` : undefined;
+    const now = update && held ? t("voice.proposals.before", { value: shown(held[field], field) }) : undefined;
+    const describedBy = [now && `${pickerId}-help`, errors?.[field] && `${pickerId}-error`].filter(Boolean).join(" ") || undefined;
     return (
       <div key={field} className="grid gap-1.5">
         <Label htmlFor={pickerId}>{label}</Label>
@@ -197,6 +198,11 @@ export function ProposalRow({
             invalid={invalid}
             describedBy={describedBy}
           />
+        )}
+        {now && (
+          <p id={`${pickerId}-help`} className="text-xs text-muted-foreground">
+            {now}
+          </p>
         )}
         {errors?.[field] && (
           <p id={`${pickerId}-error`} className="text-xs text-destructive">
@@ -268,7 +274,7 @@ export function ProposalRow({
             const label = t(labelKey(p.kind, field));
             const help = update && held ? t("voice.proposals.before", { value: shown(held[field], field) }) : undefined;
             const written = state.values[field] ?? "";
-            const whole = alone && (written.length > 30 || written.includes("\n")) && <Whole value={written} label={t("confirm.whole")} />;
+            const whole = (written.length > 30 || written.includes("\n")) && <Whole value={written} label={t("confirm.whole")} />;
             if (field === "currency" || field === "stageId") {
               const value = state.values[field] ?? "";
               return (

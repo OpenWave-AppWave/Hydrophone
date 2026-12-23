@@ -281,6 +281,13 @@
       "when": 1797984882096,
       "tag": "0039_erased_in_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797993776886,
+      "tag": "0040_erased_stays_erased",
+      "breakpoints": true
     }
   ]
 }

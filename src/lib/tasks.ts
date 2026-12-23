@@ -30,6 +30,7 @@ const columns = {
   dealTitle: deal.title,
   doneAt: task.doneAt,
   createdAt: task.createdAt,
+  updatedAt: task.updatedAt,
   custom: task.custom,
 };
 
@@ -191,6 +192,9 @@ export async function deleteTask(id: string) {
     return rows.length > 0;
   });
 }
+
+/** Titles of the open tasks a record's delete leaves behind, for its dialog. */
+export const openTaskTitles = async (link: TaskLink) => (await db.select({ title: task.title }).from(task).where(and(linkWhere(link), open)).orderBy(...order).limit(20)).map((t) => t.title);
 
 /** Inside a record's delete: its done tasks meant only the record and go with it; open ones stay, unlinked (foreign key). */
 export async function deleteDoneTasks(tx: Tx, link: TaskLink) {

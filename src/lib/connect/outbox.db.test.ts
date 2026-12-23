@@ -252,6 +252,8 @@ describe("deletions", () => {
     expect(more).toEqual([]);
     expect(item).toMatchObject({ app: "ADTsunami", what: "person", name: expect.stringMatching(/^Ewa Wysłana/), href: `/people/${personId}` });
     expect(await personThere(personId)).toBe(true);
+    // Deleted there, it is not taken again under the same record.
+    expect(await db.$count(externalRef, and(eq(externalRef.localId, personId), sql`${externalRef.status}->>'erasedBy' = 'remote'`))).toBe(1);
     // The deal is ours; the app that forgot the person hears no more of it, not even what already waited.
     await moveDeal(dealId, st.won, me);
     expect(await toErase(item.id)).toEqual({ what: "person", id: personId });

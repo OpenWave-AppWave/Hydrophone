@@ -20,7 +20,7 @@ type Values = { name: string; website: string | null; phone: string | null; city
 const LIMITS = { name: MAX.name, website: MAX.website, phone: MAX.phone, city: MAX.city, nip: MAX.nip };
 type NipProblem = { error: string; owner?: { id: string; name: string } };
 
-export function CompanyForm({ companyId, initial, fields, custom }: { companyId: string | null; initial?: Values; fields: CustomFieldDef[]; custom: Record<string, string> }) {
+export function CompanyForm({ companyId, initial, fields, custom }: { companyId: string | null; initial?: Values & { updatedAt: Date }; fields: CustomFieldDef[]; custom: Record<string, string> }) {
   const t = useTranslations();
   const toast = useToast();
   const router = useRouter();
@@ -96,6 +96,8 @@ export function CompanyForm({ companyId, initial, fields, custom }: { companyId:
         });
       }}
     >
+      {/* As it was loaded: saving refuses if someone changed the record meanwhile. */}
+      <input type="hidden" name="version" value={initial?.updatedAt?.toISOString() ?? ""} />
       <div className="grid gap-2">
         <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <Field

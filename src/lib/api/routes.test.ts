@@ -61,7 +61,7 @@ describe("/api/v1", () => {
       "@/lib/people": ["createPerson", "nameSql", "updatePerson"],
       "@/lib/crm-read": ["dealFacts", "dealRows", "insightOf", "lastNote", "linkedRecord", "openCounts", "personFacts", "TASK_WINDOWS", "taskFacts", "taskRows"],
       "@/lib/deals": ["createDeal", "updateDeal"],
-      "@/lib/tasks": ["completeTask", "createTask", "updateTask"],
+      "@/lib/tasks": ["completeTask", "createTask", "openTaskTitles", "updateTask"],
       "@/lib/notes": ["addNote"],
       "@/lib/received": ["saveReceived"],
       // Files of recordings another app sent: fetched, checked and, when that fails, removed.

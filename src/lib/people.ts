@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, or, type SQL, sql, TransactionRollbackError } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { company, deal, externalRef, person, voiceChange } from "@/db/schema";
+import { company, deal, externalRef, person, savedView, voiceChange } from "@/db/schema";
 import { fullName, type PersonInput } from "@/lib/crm-input";
 import { eraseTokens } from "@/lib/connect/tokens";
 import { type CustomValues, saveCustom } from "@/lib/custom-fields";
@@ -118,6 +118,12 @@ const ERASED_NAME = "Usunięta osoba";
 /** 017: what the links of a sent lead keep until its person goes: the name on the person's, the title on the deal's. */
 export type SentAs = { name?: string; title?: string };
 
+/** Whether `text` holds this phone number, however its digits are grouped and with or without the country code. */
+const holdsPhone = (text: string, phone: string | null) => {
+  const digits = phone?.replace(/\D/g, "").slice(-9) ?? "";
+  return digits.length >= 7 && text.replace(/\D/g, "").includes(digits);
+};
+
 /** `title` without `names` as whole words, the longest first. */
 function without(title: string, names: (string | null | undefined)[]) {
   const words = names.filter((n): n is string => Boolean(n && n.length > 1)).sort((a, b) => b.length - a.length);
@@ -126,11 +132,13 @@ function without(title: string, names: (string | null | undefined)[]) {
   return title.replace(whole, ERASED_NAME).replaceAll(`${ERASED_NAME} ${ERASED_NAME}`, ERASED_NAME).slice(0, 200);
 }
 
+type Held = { firstName: string; lastName: string | null; email: string | null; phone: string | null };
+
 /**
  * K25: a deal another app sent is named after its person, so their name leaves its title with them: the name they have
  * here and the one they were sent with, which may differ. Called before the person goes, while the links still know.
  */
-async function forgetInTitles(tx: Tx, personId: string, held: { firstName: string; lastName: string | null }) {
+async function forgetInTitles(tx: Tx, personId: string, held: Held) {
   const sent = alias(externalRef, "sent_deal");
   const links = await tx
     .select({ dealId: deal.id, title: deal.title, as: sql<SentAs | null>`${externalRef.status}`, sentDeal: sql<SentAs | null>`${sent.status}` })
@@ -142,16 +150,28 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
     .for("no key update", { of: deal });
   for (const { dealId, title, as, sentDeal } of links) {
     const [first, ...rest] = (as?.name ?? "").split(" ");
-    let next = without(title, [fullName(held), held.lastName, held.lastName?.split(" ").at(-1), as?.name, rest.join(" "), rest.at(-1)]);
+    let next = without(title, [held.email, fullName(held), held.lastName, held.lastName?.split(" ").at(-1), as?.name, rest.join(" "), rest.at(-1)]);
     if (next === title && title === sentDeal?.title) {
       // As it came, so what looks like their first name is theirs. A name cut off at the limit, or of one letter, is not
       // found at all: then the whole title goes. A title a member gave loses full and last names only.
       next = without(title, [held.firstName, first]);
       if (next === title && (title.length >= 199 || [held.firstName, first].some((n) => n?.length === 1))) next = ERASED_NAME;
     }
+    if (holdsPhone(next, held.phone)) next = ERASED_NAME;
     if (next !== title) await tx.update(deal).set({ title: next, updatedAt: new Date() }).where(eq(deal.id, dealId));
     await tx.delete(voiceChange).where(and(eq(voiceChange.recordId, dealId), eq(voiceChange.field, "title")));
     await tx.update(externalRef).set({ status: sql`nullif(${externalRef.status} - 'title', '{}')` }).where(and(eq(externalRef.localType, "deal"), eq(externalRef.localId, dealId)));
+  }
+}
+
+/** Saved views that look for the person: the filter goes, and their name leaves the view's own name. */
+async function forgetInViews(tx: Tx, held: Held) {
+  const names = [held.email, fullName(held), held.lastName];
+  for (const view of await tx.select({ id: savedView.id, name: savedView.name, config: savedView.config }).from(savedView).orderBy(savedView.id).for("update")) {
+    const filters = view.config.filters.filter(({ value }) => typeof value !== "string" || (without(value, names) === value && !holdsPhone(value, held.phone)));
+    // Two views of a list cannot have one name.
+    const name = without(view.name, names) === view.name && !holdsPhone(view.name, held.phone) ? view.name : `${ERASED_NAME} (${view.id.slice(0, 8)})`;
+    if (name !== view.name || filters.length < view.config.filters.length) await tx.update(savedView).set({ name, config: { ...view.config, filters }, updatedAt: new Date() }).where(eq(savedView.id, view.id));
   }
 }
 
@@ -159,7 +179,7 @@ async function forgetInTitles(tx: Tx, personId: string, held: { firstName: strin
 export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) => Promise<boolean>) {
   return deleteWithVoiceFiles({ personId: id }, async (tx) => {
     await deleteDoneTasks(tx, { personId: id });
-    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName }).from(person).where(eq(person.id, id)).for("update");
+    const [held] = await tx.select({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone }).from(person).where(eq(person.id, id)).for("update");
     if (allowed && !(await allowed(tx))) tx.rollback();
     if (held) await forgetInTitles(tx, id, held);
     const rows = await tx.delete(person).where(eq(person.id, id)).returning({ firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone });
@@ -167,6 +187,7 @@ export function deletePerson(id: string, purged?: Subject[], allowed?: (tx: Tx) 
     // What voice notes changed on the person (before/after values) goes with them.
     await tx.delete(voiceChange).where(eq(voiceChange.recordId, id));
     await forgetInProposals(tx, id);
+    if (held) await forgetInViews(tx, held);
     return rows.length > 0;
   }, purged).catch((error: unknown) => {
     if (error instanceof TransactionRollbackError) return false;

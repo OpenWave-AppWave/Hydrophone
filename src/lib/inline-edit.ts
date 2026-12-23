@@ -1,13 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { deal, voiceChange } from "@/db/schema";
+import { company, deal, person, task, voiceChange } from "@/db/schema";
 import { companyInput, dealInput, personInput, taskInput } from "@/lib/crm-input";
 import type { CustomType } from "@/lib/crm-constants";
 import { activeFields, checkCustom, type CustomField, saveCustomField } from "@/lib/custom-fields";
 import { db } from "@/lib/db";
 import { updateCompany } from "@/lib/companies";
 import { updateDeal } from "@/lib/deals";
-import { currentValues } from "@/lib/extraction/context";
+import { changedFields, currentValues } from "@/lib/extraction/context";
 import { updatePerson } from "@/lib/people";
 import { lockStage } from "@/lib/pipelines";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -202,6 +202,32 @@ async function once<T>(work: (tx: Tx, last: boolean) => Promise<T>): Promise<T> 
     if (!(error instanceof Moved)) throw error;
     return db.transaction((tx) => work(tx, true));
   }
+}
+
+const TABLES = { person, company, deal, task };
+/** A moved stage has its own history (`deal_stage_change`). */
+const MOVES = new Set(["pipelineId", "stageId", "closedAt"]);
+
+/**
+ * Saves an Edit form of record `id` through `write`: refused when the record changed since the form was loaded
+ * (`version`, its `updated_at`), so nobody's newer value is put back, and with the same history as an inline save.
+ * `stageId`: the stage a deal's form asks for, locked before the deal like everywhere else.
+ */
+export function saveForm<T extends { ok: boolean }>(memberId: string, type: InlineType, id: string, version: unknown, write: (tx: Tx) => Promise<T>, stageId?: string): Promise<T | { ok: false; error: "record_newer" | "not_found" }> {
+  return db.transaction(async (tx) => {
+    if (stageId) await lockStage(tx, stageId);
+    const before = await currentValues(tx, type, id, true);
+    if (!before) return { ok: false, error: "not_found" } as const;
+    const [{ at }] = await tx.select({ at: TABLES[type].updatedAt }).from(TABLES[type]).where(eq(TABLES[type].id, id));
+    if (at.toISOString() !== version) return { ok: false, error: "record_newer" } as const;
+    const result = await write(tx);
+    if (!result.ok) return result;
+    const after = (await currentValues(tx, type, id))!;
+    const fields = changedFields(before.raw, after.raw).map((c) => c.field).filter((f) => !MOVES.has(f));
+    const rows = fields.map((field) => ({ recordType: type, recordId: id, field, before: stored(before.raw, field), after: stored(after.raw, field), actorId: memberId, source: "inline" as const }));
+    if (rows.length) await tx.insert(voiceChange).values(rows);
+    return result;
+  });
 }
 
 const UNDO_AAD = "inline:undo";

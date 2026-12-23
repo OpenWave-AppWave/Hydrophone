@@ -268,6 +268,14 @@ describe("changes (FR-021, FR-022)", () => {
     expect((await db.select({ stageId: deal.stageId }).from(deal).where(eq(deal.id, id)))[0].stageId).toBe(st.proposal);
   });
 
+  it("stale: an amount read out in another currency than the deal has now", async () => {
+    const id = await newDeal({ title: `Waluta ${t}` });
+    const state = await conversation();
+    const { confirm } = await proposeAndTap(state, "propose_update_deal", { deal: refOf(state.refs, "deal", id, "x"), amount: "24000" });
+    await db.update(deal).set({ currency: "EUR" }).where(eq(deal.id, id));
+    expect(await confirm()).toEqual({ ok: false, error: "stale" });
+  });
+
   it("a reschedule changes only the day and time: what somebody else edited meanwhile stays", async () => {
     const taskId = await newTask({ title: `Stary tytuł ${t}`, dueDate: "2026-12-20" });
     const state = await conversation();

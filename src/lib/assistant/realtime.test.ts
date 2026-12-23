@@ -22,6 +22,18 @@ describe("readBackMatches (FR-014, SR-004)", () => {
     expect(readBackMatches("Przesunę zadanie. Potwierdzasz?", "Przesunę zadanie na czwartek. Potwierdzasz?")).toBe(false);
   });
 
+  it("every word of a name, date or amount must be there, in order, however long the sentence", () => {
+    const expected = "Zmienić w szansie Wdrożenie systemu dla sieci sklepów Acme: kwotę z 20 000,00 zł na 24 000,00 zł? Powiedz »tak« albo dotknij Potwierdź.";
+    const values = ["Wdrożenie systemu dla sieci sklepów Acme", "24 000,00 zł"];
+    expect(readBackMatches(expected, expected, values)).toBe(true);
+    // A template word may differ, a value may not.
+    expect(readBackMatches(expected.replace("albo", "lub"), expected, values)).toBe(true);
+    for (const [from, to] of [["24 000", "42 000"], ["Acme", "Akme"], ["sklepów ", ""]]) {
+      expect(readBackMatches(expected.replace(from, to), expected)).toBe(true);
+      expect(readBackMatches(expected.replace(from, to), expected, values), to).toBe(false);
+    }
+  });
+
   it("refuses empty speech", () => {
     expect(readBackMatches("", sentence)).toBe(false);
     expect(readBackMatches("…", sentence)).toBe(false);

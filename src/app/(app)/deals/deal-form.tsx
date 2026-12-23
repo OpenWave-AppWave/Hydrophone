@@ -30,6 +30,7 @@ export type DealValues = {
   personId: string | null;
   expectedClose: string | null;
   lostReason: string | null;
+  updatedAt?: Date;
 };
 type Option = { id: string; name: string };
 
@@ -114,6 +115,8 @@ export function DealForm({
         });
       }}
     >
+      {/* As it was loaded: saving refuses if someone changed the record meanwhile. */}
+      <input type="hidden" name="version" value={initial.updatedAt?.toISOString() ?? ""} />
       {/* The stage the form was opened with: saving refuses if someone moved the deal meanwhile. */}
       <input type="hidden" name="loadedStageId" value={initial.stageId} />
       <Field id="deal-title" name="title" label={t("deals.fields.title")} defaultValue={initial.title} maxLength={MAX.title} required autoComplete="off" error={error("title") || undefined} className="max-md:h-11" />

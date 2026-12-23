@@ -5,7 +5,7 @@ import { z } from "zod";
 import { withoutQueryValues } from "@/lib/db";
 import { confirmProposals, dismissProposals, rerunExtraction, type UndoData, undoConfirm } from "@/lib/extraction/apply";
 import { type RecordHit, SEARCH_MAX, SEARCH_MIN, searchRecords } from "@/lib/extraction/read";
-import { queueExtraction } from "@/lib/queue";
+import { queueAnalyses, queueExtraction, type Subject } from "@/lib/queue";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { requireMember } from "@/lib/session";
 
@@ -57,7 +57,9 @@ export async function undoProposalsAction(token: string) {
     return { ok: false, error: "undo_expired" } as const;
   }
   if (Date.now() - undo.confirmedAt > UNDO_MS) return { ok: false, error: "undo_expired" } as const;
-  const result = await withoutQueryValues(undoConfirm(undo, user.id));
+  const purged: Subject[] = [];
+  const result = await withoutQueryValues(undoConfirm(undo, user.id, purged));
+  await queueAnalyses(purged);
   refresh();
   return result;
 }

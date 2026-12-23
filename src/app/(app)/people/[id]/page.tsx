@@ -17,6 +17,7 @@ import { fullName } from "@/lib/crm-input";
 import { withoutQueryValues } from "@/lib/db";
 import { getPerson } from "@/lib/people";
 import { requireMember } from "@/lib/session";
+import { openTaskTitles } from "@/lib/tasks";
 import { DealsSection } from "../../deals/deals-section";
 import { deletePersonAction } from "../actions";
 
@@ -34,6 +35,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
   const [found, t] = await Promise.all([load((await params).id), getTranslations()]);
   if (!found) notFound();
   const name = fullName(found);
+  const tasks = await withoutQueryValues(openTaskTitles({ personId: found.id }));
   const { props } = await inlineKit("person");
   const nameField = props(found, "name", name, { editHref: `/people/${found.id}/edit` })!;
   const companyLink = found.companyId && <Link href={`/companies/${found.companyId}`} className="font-medium text-brand-ink underline-offset-4 hover:underline">{found.companyName}</Link>;
@@ -64,7 +66,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
         }
         actions={
           <>
-            <DeleteRecord ns="people" name={name} action={deletePersonAction.bind(null, found.id)} listHref="/people" />
+            <DeleteRecord ns="people" name={name} action={deletePersonAction.bind(null, found.id)} listHref="/people" tasks={tasks} />
             <Link href={`/people/${found.id}/edit`} className={buttonVariants({ variant: "secondary", className: "max-md:h-11" })}>
               {t("people.edit")}
             </Link>

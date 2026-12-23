@@ -256,7 +256,7 @@ describe("analyse (FR-001…FR-005)", () => {
 });
 
 describe("forgetSources (FR-008)", () => {
-  it("clears what cited the note and its open proposals, keeps applied ones and other analyses", async () => {
+  it("clears what cited the note and all its proposals, keeps other analyses", async () => {
     const dealId = await newDeal("Purge", { withLinks: false });
     const other = await newDeal("Untouched", { withLinks: false });
     const cited = await addNote("Do usunięcia.", { dealId });
@@ -270,7 +270,7 @@ describe("forgetSources (FR-008)", () => {
     const subjects = await db.transaction((tx) => forgetSources(tx, [cited]));
     expect(subjects).toEqual([{ type: "deal", id: dealId }]);
     expect(await analysisOf(dealId)).toMatchObject({ insight: null, extractionStatus: "pending", extractionVersion: row.extractionVersion + 1 });
-    expect((await proposalsOf(row.id)).map((p) => p.status)).toEqual(["applied"]);
+    expect(await proposalsOf(row.id)).toEqual([]);
     expect((await analysisOf(other)).insight).not.toBeNull();
     expect(await proposalsOf((await analysisOf(other)).id)).toHaveLength(1);
   });

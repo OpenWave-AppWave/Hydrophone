@@ -113,12 +113,13 @@ export async function receiveLead(tx: Tx, from: Sender, data: Lead, sentBy: stri
   // Two events about one record wait for each other, so it never gets two deals (FR-013).
   await lockRef(tx, from.id, ref);
   const links = await tx
-    .select({ type: externalRef.remoteType, localId: externalRef.localId, erasedAt: externalRef.erasedAt })
+    .select({ type: externalRef.remoteType, localId: externalRef.localId, erasedAt: externalRef.erasedAt, erasedBy: sql<string | null>`${externalRef.status}->>'erasedBy'` })
     .from(externalRef)
     .where(and(eq(externalRef.connectionId, from.id), or(and(inArray(externalRef.remoteType, [ref.type, "person"]), eq(externalRef.remoteId, ref.id)), data.email ? and(eq(externalRef.remoteType, "email"), eq(externalRef.remoteId, data.email.id)) : undefined)));
   const linkOf = (type: string) => links.find((l) => l.type === type);
   const [knownPerson, knownDeal] = [linkOf("person"), linkOf(ref.type)];
-  if (knownPerson?.erasedAt || knownDeal?.erasedAt) return refused(409, "erased_here");
+  // Deleted here, or deleted there: nothing about it comes again.
+  if ([knownPerson, knownDeal].some((l) => l?.erasedAt || l?.erasedBy)) return refused(409, "erased_here");
   const given = personOf(data);
   if (!given) return refused(400, "invalid");
 
