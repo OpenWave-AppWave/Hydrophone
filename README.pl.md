@@ -300,6 +300,10 @@ opisanych niżej.
 4. Utwórz pierwszego członka zespołu w kontenerze web: `node cli.mjs create-member --email <email> --name <imię>`.
 5. Sprawdź `https://<twoja-domena>/api/health`. Zwraca `{"ok":true,"db":"up"}`.
 
+**Przywracanie kopii:** uruchom `worker` dopiero po przywróceniu bazy. Zanim go uruchomisz, sprawdź w **Integracje →
+Nagrania**, jak długo przechowujecie nagrania: starsza kopia może mieć krótszy termin, a worker usunie nagrania, które go
+przekroczyły.
+
 Wdrożenie referencyjne działa na [Coolify](https://coolify.io):
 - build pack Docker Compose z `/compose.yaml`,
 - Postgres zarządzany przez Coolify z codziennymi kopiami,

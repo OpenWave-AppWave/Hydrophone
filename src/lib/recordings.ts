@@ -134,7 +134,14 @@ export async function deleteAudio(name: string) {
   await rm(pathOf(name), { force: true });
 }
 
-/** Files (and leftover temporary files) older than `before` whose note id is not in `keep`; for the daily cleanup. */
+/** Leftovers of a crash are a few: more recordings than this without a note is a wrong database. */
+const MAX_STRAYS = 20;
+
+/**
+ * Files (and leftover temporary files) older than `before` whose note id is not in `keep`; for the daily cleanup. The
+ * recordings have no copy: on an empty, older or not yet restored database they look like leftovers, so then they stay,
+ * and the log says so every night until somebody looks into it.
+ */
 export async function strayRecordings(keep: (ids: string[]) => Promise<Set<string>>, before: Date) {
   let names: string[];
   try {
@@ -149,7 +156,12 @@ export async function strayRecordings(keep: (ids: string[]) => Promise<Set<strin
     if ((FILE_NAME.test(name) || TEMP_NAME.test(name)) && (await stat(join(recordingsDir(), name))).mtime < before) old.push(name);
   }
   const kept = await keep(old.filter((n) => FILE_NAME.test(n)).map((n) => n.slice(0, 36)));
-  const stray = old.filter((n) => !kept.has(n.slice(0, 36)));
+  let stray = old.filter((n) => !kept.has(n.slice(0, 36)));
+  const lost = stray.filter((n) => FILE_NAME.test(n)).length;
+  if (lost > MAX_STRAYS) {
+    console.error(`recordings-cleanup: ${lost} recordings without a note: none deleted, check the database`);
+    stray = stray.filter((n) => TEMP_NAME.test(n));
+  }
   for (const name of stray) await rm(join(recordingsDir(), name), { force: true });
   return stray.length;
 }
