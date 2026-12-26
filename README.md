@@ -293,6 +293,10 @@ checks and the `recordings` volume. It needs an existing PostgreSQL 18 database 
 4. Create the first member in the web container: `node cli.mjs create-member --email <email> --name <name>`.
 5. Check `https://<your-domain>/api/health`. It returns `{"ok":true,"db":"up"}`.
 
+**Restoring a backup:** start `worker` only after the database is restored. Before you start it, check how long recordings
+are kept in **Integrations → Recordings**: an older backup may hold a shorter time, and the worker would delete the
+recordings past it.
+
 The reference deployment runs on [Coolify](https://coolify.io):
 - the Docker Compose build pack with `/compose.yaml`,
 - a Coolify-managed Postgres with daily backups,
