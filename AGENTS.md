@@ -9,7 +9,7 @@ passwords, deactivation, audit log, system SMTP.
 ## Stack
 
 TypeScript on Node 24 (image: Node 26), pnpm 12. Next.js 16.5 App Router (standalone output). PostgreSQL 18 via
-Drizzle ORM 0.45; background jobs on pg-boss 12 (`src/worker`, same image). better-auth 1.7.30 (core only), next-intl 4
+Drizzle ORM 0.45; background jobs on pg-boss 12 (`src/worker`, same image). better-auth 1.7.32 (core only), next-intl 4
 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.66 + axe. Hand-written
 service worker (`public/sw.js`). One Docker image; production on Coolify.
 
