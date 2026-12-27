@@ -191,7 +191,8 @@ describe("what a member allows", () => {
     // Neither with the address of the sign-in page, nor with a question it was shown while it was new.
     const answer = async (query: URL) => (await post("/oauth2/consent", { accept: true, scope: "mcp offline_access", oauth_query: query.search.slice(1) }, { cookie })).json;
     expect(await answer(page)).toMatchObject({ error: "invalid_request" });
-    await begun(31);
+    // Just past the 25 minutes an answer may take: a longer limit would not go unnoticed.
+    await begun(26);
     expect(await answer(asked)).toMatchObject({ error: "invalid_request" });
     expect(await db.select().from(oauthGrant)).toEqual([]);
     // With the password the same sign-in goes on to the question.
