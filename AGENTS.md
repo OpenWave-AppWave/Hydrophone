@@ -212,6 +212,12 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
   result it produces says so and waits for a member's confirm.
 - The service worker never caches member data: pages, `/api` and auth always go to the network; only `/offline` and
   content-hashed `/_next/static` files are cached. Bump `VERSION` in `public/sw.js` when its caching changes.
+- A second press after a success must do no harm. Lists whose rows leave when their button is pressed stand in
+  `SteadyList` (`src/components/steady-list.tsx`, as in MailOcean). What cannot be undone asks first. Buttons that take each
+  other's place, and the red button of `ConfirmEnd`, ask `isSecondPress` (`src/lib/second-press.ts`). An answered
+  proposal keeps its place without buttons (`ConfirmList`). The server refuses a paid job while the same one waits or
+  runs (`requestAnalysis`). A guard may only hold back a second press on the same spot (or Enter twice), never a
+  recording's Stop for any other reason: when a test presses elsewhere and nothing happens, the guard is wrong.
 - UI: tokens and glass utilities (`glass-panel`, `glass-dense`, `glass-float`) from `src/app/globals.css`, which
   mirrors `../design-system/css/globals.css`. Dense data sits on `glass-dense`. No hard-coded strings. Top-level pages
   use `PageHeader` and `EmptyState`; action feedback goes through toasts or `FormMessage`. Touch targets ≥44 px below

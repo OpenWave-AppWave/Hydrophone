@@ -200,7 +200,7 @@ describe("what gets in the way", () => {
     await deletePerson(p.id);
     expect(await stateOf(about.id)).toBeUndefined();
     expect(await shown(naming.id)).toMatchObject({ gone: true, proposal: { payload: { values: {} } } });
-    expect(await confirm(naming)).toEqual({ ok: false, error: "proposal_gone" });
+    expect(await confirm(naming)).toEqual({ ok: false, error: "person_gone" });
   });
 
   it("a revoked key and 14 days of silence end them", async () => {

@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { SteadyList } from "@/components/steady-list";
 import { TaskForm } from "@/components/task-form";
 import { TaskList } from "@/components/task-list";
 import { withoutQueryValues } from "@/lib/db";
@@ -16,7 +17,13 @@ export async function TasksSection({ link, memberId }: { link: TaskLink; memberI
         {t("section")}
         <span className="text-sm font-normal text-text-secondary tabular-nums">{rows.length}</span>
       </h2>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">{t("noTasks")}</p> : <TaskList rows={rows} today={warsawToday(new Date())} record={false} />}
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("noTasks")}</p>
+      ) : (
+        <SteadyList>
+          <TaskList rows={rows} today={warsawToday(new Date())} record={false} />
+        </SteadyList>
+      )}
       <TaskForm taskId={null} initial={initial} members={members} />
     </section>
   );

@@ -8,6 +8,7 @@ import { openProposals } from "@/lib/connect/proposals";
 import { withoutQueryValues } from "@/lib/db";
 import { stageLabels } from "@/lib/pipelines";
 import { requireMember } from "@/lib/session";
+import { ConfirmList } from "./confirm-list";
 import { ErasureCard } from "./erasure-card";
 import { ProposalCard } from "./proposal-card";
 
@@ -24,31 +25,29 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   return (
     <div className="grid w-full max-w-work grid-cols-1 gap-6">
       <PageHeader title={t("title")} description={t("intro")} />
-      {items.length === 0 ? (
-        <EmptyState title={t("empty")} description={t("emptyBody")} />
-      ) : (
-        <>
-          <ul aria-label={t("title")} className="grid grid-cols-1 gap-4">
-            {items.map((p) => {
-              return (
-                // The version in the key: after a change of the record the card starts again from what is there now.
-                <li key={"what" in p ? p.id : `${p.id}:${p.version}`} data-waiting={p.id} className="surface-panel grid grid-cols-1 gap-3 rounded-lg p-5 max-sm:p-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-text-secondary">
-                    <p className="[overflow-wrap:anywhere]">{t("what" in p ? "erasure.from" : "from", { name: "what" in p ? p.app : p.client, date: format.dateTime(p.createdAt, { dateStyle: "medium", timeStyle: "short" }) })}</p>
-                    {p.href && (
-                      <Link href={p.href} className="font-medium text-brand-ink underline-offset-4 hover:underline max-md:py-3">
-                        {t("open")}
-                      </Link>
-                    )}
-                  </div>
-                  {"what" in p ? <ErasureCard item={p} /> : <ProposalCard item={{ id: p.id, gone: p.gone, moved: p.moved, version: p.version, proposal: p.proposal }} stages={stages} />}
-                </li>
-              );
-            })}
-          </ul>
-          {total > items.length && <p className="text-sm text-text-secondary">{t("more", { count: total - items.length })}</p>}
-        </>
-      )}
+      <ConfirmList
+        label={t("title")}
+        empty={<EmptyState title={t("empty")} description={t("emptyBody")} />}
+        cards={items.map((p) => ({
+          id: p.id,
+          // After a change of the record, or of a person it names, the card starts again from what is there now.
+          key: "what" in p ? p.id : `${p.id}:${p.version}:${p.gone}`,
+          content: (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-text-secondary">
+                <p className="[overflow-wrap:anywhere]">{t("what" in p ? "erasure.from" : "from", { name: "what" in p ? p.app : p.client, date: format.dateTime(p.createdAt, { dateStyle: "medium", timeStyle: "short" }) })}</p>
+                {p.href && (
+                  <Link href={p.href} className="font-medium text-brand-ink underline-offset-4 hover:underline max-md:py-3">
+                    {t("open")}
+                  </Link>
+                )}
+              </div>
+              {"what" in p ? <ErasureCard item={p} /> : <ProposalCard item={{ id: p.id, gone: p.gone, moved: p.moved, version: p.version, proposal: p.proposal }} stages={stages} />}
+            </>
+          ),
+        }))}
+      />
+      {total > items.length && <p className="text-sm text-text-secondary">{t("more", { count: total - items.length })}</p>}
     </div>
   );
 }

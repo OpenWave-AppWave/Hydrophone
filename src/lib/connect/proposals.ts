@@ -179,7 +179,7 @@ export async function toErase(id: string): Promise<{ what: Erasure["what"]; id: 
 }
 
 export type ConfirmInput = { id: string; /** The record as the member saw it. */ version: string | null; values: Values; /** An existing record instead of a new one, or "new". */ target: string };
-export type ConfirmOutcome = { ok: true } | { ok: false; error: "proposal_gone" | "record_changed" } | { ok: false; error: "invalid"; fields: Values; failed?: string; /** Who a new one may already be, after the member's edits. */ options?: Option[] };
+export type ConfirmOutcome = { ok: true } | { ok: false; error: "proposal_gone" | "person_gone" | "record_changed" } | { ok: false; error: "invalid"; fields: Values; failed?: string; /** Who a new one may already be, after the member's edits. */ options?: Option[] };
 class Refused extends Error {
   constructor(readonly outcome: ConfirmOutcome) {
     super("refused");
@@ -189,8 +189,10 @@ class Refused extends Error {
 /** Writes a proposal as the member edited it, with them as the one who confirmed and the AI client as the origin. */
 export async function confirmProposal(memberId: string, input: ConfirmInput): Promise<ConfirmOutcome> {
   const [row] = await db.select().from(oceanProposal).where(and(eq(oceanProposal.id, input.id), waiting()));
-  const proposed = row && fromAi(row) && (await decoded(row));
-  if (!proposed) return { ok: false, error: "proposal_gone" };
+  if (!row || !fromAi(row)) return { ok: false, error: "proposal_gone" };
+  const proposed = await decoded(row);
+  // Still waiting, but it names somebody deleted since: it can only be dismissed.
+  if (!proposed) return { ok: false, error: "person_gone" };
   const update = row.kind.startsWith("update");
   // Only fields of this kind; an update touches only the fields that were proposed.
   const values = { ...proposed };
@@ -236,7 +238,7 @@ export async function confirmProposal(memberId: string, input: ConfirmInput): Pr
       }
       // Decoded before the transaction: a person deleted since took their tokens along, and their name must not come back.
       const used = [...new Set(findTokens(Object.values(row.params.values ?? {}).join("\n")))];
-      if (used.length && (await tx.select({ token: piiToken.token }).from(piiToken).where(inArray(piiToken.token, used)).orderBy(piiToken.token).for("key share")).length < used.length) return { ok: false, error: "proposal_gone" } as const;
+      if (used.length && (await tx.select({ token: piiToken.token }).from(piiToken).where(inArray(piiToken.token, used)).orderBy(piiToken.token).for("key share")).length < used.length) return { ok: false, error: "person_gone" } as const;
       // The second of two members finds it decided.
       const [mine] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.id, row.id), waiting())).for("update");
       if (!mine) return { ok: false, error: "proposal_gone" } as const;

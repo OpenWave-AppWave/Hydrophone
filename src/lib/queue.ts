@@ -57,6 +57,12 @@ export async function queueAnalysis(subject: Subject, { trigger = "manual", clie
   await (client ?? (await boss())).send(INSIGHT_QUEUE, { subject, trigger }, { singletonKey: `${after ? "later:" : ""}${subject.type}:${subject.id}`, startAfter: after });
 }
 
+/** Whether an analysis of this record waits its turn or runs (or waits for its retry). */
+export async function analysisQueued(subject: Subject) {
+  const jobs = await (await boss()).findJobs(INSIGHT_QUEUE, { key: `${subject.type}:${subject.id}` });
+  return jobs.some((job) => job.state === "created" || job.state === "retry" || job.state === "active");
+}
+
 /** 012 (FR-008): analyses cleared because a cited note went; queued again later (sweep) if the queue is down now. */
 export async function queueAnalyses(subjects: Subject[]) {
   for (const subject of subjects) await queueAnalysis(subject, { trigger: "auto" }).catch((error) => console.error(`analysis queued later (${error instanceof Error ? error.name : "unknown"})`));

@@ -6,6 +6,7 @@ import { SkeletonTable } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { Pager } from "@/components/list-search";
 import { PageHeader } from "@/components/page-header";
+import { SteadyList } from "@/components/steady-list";
 import { TaskCheckbox } from "@/components/task-checkbox";
 import { TaskForm } from "@/components/task-form";
 import { TaskDue, taskRecord } from "@/components/task-list";
@@ -87,39 +88,41 @@ async function TaskView({ params, userId }: { params: Params; userId: string }) 
             }
           />
         ) : (
-          <ViewTable
-            entity="task"
-            path="/tasks"
-            query={view.query}
-            fields={view.fields}
-            columns={view.effective.columns}
-            sort={view.effective.sort}
-            baseSort={view.baseConfig.sort}
-            rows={result.rows}
-            name={(r) => (
-              <div className="flex min-w-0 items-center gap-2">
-                <TaskCheckbox id={r.id} title={r.title} done={Boolean(r.doneAt)} />
-                <Link href={`/tasks/${r.id}`} className="block min-w-0 truncate font-medium underline-offset-4 hover:underline max-md:py-3">
-                  {r.title}
-                </Link>
-              </div>
-            )}
-            cells={{
-              dueDate: (r) => <TaskDue task={r} today={today} />,
-              assigneeId: (r) => r.assigneeName ?? t("tasks.unassigned"),
-              record: (r) => {
-                const linked = taskRecord(r);
-                return (
-                  linked && (
-                    <Link href={linked.href} className="underline-offset-4 hover:text-foreground hover:underline">
-                      {linked.name}
-                    </Link>
-                  )
-                );
-              },
-            }}
-            edit={{ type: "task", countId: "tasks-count", extra: (r, unit) => (unit === "record" ? { currentLabel: taskRecord(r)?.name } : unit === "assigneeId" ? { currentLabel: r.assigneeName ?? undefined } : {}) }}
-          />
+          <SteadyList>
+            <ViewTable
+              entity="task"
+              path="/tasks"
+              query={view.query}
+              fields={view.fields}
+              columns={view.effective.columns}
+              sort={view.effective.sort}
+              baseSort={view.baseConfig.sort}
+              rows={result.rows}
+              name={(r) => (
+                <div className="flex min-w-0 items-center gap-2">
+                  <TaskCheckbox id={r.id} title={r.title} done={Boolean(r.doneAt)} />
+                  <Link href={`/tasks/${r.id}`} className="block min-w-0 truncate font-medium underline-offset-4 hover:underline max-md:py-3">
+                    {r.title}
+                  </Link>
+                </div>
+              )}
+              cells={{
+                dueDate: (r) => <TaskDue task={r} today={today} />,
+                assigneeId: (r) => r.assigneeName ?? t("tasks.unassigned"),
+                record: (r) => {
+                  const linked = taskRecord(r);
+                  return (
+                    linked && (
+                      <Link href={linked.href} className="underline-offset-4 hover:text-foreground hover:underline">
+                        {linked.name}
+                      </Link>
+                    )
+                  );
+                },
+              }}
+              edit={{ type: "task", countId: "tasks-count", extra: (r, unit) => (unit === "record" ? { currentLabel: taskRecord(r)?.name } : unit === "assigneeId" ? { currentLabel: r.assigneeName ?? undefined } : {}) }}
+            />
+          </SteadyList>
         )}
         <Pager path="/tasks" params={view.query} page={result.page} pages={result.pages} />
       </section>

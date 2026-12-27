@@ -100,6 +100,31 @@ test("path (a): words appear while speaking, the note is saved with the live tra
   expect(sql(`select transport, outcome, charged_seconds > 0, note_id is not null from live_session where member_id = ${memberId(m.email)};`).trim()).toBe("elevenlabs|note|t|t");
 });
 
+test("one press on Stop ends the recording while words keep coming, by mouse and by keyboard", async ({ page }) => {
+  test.setTimeout(120_000);
+  await member(page, "livestop");
+  path("a");
+  minutes(10);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const by of ["mouse", "keyboard"]) {
+    await script(page);
+    const personId = sql(`insert into person (first_name, last_name) values ('Stop', 'Live${tag()}') returning id;`).trim();
+    await page.goto(`/people/${personId}`);
+    const start = page.getByRole("button", { name: "Record a voice note" });
+    const box = (await start.boundingBox())!;
+    const press = () => (by === "mouse" ? page.mouse.click(box.x + box.width / 2, box.y + box.height / 2) : page.keyboard.press("Enter"));
+    await start.focus();
+    await press();
+    await expect(stop(page)).toBeFocused();
+    // The moment a new phrase begins.
+    await expect(transcript(page)).toContainText("Dzień dobry.", { timeout: 15_000 });
+    await expect(panel(page).locator("[data-partial]")).toHaveCount(1);
+    await press();
+    await expect(stop(page)).toHaveCount(0);
+    await expect.poll(() => sql(`select count(*) from note where person_id = '${personId}' and kind = 'voice';`).trim(), { timeout: 30_000 }).toBe("1");
+  }
+});
+
 test("path (a): a dropped socket falls back to batch; the recording goes on and is transcribed (SR-009)", async ({ page }) => {
   test.setTimeout(90_000);
   const personId = sql(`insert into person (first_name, last_name) values ('Spadek', 'Live${tag()}') returning id;`).trim();

@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { SteadyList } from "@/components/steady-list";
 import { TaskForm } from "@/components/task-form";
 import { TaskList } from "@/components/task-list";
 import { buttonVariants } from "@/components/ui/button";
@@ -47,7 +48,7 @@ export default async function HomePage() {
         </p>
       )}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid grid-cols-1 gap-4">
+        <SteadyList className="grid grid-cols-1 gap-4">
           {nothingToday && <EmptyState compact headingLevel={2} title={t("nothingTitle")} description={t("nothingBody")} className="surface-panel rounded-lg" />}
           {groups.map(
             ({ key, rows }) =>
@@ -61,7 +62,7 @@ export default async function HomePage() {
                 </section>
               ),
           )}
-        </div>
+        </SteadyList>
         <section aria-labelledby="quick-add-title" className="surface-panel grid gap-3 rounded-lg p-5">
           <h2 id="quick-add-title" className="text-base font-medium">
             {t("quickAdd")}

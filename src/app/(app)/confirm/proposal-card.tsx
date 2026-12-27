@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import type { OpenProposal } from "@/lib/connect/proposals";
 import { confirmProposalAction, dismissProposalAction } from "./actions";
+import { Decided, type Decision } from "./confirm-list";
 
 const NO_FIELDS = { person: [], company: [], deal: [], task: [] };
 
@@ -21,11 +22,16 @@ export function ProposalCard({ item, stages }: { item: Pick<OpenProposal, "id" |
   const [state, setState] = useState<RowState>({ include: true, values: { ...proposal.payload.values }, target: proposal.targetId ?? "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState<string>();
+  const [decision, setDecision] = useState<Decision>();
 
   const confirm = () =>
     startTransition(async () => {
       const result = await confirmProposalAction({ id: item.id, version: item.version, values: state.values, target: state.target });
-      if (result.ok) return toast({ title: t("confirm.done") });
+      if (result.ok) {
+        setDecision("confirmed");
+        return toast({ title: t("confirm.done") });
+      }
+      if (result.error === "proposal_gone") setDecision("gone");
       if (result.error !== "invalid") return toast({ variant: "error", title: t(`errors.${result.error}`) });
       if (result.options) {
         const { options } = result;
@@ -40,6 +46,7 @@ export function ProposalCard({ item, stages }: { item: Pick<OpenProposal, "id" |
   const dismiss = () =>
     startTransition(async () => {
       const result = await dismissProposalAction(item.id);
+      setDecision(result.ok ? "dismissed" : "gone");
       toast(result.ok ? { title: t("confirm.dismissed") } : { variant: "error", title: t(`errors.${result.error}`) });
     });
 
@@ -52,23 +59,29 @@ export function ProposalCard({ item, stages }: { item: Pick<OpenProposal, "id" |
       ) : (
         <>
           {item.moved && <p className="text-sm text-warning">{t("confirm.moved")}</p>}
-          <ul>
-            <ProposalRow alone p={proposal} state={state} onChange={setState} errors={errors} failed={failed} newRecords={[]} customFields={NO_FIELDS} stages={stages} />
-          </ul>
+          <fieldset disabled={Boolean(decision)} className="min-w-0">
+            <ul>
+              <ProposalRow alone p={proposal} state={state} onChange={setState} errors={errors} failed={failed} newRecords={[]} customFields={NO_FIELDS} stages={stages} />
+            </ul>
+          </fieldset>
         </>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {!item.gone && (
-          <Button type="button" pending={pending} onClick={confirm} className="max-md:h-11">
-            {!pending && <Check aria-hidden="true" />}
-            {t("confirm.confirm")}
+      {decision ? (
+        <Decided decision={decision} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {!item.gone && (
+            <Button type="button" pending={pending} onClick={confirm} className="max-md:h-11">
+              {!pending && <Check aria-hidden="true" />}
+              {t("confirm.confirm")}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" disabled={pending} onClick={dismiss} className="max-md:h-11">
+            <X aria-hidden="true" />
+            {t("confirm.dismiss")}
           </Button>
-        )}
-        <Button type="button" variant="ghost" disabled={pending} onClick={dismiss} className="max-md:h-11">
-          <X aria-hidden="true" />
-          {t("confirm.dismiss")}
-        </Button>
-      </div>
+        </div>
+      )}
     </>
   );
 }

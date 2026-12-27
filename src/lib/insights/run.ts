@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { company, note, person, voiceProposal } from "@/db/schema";
 import { chatJson } from "@/lib/ai/chat";
 import { AiError } from "@/lib/ai/providers";
@@ -10,7 +10,7 @@ import { type Grounded, ground } from "@/lib/insights/ground";
 import { insightMessages } from "@/lib/insights/prompt";
 import { answerSchema, type Insight, unknownSignals } from "@/lib/insights/schema";
 import { gatherSources } from "@/lib/insights/sources";
-import type { Subject } from "@/lib/queue";
+import { INSIGHT_OPTIONS, type Subject } from "@/lib/queue";
 import { isForeignKeyViolation } from "@/lib/team";
 import { RETRYABLE } from "@/lib/voice-notes";
 import { warsawToday } from "@/lib/warsaw";
@@ -26,23 +26,33 @@ const whereSubject = (s: Subject) => and(eq(note.kind, "analysis"), s.type === "
 /** The record's analysis row, created if missing (the partial unique indexes keep one per record), or null when the record is gone. */
 async function upsert(subject: Subject) {
   try {
-    await db.insert(note).values({ kind: "analysis", ...ofSubject(subject), extractionStatus: "pending", recordedAt: new Date() }).onConflictDoNothing();
-    return true;
+    const created = await db.insert(note).values({ kind: "analysis", ...ofSubject(subject), extractionStatus: "pending", recordedAt: new Date() }).onConflictDoNothing().returning({ id: note.id });
+    return created.length ? ("created" as const) : ("exists" as const);
   } catch (error) {
-    if (isForeignKeyViolation(error)) return false;
+    if (isForeignKeyViolation(error)) return null;
     throw error;
   }
 }
 
-/** A member taps Analyse (or Retry): the section shows "Analysing…" at once; the caller queues the job. */
-export async function requestAnalysis(subject: Subject, memberId: string) {
-  if (!(await upsert(subject))) return false;
+// The longest a run and its retry may take after `recorded_at`, which each of them sets when it starts.
+const RUN_MS = (INSIGHT_OPTIONS.expireInSeconds * (INSIGHT_OPTIONS.retryLimit + 1) + INSIGHT_OPTIONS.retryDelay) * 1000;
+
+/**
+ * A member taps Analyse (or Retry): the section shows "Analysing…" at once; the caller queues the job. `queued` (is a
+ * job of this record waiting or running?) refuses a second paid run while the first is under way: by the job, or by
+ * time in the moment before the first request's job is in the queue. Without it the request always counts.
+ */
+export async function requestAnalysis(subject: Subject, memberId: string, queued?: boolean): Promise<"requested" | "running" | "gone"> {
+  const row = await upsert(subject);
+  if (!row) return "gone";
+  const free = or(ne(note.extractionStatus, "pending"), queued ? undefined : lt(note.recordedAt, new Date(Date.now() - RUN_MS)));
   const rows = await db
     .update(note)
     .set({ extractionStatus: "pending", extractionError: null, authorId: memberId, recordedAt: new Date() })
-    .where(whereSubject(subject))
+    .where(and(whereSubject(subject), queued === undefined || row === "created" ? undefined : free))
     .returning({ id: note.id });
-  return rows.length > 0;
+  if (rows.length) return "requested";
+  return queued === undefined ? "gone" : "running";
 }
 
 /** An automatic run that waits for the next hour: one cleared by a deletion says so and offers Retry instead of "Analysing…". */

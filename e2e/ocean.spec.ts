@@ -138,7 +138,9 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
   await page.setViewportSize({ width: 390, height: 844 });
   for (const name of ["Delete here too", "Keep"]) expect(await hitHeight(asks(`Iga Druga${n}`).getByRole("button", { name }))).toBeGreaterThanOrEqual(44);
   await asks(`Iga Druga${n}`).getByRole("button", { name: "Keep" }).click();
-  await expect(asks(`Iga Druga${n}`)).toHaveCount(0);
+  // Answered, it keeps its place without buttons.
+  await expect(asks(`Iga Druga${n}`)).toContainText("Kept: it stays in the CRM");
+  await expect(asks(`Iga Druga${n}`).getByRole("button")).toHaveCount(0);
   await asks(`Łucja Wysłana${n}`).getByRole("button", { name: "Delete here too" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   // The dialog hides the list from roles until it has closed: only the message says that the deletion is done.
@@ -153,7 +155,7 @@ test("a lead sent by MailOcean opens as a person with a deal and the reply", asy
 test("recordings sent by ADTsunami play next to their transcript", async ({ page }) => {
   test.setTimeout(240_000);
   const n = tag();
-  sql("delete from note where kind = 'recording'; delete from external_ref; delete from app_connection; delete from connection_code; delete from ocean_proposal");
+  sql("delete from note where kind = 'recording'; delete from external_ref; delete from app_connection; delete from connection_code; delete from ocean_proposal where kind like 'erase_%'");
   await signIn(page, createMember("oceanrec"));
   await page.goto("/integrations#ocean");
   const app = page.getByRole("region", { name: "ADTsunami", exact: true });
@@ -213,7 +215,7 @@ test("recordings sent by ADTsunami play next to their transcript", async ({ page
   await ask.getByRole("button", { name: "Delete here too" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete entry" }).click();
   await expect(toast(page, "Entry deleted")).toBeVisible();
-  await expect(ask).toHaveCount(0);
+  await expect(ask).toContainText("Deleted from the CRM");
   expect(sql("select count(*) from note where kind = 'recording'").trim()).toBe("2");
 });
 

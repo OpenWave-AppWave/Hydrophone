@@ -5,6 +5,7 @@ import { changeGroups, changeRenderer, whoDid } from "@/components/change-entrie
 import { EmptyState } from "@/components/empty-state";
 import { NoteEntry, NoteForm } from "@/components/note-form";
 import { ReceivedEntry } from "@/components/received-entry";
+import { SteadyList } from "@/components/steady-list";
 import { TimelineEntry, TimelineList, type TimelineMarker } from "@/components/timeline-list";
 import { VoiceNote } from "@/components/voice-note";
 import { RefreshWhileTranscribing } from "@/components/voice-note-actions";
@@ -56,64 +57,66 @@ export async function Timeline({ parent }: { parent: NoteParent }) {
       {entries.length === 0 ? (
         <EmptyState compact headingLevel={3} title={t("notes.empty")} description={t("notes.emptyBody")} />
       ) : (
-        <TimelineList label={t("notes.title")}>
-          {entries.map((entry) => {
-            if (entry.kind === "voice_change") return change(entry, when(entry.createdAt));
-            const at = entry.createdAt.toISOString();
-            if (entry.kind === "stage") {
-              const actor = whoDid(t, entry, entry.actorName);
-              const to = stageName(entry.toStageId);
-              const from = entry.fromStageId && stages.get(entry.fromStageId);
-              const toLabel = stages.get(entry.toStageId);
-              // A pipeline move names both pipelines (FR-007).
-              const text = !entry.fromStageId
-                ? t("deals.timelineCreated", { stage: to })
-                : from && toLabel && from.pipelineId !== toLabel.pipelineId
-                  ? t("deals.timelineMovedPipeline", { fromPipeline: from.pipelineName, from: stageName(entry.fromStageId), toPipeline: toLabel.pipelineName, to })
-                  : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
-              return <TimelineEntry key={entry.id} at={at} time={when(entry.createdAt)} marker={stageMark(entry.toStageId)} title={<Sentence text={text} actor={actor} />} />;
-            }
-            if (entry.kind === "task_done") {
+        <SteadyList>
+          <TimelineList label={t("notes.title")}>
+            {entries.map((entry) => {
+              if (entry.kind === "voice_change") return change(entry, when(entry.createdAt));
+              const at = entry.createdAt.toISOString();
+              if (entry.kind === "stage") {
+                const actor = whoDid(t, entry, entry.actorName);
+                const to = stageName(entry.toStageId);
+                const from = entry.fromStageId && stages.get(entry.fromStageId);
+                const toLabel = stages.get(entry.toStageId);
+                // A pipeline move names both pipelines (FR-007).
+                const text = !entry.fromStageId
+                  ? t("deals.timelineCreated", { stage: to })
+                  : from && toLabel && from.pipelineId !== toLabel.pipelineId
+                    ? t("deals.timelineMovedPipeline", { fromPipeline: from.pipelineName, from: stageName(entry.fromStageId), toPipeline: toLabel.pipelineName, to })
+                    : t("deals.timelineMoved", { from: stageName(entry.fromStageId), to });
+                return <TimelineEntry key={entry.id} at={at} time={when(entry.createdAt)} marker={stageMark(entry.toStageId)} title={<Sentence text={text} actor={actor} />} />;
+              }
+              if (entry.kind === "task_done") {
+                return (
+                  <TimelineEntry
+                    key={entry.id}
+                    id={`note-${entry.id}`}
+                    at={at}
+                    time={when(entry.createdAt)}
+                    marker="success"
+                    className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
+                    title={<Sentence text={t("tasks.timelineDone", { title: entry.body ?? "" })} actor={whoDid(t, entry, entry.authorName)} />}
+                  />
+                );
+              }
+              if (entry.received) return <ReceivedEntry key={entry.id} id={entry.id} createdAt={entry.createdAt} time={when(entry.createdAt)} app={entry.originName!} received={entry.received} body={entry.body} file={{ mime: entry.audioMime, durationMs: entry.durationMs, recordedAt: entry.recordedAt, deletedAt: entry.audioDeletedAt, diarization: entry.diarization }} />;
+              const author = whoDid(t, entry, entry.authorName);
+              const full = when(entry.createdAt);
+              if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;
               return (
-                <TimelineEntry
+                <NoteEntry
                   key={entry.id}
-                  id={`note-${entry.id}`}
+                  id={entry.id}
+                  label={t("notes.deleteFrom", { author, date: full })}
                   at={at}
-                  time={when(entry.createdAt)}
-                  marker="success"
-                  className="scroll-mt-20 target:outline-2 target:outline-offset-4 target:outline-brand-ink"
-                  title={<Sentence text={t("tasks.timelineDone", { title: entry.body ?? "" })} actor={whoDid(t, entry, entry.authorName)} />}
+                  time={full}
+                  marker="note"
+                  title={
+                    <>
+                      <span className="font-medium [overflow-wrap:anywhere]">{author}</span>
+                      {entry.fromVoice && (
+                        <span className="ml-2 inline-flex items-center gap-1 text-xs text-text-secondary">
+                          <Mic aria-hidden="true" className="size-3" />
+                          {t("voice.changes.fromVoice")}
+                        </span>
+                      )}
+                    </>
+                  }
+                  comment={entry.body}
                 />
               );
-            }
-            if (entry.received) return <ReceivedEntry key={entry.id} id={entry.id} createdAt={entry.createdAt} time={when(entry.createdAt)} app={entry.originName!} received={entry.received} body={entry.body} file={{ mime: entry.audioMime, durationMs: entry.durationMs, recordedAt: entry.recordedAt, deletedAt: entry.audioDeletedAt, diarization: entry.diarization }} />;
-            const author = whoDid(t, entry, entry.authorName);
-            const full = when(entry.createdAt);
-            if (entry.kind === "voice") return <VoiceNote key={entry.id} note={entry} whenFull={full} canSuggest={canSuggest} parent={parent} />;
-            return (
-              <NoteEntry
-                key={entry.id}
-                id={entry.id}
-                label={t("notes.deleteFrom", { author, date: full })}
-                at={at}
-                time={full}
-                marker="note"
-                title={
-                  <>
-                    <span className="font-medium [overflow-wrap:anywhere]">{author}</span>
-                    {entry.fromVoice && (
-                      <span className="ml-2 inline-flex items-center gap-1 text-xs text-text-secondary">
-                        <Mic aria-hidden="true" className="size-3" />
-                        {t("voice.changes.fromVoice")}
-                      </span>
-                    )}
-                  </>
-                }
-                comment={entry.body}
-              />
-            );
-          })}
-        </TimelineList>
+            })}
+          </TimelineList>
+        </SteadyList>
       )}
     </section>
   );

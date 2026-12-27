@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireMember } from "@/lib/session";
 import { smtpConfigured } from "@/lib/system-mail";
 import { getTeam, TEMPORARY_HOURS } from "@/lib/team";
-import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
 import { MemberActions } from "./member-actions";
+import { RevokeInvite } from "./revoke-invite";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { PageHeader } from "@/components/page-header";
 
@@ -139,12 +138,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                   <TableCell className="text-text-secondary">{invite.createdBy}</TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(invite.expiresAt)}</TableCell>
                   <TableCell>
-                    <form action={revokeInviteAction}>
-                      <input type="hidden" name="inviteId" value={invite.id} />
-                      <Button type="submit" variant="ghost" size="sm" aria-label={t("team.invites.revokeFor", { email: invite.email })}>
-                        {t("team.invites.revoke")}
-                      </Button>
-                    </form>
+                    <RevokeInvite id={invite.id} email={invite.email} />
                   </TableCell>
                 </TableRow>
               ))}
