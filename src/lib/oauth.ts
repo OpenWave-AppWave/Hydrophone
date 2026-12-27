@@ -43,7 +43,9 @@ const grants = {
         matcher: (ctx) => ctx.path === "/oauth2/authorize",
         handler: createAuthMiddleware(async (ctx) => {
           const session = await getSessionFromCtx(ctx);
-          if (session && !signedInWithin(session.session, ASK_MS)) return { context: { query: { ...ctx.query, prompt: "login consent" } } };
+          // An answer ends in the same place, with its signed question: it has the question's time on top.
+          const limit = field(ctx.body, "oauth_query") ? ANSWER_MS : ASK_MS;
+          if (session && !signedInWithin(session.session, limit)) return { context: { query: { ...ctx.query, prompt: "login consent" } } };
         }),
       },
       {

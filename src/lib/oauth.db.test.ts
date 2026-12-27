@@ -213,7 +213,8 @@ describe("what a member allows", () => {
         // The page shows no question whose answer would be refused.
         expect(questionOver(page.searchParams.get("exp") ?? "")).toBe(!given);
         const { json } = await post("/oauth2/consent", { accept: true, scope: "mcp", oauth_query: page.search.slice(1) }, { cookie });
-        expect(Boolean(json.url), `asked ${asked}, answered ${answered}`).toBe(given);
+        // A code, not the way back to the sign-in page.
+        expect(json.url?.startsWith(LOOPBACK) ? new URL(json.url).searchParams.has("code") : false, `asked ${asked}, answered ${answered}`).toBe(given);
       }
       expect(questionOver("")).toBe(true);
     } finally {

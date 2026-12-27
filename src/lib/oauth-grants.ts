@@ -50,7 +50,7 @@ export function resumeAuthorize(query: Record<string, string | string[] | undefi
 /** The library's name for the session a consent page was made for, in that page's signed address. */
 export const ASKED_SESSION = "ba_pl";
 
-/** How long after a sign-in an assistant's question may be asked, how long it waits, and so how old an answer's sign-in may be. */
+/** How long after a sign-in an assistant may ask, how long its question waits, and so how old an answer's sign-in may be. */
 export const ASK_MS = 15 * 60_000;
 export const QUESTION_MS = 10 * 60_000;
 export const ANSWER_MS = ASK_MS + QUESTION_MS;
