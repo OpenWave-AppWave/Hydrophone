@@ -26,7 +26,7 @@ export const uniqueEmail = (label: string) => `${label}.${Date.now()}.${randomBy
 export const newPassword = () => `e2e-${randomBytes(15).toString("base64url")}`;
 
 /** Seeds a member through the same CLI an operator uses (password on stdin). */
-export function createMember(label: string, name = `${label[0].toUpperCase()}${label.slice(1)} ${randomBytes(2).toString("hex")}`): Member {
+export function createMember(label: string, name = `${label[0].toUpperCase()}${label.slice(1)} ${randomBytes(4).toString("hex")}`): Member {
   const member = { email: uniqueEmail(label), name, password: newPassword() };
   execFileSync(
     "docker",
