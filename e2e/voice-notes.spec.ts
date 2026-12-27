@@ -202,11 +202,26 @@ test("discarding a waiting recording asks first, and a double click never delete
   await expect(question).toHaveCount(0);
   await expect(rows).toHaveCount(2);
   // The focus goes to the list itself, never to the next recording's buttons.
-  await rows.first().getByRole("button", { name: "Discard" }).click();
-  await page.waitForTimeout(700);
-  await confirm.click();
-  await expect(rows).toHaveCount(1);
   await expect(sheet).toBeFocused();
+  // The red button exactly over the row's own "Discard", where the next recording then slides up: a click after the
+  // question has closed is still the second one. The dialog hangs outside the list in the page, but belongs to its row.
+  const discard = rows.first().getByRole("button", { name: "Discard" });
+  const place = (await discard.boundingBox())!;
+  const spot = [place.x + place.width / 2, place.y + place.height / 2] as const;
+  await discard.press("Enter");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.evaluate((button, [x, y]) => {
+    button.closest<HTMLElement>('[role="alertdialog"]')!.style.animation = "none";
+    const at = button.getBoundingClientRect();
+    button.style.translate = `${x - at.x - at.width / 2}px ${y - at.y - at.height / 2}px`;
+  }, spot);
+  await page.mouse.click(...spot);
+  await expect(rows).toHaveCount(1);
+  await expect(question).toHaveCount(0);
+  await page.mouse.click(...spot);
+  await page.waitForTimeout(300);
+  await expect(question).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
 });
 
 test("a second press on Record keeps recording, and on Discard starts nothing", async ({ page }) => {

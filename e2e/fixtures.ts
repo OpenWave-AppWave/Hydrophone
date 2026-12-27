@@ -151,7 +151,8 @@ export async function choose(trigger: Locator, option: string) {
  * second click does. It has to do nothing.
  */
 export async function pressTwice(page: Page, target: Locator) {
-  await target.scrollIntoViewIfNeeded();
+  // In the middle: at the bottom the voice dock lies over the page and would take the press.
+  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await target.boundingBox())!;
   const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
   const pressed = (await target.elementHandle())!;

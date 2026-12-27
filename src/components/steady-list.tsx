@@ -23,7 +23,16 @@ export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCa
       if (changes.some((change) => [...change.removedNodes].some((node) => node instanceof Element && (node.matches("li, tr") || node.querySelector("li, tr"))))) moved.current = performance.now();
     });
     watch.observe(list.current, { childList: true, subtree: true });
-    return () => watch.disconnect();
+    // A press elsewhere in between (Undo in a message): the next one here is meant, also in the same spot. On `window`, so
+    // that it runs before React, which also brings a click in a row's dialog here.
+    const elsewhere = (event: MouseEvent) => {
+      if (event.target instanceof Node && !list.current?.contains(event.target)) last.current = { x: -Infinity, y: -Infinity, at: -Infinity };
+    };
+    window.addEventListener("click", elsewhere, true);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("click", elsewhere, true);
+    };
   }, []);
   return (
     <div
