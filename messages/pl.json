@@ -95,7 +95,7 @@
     "submitting": "Tworzenie konta…",
     "passwordHelp": "Co najmniej 12 znaków.",
     "invalidTitle": "Zaproszenie nieważne",
-    "invalidBody": "Link został już użyty, anulowany albo wygasł. Poproś zespół o nowy.",
+    "invalidBody": "Link został już użyty, wycofany albo wygasł. Poproś zespół o nowy.",
     "signedInTitle": "Jesteś zalogowany jako {email}",
     "signedInBody": "Wyloguj się, aby przyjąć zaproszenie na inne konto.",
     "toSignIn": "Przejdź do logowania"
@@ -182,6 +182,13 @@
     "dismiss": "Odrzuć",
     "done": "Zapisano w CRM",
     "dismissed": "Propozycja odrzucona",
+    "decided": {
+      "confirmed": "Zatwierdzone i zapisane w CRM",
+      "dismissed": "Odrzucone",
+      "kept": "Zachowane: zostaje w CRM",
+      "deleted": "Usunięte z CRM",
+      "gone": "Już nie czeka: ktoś odpowiedział, propozycja wygasła albo jej rekord usunięto"
+    },
     "erasure": {
       "from": "{name}, {date}",
       "person": "{app}: usunięto tam dane osoby {name}. Usunąć ją też z CRM?",
@@ -628,7 +635,7 @@
     "deactivate": {
       "action": "Dezaktywuj",
       "title": "Dezaktywować {name}?",
-      "body": "Ta osoba zostanie natychmiast wylogowana i nie zaloguje się, dopóki ktoś jej nie przywróci. Jej otwarte zaproszenia zostaną anulowane. Klucze API, które utworzyła, przestaną działać. Dane zostają.",
+      "body": "Ta osoba zostanie natychmiast wylogowana i nie zaloguje się, dopóki ktoś jej nie przywróci. Jej otwarte zaproszenia zostaną wycofane. Klucze API, które utworzyła, przestaną działać. Dane zostają.",
       "confirm": "Dezaktywuj"
     },
     "reactivate": {
@@ -642,8 +649,11 @@
       "email": "E-mail",
       "createdBy": "Zaprasza",
       "expires": "Wygasa",
-      "revoke": "Anuluj zaproszenie",
-      "revokeFor": "Anuluj zaproszenie dla {email}"
+      "revoke": "Wycofaj zaproszenie",
+      "revokeFor": "Wycofaj zaproszenie dla {email}",
+      "revokeTitle": "Wycofać zaproszenie dla {email}?",
+      "revokeBody": "Link od razu przestanie działać. Nie da się tego cofnąć, ale możesz wysłać nowe zaproszenie.",
+      "revoked": "Zaproszenie wycofane"
     },
     "events": {
       "title": "Historia",
@@ -657,7 +667,7 @@
         "member_created": "Konto utworzone",
         "invite_created": "Zaproszenie utworzone",
         "invite_accepted": "Zaproszenie przyjęte",
-        "invite_revoked": "Zaproszenie anulowane",
+        "invite_revoked": "Zaproszenie wycofane",
         "integrations_to_check": "Zapisane przez tę osobę integracje: sprawdź je",
         "temporary_password_set": "Hasło tymczasowe ustawione",
         "member_deactivated": "Członek dezaktywowany",
@@ -703,7 +713,9 @@
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
     "invalid_email": "Podaj poprawny adres e-mail.",
     "text_too_long": "Ten tekst jest za długi (do 20 000 znaków).",
-    "proposal_gone": "Ktoś już odpowiedział na tę propozycję albo wygasła.",
+    "proposal_gone": "Ta propozycja już nie czeka: ktoś odpowiedział, wygasła albo jej rekord usunięto.",
+    "person_gone": "Osoby z tej propozycji nie ma już w CRM albo nie należy już do tego rekordu, więc nie ma czego zatwierdzać. Propozycję można tylko odrzucić.",
+    "analysis_running": "Ta analiza już trwa. Wynik pojawi się tutaj.",
     "record_changed": "Rekord właśnie się zmienił. Sprawdź obecne wartości i zatwierdź ponownie.",
     "names_someone_else": "Tekst wymienia kogoś spoza tego rekordu. Zostaw rekord z propozycji albo odrzuć ją i wpisz zmianę ręcznie.",
     "key_name_invalid": "Podaj nazwę klucza (do 60 znaków).",
@@ -1263,6 +1275,7 @@
     "discard": "Odrzuć nagranie",
     "elapsed": "Czas nagrania",
     "recording": "Trwa nagrywanie. Gdy skończysz, naciśnij Zatrzymaj i zapisz.",
+    "starting": "Uruchamianie…",
     "saving": "Zapisywanie…",
     "uploaded": "Zapisano notatkę głosową. Trwa transkrypcja…",
     "savedOffline": "Zapisano na tym urządzeniu. Wyślemy ją, gdy wróci internet.",
@@ -1291,11 +1304,12 @@
       "invalid": "Serwer odrzucił nagranie. Spróbuj ponownie albo je odrzuć."
     },
     "stale": "Czeka dłużej niż 7 dni.",
-    "play": "Odtwórz nagranie",
+    "recordingFrom": "nagranie z {date}",
     "discardWaiting": "Odrzuć",
     "discardWaitingTitle": "Odrzucić to nagranie?",
     "discardWaitingBody": "Nagranie z {date} (długość {length}) jest tylko na tym urządzeniu. Nie ma kopii i nie da się tego cofnąć.",
     "discardedWaiting": "Odrzucono nagranie.",
+    "discardedSending": "Odrzucono na tym urządzeniu, ale nagranie było już wysyłane: może jeszcze pojawić się jako notatka.",
     "notDiscarded": "Nie udało się odrzucić nagrania. Nadal jest na tym urządzeniu.",
     "retryUpload": "Wyślij teraz",
     "stillWaiting": "Nadal brak połączenia albo serwer jest zajęty. Nagranie zostaje na tym urządzeniu.",

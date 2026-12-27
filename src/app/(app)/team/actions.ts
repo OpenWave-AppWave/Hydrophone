@@ -42,11 +42,13 @@ export async function createInviteAction(_state: InviteState, form: FormData): P
   return failure ? { ...state, mailError: failure } : { ...state, mailed: true };
 }
 
-export async function revokeInviteAction(form: FormData) {
+export async function revokeInviteAction(inviteId: string): Promise<Result> {
   const { user } = await requireMember();
-  const id = z.uuid().safeParse(form.get("inviteId"));
-  if (id.success) await withoutQueryValues(revokeInvite(user.id, id.data));
+  const id = z.uuid().safeParse(inviteId);
+  if (!id.success) return { ok: false, error: "not_found" };
+  const result = await withoutQueryValues(revokeInvite(user.id, id.data));
   revalidatePath("/team");
+  return result;
 }
 
 async function onMember<T extends object>(targetId: string, ownPassword: string, act: (actorId: string, targetId: string, allowed: Allowed) => Promise<Result<T>>): Promise<Result<T>> {

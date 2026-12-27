@@ -45,6 +45,8 @@ test("a task from a deal page: listed there and under Today, ticked with Undo, t
   await expect(toast(page, `Reopened: ${title}`)).toBeVisible();
   await expect(today.getByRole("link", { name: title })).toBeVisible();
 
+  // The same box again: at once, on the same spot, it would be a second click (SteadyList).
+  await page.waitForTimeout(700);
   await today.getByRole("checkbox", { name: `Mark “${title}” as done` }).check();
   await expect(page.getByRole("region", { name: /^Today/ })).toHaveCount(0);
   await page.goto(`/deals/${dealId}`);

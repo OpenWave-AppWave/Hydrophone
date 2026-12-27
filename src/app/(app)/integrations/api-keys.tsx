@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
 import { OwnPasswordField } from "@/components/own-password-field";
@@ -24,6 +24,7 @@ import { Checkbox, Radio } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import type { KeyInput, KeyRow } from "@/lib/connect/keys";
+import { isSecondPress, type Press, pressOf } from "@/lib/second-press";
 import { createApiKeyAction, revokeApiKeyAction } from "./actions";
 
 const EXTRA = { api: ["pii:read", "write"], mcp: ["write"] } as const;
@@ -171,10 +172,17 @@ export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }
   const t = useTranslations("common");
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
+  const opened = useRef<Press | null>(null);
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="destructive-ghost" className="max-md:after:h-11" aria-label={ariaLabel}>
+        <Button
+          type="button"
+          variant="destructive-ghost"
+          className="max-md:after:h-11"
+          aria-label={ariaLabel}
+          onClick={(event) => (opened.current = pressOf(event))}
+        >
           {label}
         </Button>
       </AlertDialogTrigger>
@@ -190,6 +198,8 @@ export function ConfirmEnd({ label, ariaLabel, title, body, confirm, onConfirm }
             disabled={pending}
             onClick={(event) => {
               event.preventDefault();
+              // The second click of a double click on the button that opened this: the question was not read yet.
+              if (isSecondPress(opened.current, event)) return;
               startTransition(async () => {
                 await onConfirm();
                 setOpen(false);

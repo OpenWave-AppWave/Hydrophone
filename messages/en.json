@@ -182,6 +182,13 @@
     "dismiss": "Dismiss",
     "done": "Saved in the CRM",
     "dismissed": "Proposal dismissed",
+    "decided": {
+      "confirmed": "Confirmed and saved in the CRM",
+      "dismissed": "Dismissed",
+      "kept": "Kept: it stays in the CRM",
+      "deleted": "Deleted from the CRM",
+      "gone": "No longer waiting: somebody answered it, it expired, or its record was deleted"
+    },
     "erasure": {
       "from": "{name}, {date}",
       "person": "{app}: the data of {name} was deleted there. Delete this person from the CRM too?",
@@ -643,7 +650,10 @@
       "createdBy": "Invited by",
       "expires": "Expires",
       "revoke": "Revoke invite",
-      "revokeFor": "Revoke invite for {email}"
+      "revokeFor": "Revoke invite for {email}",
+      "revokeTitle": "Revoke the invite for {email}?",
+      "revokeBody": "The link stops working at once. This cannot be undone, but you can send a new invite.",
+      "revoked": "Invite revoked"
     },
     "events": {
       "title": "History",
@@ -703,7 +713,9 @@
     "generic": "Something went wrong. Try again.",
     "invalid_email": "Enter a valid email address.",
     "text_too_long": "This text is too long (up to 20,000 characters).",
-    "proposal_gone": "Somebody already answered this proposal, or it expired.",
+    "proposal_gone": "This proposal no longer waits: somebody answered it, it expired, or its record was deleted.",
+    "person_gone": "A person in this proposal is no longer in the CRM or no longer belongs to this record, so there is nothing to confirm. It can only be dismissed.",
+    "analysis_running": "This analysis is already under way. Its result appears here.",
     "record_changed": "The record has just changed. Check the present values and confirm again.",
     "names_someone_else": "The text names somebody outside this record. Keep the proposed record, or dismiss the proposal and make the change by hand.",
     "key_name_invalid": "Enter a name for the key (up to 60 characters).",
@@ -1263,6 +1275,7 @@
     "discard": "Discard recording",
     "elapsed": "Recording time",
     "recording": "Recording. Press Stop and save when you are done.",
+    "starting": "Starting…",
     "saving": "Saving…",
     "uploaded": "Voice note saved. Transcribing…",
     "savedOffline": "Saved on this device. It uploads when you are back online.",
@@ -1291,11 +1304,12 @@
       "invalid": "Refused by the server. Try again or discard it."
     },
     "stale": "Waiting for more than 7 days.",
-    "play": "Play recording",
+    "recordingFrom": "recording from {date}",
     "discardWaiting": "Discard",
     "discardWaitingTitle": "Discard this recording?",
     "discardWaitingBody": "The recording from {date} (length {length}) is only on this device. There is no copy, and this cannot be undone.",
     "discardedWaiting": "Recording discarded.",
+    "discardedSending": "Discarded on this device, but it was already being sent: it may still appear as a note.",
     "notDiscarded": "The recording could not be discarded. It is still on this device.",
     "retryUpload": "Upload now",
     "stillWaiting": "Still offline or the server is busy. It stays on this device.",

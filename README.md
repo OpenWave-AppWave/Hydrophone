@@ -297,6 +297,12 @@ checks and the `recordings` volume. It needs an existing PostgreSQL 18 database 
 are kept in **Integrations → Recordings**: an older backup may hold a shorter time, and the worker would delete the
 recordings past it.
 
+The worker checks every night for recording files without a note. If it logs `recordings-cleanup: N recordings without a
+note: none deleted, check the database`, there were too many of them to be leftovers and it deleted nothing: the usual
+cause is a database older than the `recordings` volume. First make sure the database is the current one, because these
+files have no other copy. Only then delete by hand the files without a note: a file's name without its extension is the
+note's id.
+
 The reference deployment runs on [Coolify](https://coolify.io):
 - the Docker Compose build pack with `/compose.yaml`,
 - a Coolify-managed Postgres with daily backups,

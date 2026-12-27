@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, createMember, expect, FAKE_AI, signIn, sql, tag, test, toast, fillOwnPassword, openSaved } from "./fixtures";
+import { choose, createMember, expect, FAKE_AI, hitHeight, pressTwice, signIn, sql, tag, test, toast, fillOwnPassword, openSaved } from "./fixtures";
 
 // Runs in the "voice" project (playwright.config.ts): Chromium's fake microphone, after the providers spec, because both
 // change the instance-wide speech settings. Transcription goes to e2e/fake-ai, which answers "Dzień dobry. Test.".
@@ -152,12 +152,27 @@ test("discarding a waiting recording asks first, and a double click never delete
   for (const count of [1, 2, 3]) {
     await record(page, 1_200);
     await expect(page.getByRole("button", { name: `${count} waiting` })).toBeVisible();
+    // Record has just come back where Stop was: pressed at once, it would take it for a second click.
+    await page.waitForTimeout(700);
   }
   await page.getByRole("button", { name: "3 waiting" }).click();
   const sheet = page.getByRole("dialog", { name: "Waiting on this device" });
   const rows = sheet.getByRole("listitem");
   const question = page.getByRole("alertdialog", { name: "Discard this recording?" });
   await expect(rows).toHaveCount(3);
+  // The only copy can be listened to before it is discarded, on the narrowest phone too.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const play = rows.first().getByRole("button", { name: /^Play recording from/ });
+    await expect(play).toBeInViewport({ ratio: 1 });
+    expect(await hitHeight(play)).toBeGreaterThanOrEqual(40);
+    const [player, card] = await Promise.all([rows.first().getByRole("slider").boundingBox(), rows.first().boundingBox()]);
+    expect(player!.width).toBeGreaterThan(card!.width / 3);
+    expect(player!.x + player!.width).toBeLessThan(card!.x + card!.width);
+  }
+  await page.setViewportSize({ width: 390, height: 700 });
+  await rows.first().getByRole("button", { name: /^Play recording from/ }).click();
+  await expect(rows.first().getByRole("button", { name: /^Pause recording from/ })).toBeVisible();
   for (const index of [0, 1, 2]) {
     await rows.nth(index).getByRole("button", { name: "Discard" }).dblclick({ delay: 50 });
     await expect(question).toContainText(/length 0:0\d.*no copy.*cannot be undone/);
@@ -182,9 +197,8 @@ test("discarding a waiting recording asks first, and a double click never delete
   await expect(question).toBeVisible();
   await page.waitForTimeout(700);
   await confirm.dblclick({ delay: 50 });
-  // The second click may open the question about the next recording; it deletes nothing.
+  // The second click neither deletes the next recording nor asks about it.
   await page.waitForTimeout(700);
-  if (await question.isVisible()) await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);
   await expect(rows).toHaveCount(2);
   // The focus goes to the list itself, never to the next recording's buttons.
@@ -194,6 +208,64 @@ test("discarding a waiting recording asks first, and a double click never delete
   await expect(rows).toHaveCount(1);
   await expect(sheet).toBeFocused();
 });
+
+test("a second press on Record keeps recording, and on Discard starts nothing", async ({ page }) => {
+  const personId = person(`Podwojne${tag()}`);
+  await signIn(page, createMember("voicetwice"));
+  await page.goto(`/people/${personId}`);
+  const start = page.getByRole("button", { name: "Record a voice note" });
+  const stop = page.getByRole("button", { name: "Stop and save" });
+  for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await pressTwice(page, start);
+    await expect(stop).toBeVisible();
+    await expect(page.locator("[aria-live]", { hasText: "Recording. Press Stop and save when you are done." })).toHaveCount(1);
+    await pressTwice(page, page.getByRole("button", { name: "Discard recording" }));
+    await expect(stop).toHaveCount(0);
+    await expect(start).toBeVisible();
+    await expect(page.locator("[aria-live]", { hasText: "Recording discarded." })).toHaveCount(1);
+  }
+  // From the keyboard: Record hands the focus to Stop, and Enter again keeps recording.
+  await start.press("Enter");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1_000);
+  await expect(stop).toBeVisible();
+  await page.getByRole("button", { name: "Discard recording" }).click();
+  await expect(start).toBeVisible();
+  expect(sql(`select count(*) from note where person_id = '${personId}';`).trim()).toBe("0");
+});
+
+for (const by of ["mouse", "keyboard"] as const) {
+  test(`one Stop is never lost, however much the page changes meanwhile (${by})`, async ({ page }) => {
+    const personId = person(`Stop${tag()}`);
+    await signIn(page, createMember("voicestop"));
+    // On a phone Stop stands where Record was.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/people/${personId}`);
+    const start = page.getByRole("button", { name: "Record a voice note" });
+    const stop = page.getByRole("button", { name: "Stop and save" });
+    await start.focus();
+    const box = (await start.boundingBox())!;
+    const press = () => (by === "mouse" ? page.mouse.click(box.x + box.width / 2, box.y + box.height / 2) : page.keyboard.press("Enter"));
+    // Things come and go all the time, also next to the buttons and under the finger.
+    await page.evaluate(() => {
+      setInterval(() => {
+        for (const place of [document.body, document.querySelector("main")!, ...document.querySelectorAll("button")]) {
+          const old = place.querySelector(":scope > [data-churn]");
+          if (old) old.remove();
+          else place.insertAdjacentHTML("beforeend", "<i data-churn>&nbsp;</i>");
+        }
+      }, 40);
+    });
+    await press();
+    await expect(stop).toBeFocused();
+    await page.waitForTimeout(1_200);
+    await press();
+    await expect(stop).toHaveCount(0);
+    await expect.poll(() => sql(`select count(*) from note where person_id = '${personId}';`).trim()).toBe("1");
+  });
+}
 
 test("signing out with recordings still on the device warns first and then deletes them", async ({ page, context }) => {
   const personId = person(`Wyloguj${tag()}`);

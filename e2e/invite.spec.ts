@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createMember, expect, expectSignedIn, fillOwnPassword, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
+import { createMember, expect, expectSignedIn, fillOwnPassword, newPassword, newUserPage, signIn, test, toast, uniqueEmail } from "./fixtures";
 
 async function createInvite(page: Page, email: string) {
   await page.goto("/team");
@@ -57,6 +57,8 @@ test("a revoked invite no longer works", async ({ page, browser }) => {
   const link = await createInvite(page, email);
   await page.reload();
   await page.getByRole("button", { name: `Revoke invite for ${email}` }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke invite" }).click();
+  await expect(toast(page, "Invite revoked")).toBeVisible();
   await expect(page.getByRole("button", { name: `Revoke invite for ${email}` })).toHaveCount(0);
 
   const invitee = await newUserPage(browser);

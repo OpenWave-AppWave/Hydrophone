@@ -91,7 +91,28 @@ describe("analysis notes (schema)", () => {
     const other = await newDeal("Concurrent");
     await Promise.all([requestAnalysis({ type: "deal", id: other }, actor), requestAnalysis({ type: "deal", id: other }, actor)]);
     expect(await db.$count(note, and(eq(note.kind, "analysis"), eq(note.dealId, other)))).toBe(1);
-    expect(await requestAnalysis({ type: "deal", id: randomUUID() }, actor)).toBe(false);
+    expect(await requestAnalysis({ type: "deal", id: randomUUID() }, actor)).toBe("gone");
+  });
+
+  it("refuses a second paid run while the first waits or runs, by its job and not by time alone", async () => {
+    const subject: Subject = { type: "deal", id: await newDeal("Twice") };
+    // Two presses at once on a record without an analysis, then on one that has it: one run each time.
+    const twice = async () => (await Promise.all([requestAnalysis(subject, actor, false), requestAnalysis(subject, actor, false)])).sort();
+    expect(await twice()).toEqual(["requested", "running"]);
+    const mine = and(eq(note.kind, "analysis"), eq(note.dealId, subject.id));
+    await db.update(note).set({ extractionStatus: "none" }).where(mine);
+    expect(await twice()).toEqual(["requested", "running"]);
+    // The longest run with its retry takes 10.5 minutes; the sweep's own limit is 10.
+    const ago = (minutes: number) => db.update(note).set({ extractionStatus: "pending", recordedAt: new Date(Date.now() - minutes * 60_000) }).where(mine);
+    await ago(10);
+    expect(await requestAnalysis(subject, actor, false)).toBe("running");
+    // Waiting for hours behind a stopped worker: still the same job.
+    await ago(600);
+    expect(await requestAnalysis(subject, actor, true)).toBe("running");
+    // The job is gone: a member can ask again.
+    expect(await requestAnalysis(subject, actor, false)).toBe("requested");
+    // New speaker labels always count: they change what the analysis reads.
+    expect(await requestAnalysis(subject, actor)).toBe("requested");
   });
 
   it("never show on a timeline nor count as a contact in live answers", async () => {
@@ -160,7 +181,7 @@ describe("analyse (FR-001…FR-005)", () => {
         }),
       ),
     );
-    expect(await requestAnalysis({ type: "deal", id: dealId }, actor)).toBe(true);
+    expect(await requestAnalysis({ type: "deal", id: dealId }, actor)).toBe("requested");
     expect(await analyse({ type: "deal", id: dealId })).toEqual({ outcome: "proposed", cost: 0.002 });
     const prompt = JSON.parse(String(fetch.mock.calls[0][1]?.body)).messages[1].content as string;
     expect(prompt).toContain('<note n="N1"');

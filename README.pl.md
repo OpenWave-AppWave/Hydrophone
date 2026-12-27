@@ -304,6 +304,11 @@ opisanych niżej.
 Nagrania**, jak długo przechowujecie nagrania: starsza kopia może mieć krótszy termin, a worker usunie nagrania, które go
 przekroczyły.
 
+Worker co noc szuka plików nagrań bez notatki. Jeśli zapisze w logu `recordings-cleanup: N recordings without a note: none
+deleted, check the database`, było ich za dużo jak na pozostałości i niczego nie usunął: zwykle baza jest wtedy starsza
+niż wolumen `recordings`. Najpierw upewnij się, że baza jest aktualna, bo te pliki nie mają innej kopii. Dopiero potem
+usuń ręcznie pliki bez notatki: nazwa pliku bez rozszerzenia to identyfikator notatki.
+
 Wdrożenie referencyjne działa na [Coolify](https://coolify.io):
 - build pack Docker Compose z `/compose.yaml`,
 - Postgres zarządzany przez Coolify z codziennymi kopiami,

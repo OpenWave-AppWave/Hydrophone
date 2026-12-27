@@ -168,6 +168,10 @@ async function uploadRecording(item: Pending) {
   return outcome(response);
 }
 
+let sending: string | undefined;
+/** On its way from this tab right now: discarding it here no longer stops it. */
+export const isSending = (clientId: string) => sending === clientId;
+
 /** One pass over the member's recordings, oldest first; stops at the first that has to wait. */
 async function pass(memberId: string) {
   let uploaded = 0;
@@ -175,7 +179,8 @@ async function pass(memberId: string) {
   const kept = async (item: Pending) => (await listPending()).some((p) => p.clientId === item.clientId);
   for (const item of (await listPending()).filter((p) => p.memberId === memberId && !p.error).sort((a, b) => a.createdAt - b.createdAt)) {
     if (!(await kept(item))) continue;
-    const result = await uploadNow(item);
+    sending = item.clientId;
+    const result = await uploadNow(item).finally(() => (sending = undefined));
     if (result === "uploaded") {
       await removePending(item.clientId);
       uploaded += 1;

@@ -145,3 +145,19 @@ export async function choose(trigger: Locator, option: string) {
   // The list closes; an inline select may save at once and take its trigger with it.
   await expect(list).toBeHidden();
 }
+
+/**
+ * Presses `target`, waits until it is gone and presses the same spot at once, whatever is there now: what an impatient
+ * second click does. It has to do nothing.
+ */
+export async function pressTwice(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  const pressed = (await target.elementHandle())!;
+  await page.mouse.click(...spot);
+  await pressed.waitForElementState("hidden");
+  await page.mouse.click(...spot);
+  // Longer than any guard holds, so that a press that did get through has shown its effect.
+  await page.waitForTimeout(1_000);
+}

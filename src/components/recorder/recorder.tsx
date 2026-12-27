@@ -4,8 +4,10 @@ import { cn } from "cn";
 import { CloudOff, Mic, RotateCw, Square, Trash2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { AudioPlayer } from "@/components/audio-player";
 import { micLock, micUsers } from "@/components/mic-lock";
+import { SteadyList } from "@/components/steady-list";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -20,9 +22,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { isSecondPress, type Press, pressOf } from "@/lib/second-press";
 import { type LiveHandle, type LiveRefusal, mintLive, openLive } from "./live";
 import { type FinishAnswer, LivePanel, type Panel, type ReviewData } from "./live-panel";
-import { addPending, listPending, type Pending, QUEUE_EVENT, recoverPieces, removePending, startUploads, uploadNow, uploadPending, type VoiceParent } from "./queue";
+import { addPending, isSending, listPending, type Pending, QUEUE_EVENT, recoverPieces, removePending, startUploads, uploadNow, uploadPending, type VoiceParent } from "./queue";
 
 // The first type this browser records: WebM/Opus in Chrome, Android, Firefox and Safari 18.4+; MP4/AAC on older Safari
 // and iOS; Ogg/Opus as a last resort.
@@ -105,6 +108,11 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
   const kept = useRef<Kept | null>(null);
   const panelRoot = useRef<HTMLDivElement>(null);
   const session = useRef<Session | null>(null);
+  // The press that swapped the buttons (Record for Discard and Stop, or back), and when they swapped.
+  const swap = useRef<Press | null>(null);
+  const swapped = () => {
+    if (swap.current) swap.current.at = performance.now();
+  };
   const meter = useRef<HTMLSpanElement>(null);
   const micButton = useRef<HTMLButtonElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
@@ -306,6 +314,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
     clearInterval(s.timer);
     void s.audio.close();
     session.current = null;
+    swapped();
     setElapsed(0);
     if (s.discard) {
       micUsers.delete(s.leave);
@@ -426,6 +435,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
     micUsers.add(s.leave);
     recorder.start(1000);
     s.frame = requestAnimationFrame(draw);
+    swapped();
     setState("recording");
     setStatus(t("recording"));
     // Offline: no token is requested and the recorder works exactly as in 005 (US5-4).
@@ -465,10 +475,34 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
             <span ref={meter} className="block h-full origin-left scale-x-0 bg-brand-ink transition-transform duration-[120ms] motion-reduce:transition-none" />
           </span>
           {elapsed >= WARN_MS && <span className="text-xs font-medium text-warning">{t("oneMinuteLeftShort")}</span>}
-          <Button type="button" variant="ghost" size="icon" aria-label={t("discard")} title={t("discard")} onClick={() => stop(true)} className="max-md:size-11">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("discard")}
+            title={t("discard")}
+            onClick={(event) => {
+              if (isSecondPress(swap.current, event)) return;
+              swap.current = pressOf(event);
+              stop(true);
+            }}
+            className="max-md:size-11"
+          >
             <X aria-hidden="true" />
           </Button>
-          <Button ref={stopButton} type="button" variant="destructive" size="icon" onClick={() => stop()} className="size-11 lg:size-8">
+          <Button
+            ref={stopButton}
+            type="button"
+            variant="destructive"
+            size="icon"
+            onClick={(event) => {
+              // Only the second click on Record, which these two have just replaced, is ever held back.
+              if (isSecondPress(swap.current, event)) return;
+              swap.current = pressOf(event);
+              stop();
+            }}
+            className="size-11 lg:size-8"
+          >
             <Square aria-hidden="true" className="fill-current" />
             <span className="sr-only">{t("stop")}</span>
           </Button>
@@ -477,7 +511,11 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
         <Button
           ref={micButton}
           type="button"
-          onClick={start}
+          onClick={(event) => {
+            if (isSecondPress(swap.current, event)) return;
+            swap.current = pressOf(event);
+            void start();
+          }}
           pending={state !== "idle"}
           disabled={blocked}
           title={blocked ? t("assistantBusy") : undefined}
@@ -485,7 +523,7 @@ export function VoiceControls({ memberId, blocked = false }: { memberId: string;
           className="size-14 lg:h-8 lg:w-auto lg:px-3 [&_svg:not([class*='size-'])]:size-6 lg:[&_svg:not([class*='size-'])]:size-4"
         >
           {state === "idle" && <Mic aria-hidden="true" />}
-          <span className="max-lg:sr-only">{state === "idle" ? t("recordShort") : t("saving")}</span>
+          <span className="max-lg:sr-only">{t(state === "idle" ? "recordShort" : state === "starting" ? "starting" : "saving")}</span>
         </Button>
       )}
     </div>
@@ -499,12 +537,6 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
   const toast = useToast();
   const [openedAt, setOpenedAt] = useState(0);
   const open = openedAt > 0;
-  // Playable only while the list is open, and only the member's own; the URLs are released when it closes or changes.
-  const urls = useMemo<Record<string, string>>(
-    () => (open ? Object.fromEntries(pending.filter((p) => p.memberId === memberId).map((p) => [p.clientId, URL.createObjectURL(p.blob)])) : {}),
-    [open, pending, memberId],
-  );
-  useEffect(() => () => Object.values(urls).forEach((url) => URL.revokeObjectURL(url)), [urls]);
   return (
     <Sheet open={open} onOpenChange={(next) => setOpenedAt(next ? Date.now() : 0)}>
       <Button
@@ -521,49 +553,63 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
           <SheetTitle>{t("waitingTitle")}</SheetTitle>
           <SheetDescription>{t("waitingBody")}</SheetDescription>
         </SheetHeader>
-        <ul className="grid min-h-0 content-start gap-3 overflow-y-auto">
-          {pending.map((item) => (
-            <li key={item.clientId} className="grid gap-2 rounded-md bg-muted/50 p-3 text-sm">
-              <p className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium">{format.dateTime(new Date(item.createdAt), { dateStyle: "medium", timeStyle: "short" })}</span>
-                <span className="text-text-secondary tabular-nums">{clock(item.durationMs)}</span>
-                <span className="text-text-secondary">{item.parent ? t(`parent.${item.parent.type}`) : t("parent.inbox")}</span>
-              </p>
-              {item.memberId !== memberId ? (
-                // Left by another account on this device (its sign-out did not run): neither uploaded nor playable here.
-                <p className="text-destructive">{t("otherAccount")}</p>
-              ) : (
-                <>
-                  {item.error && <p className="text-destructive">{refusal(t, item.error)}</p>}
-                  {!item.error && openedAt - item.createdAt > STALE_MS && <p className="text-warning">{t("stale")}</p>}
-                  <audio controls preload="metadata" src={urls[item.clientId]} className="h-10 w-full" aria-label={t("play")} />
-                </>
-              )}
-              <div className="flex justify-end gap-2">
-                <DiscardWaiting item={item} />
-                {item.memberId === memberId && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="max-md:h-11"
-                    onClick={async () => {
-                      await addPending({ ...item, error: undefined });
-                      await uploadPending();
-                      const uploaded = !(await listPending()).some((p) => p.clientId === item.clientId);
-                      toast(uploaded ? { title: t("uploaded") } : { variant: "error", title: t("stillWaiting") });
-                    }}
-                  >
-                    <RotateCw aria-hidden="true" />
-                    {t("retryUpload")}
-                  </Button>
+        <SteadyList className="min-h-0 overflow-y-auto">
+          <ul className="grid gap-3">
+            {pending.map((item) => (
+              <li key={item.clientId} className="grid gap-2 rounded-md bg-muted/50 p-3 text-sm">
+                <p className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium">{format.dateTime(new Date(item.createdAt), { dateStyle: "medium", timeStyle: "short" })}</span>
+                  <span className="text-text-secondary tabular-nums">{clock(item.durationMs)}</span>
+                  <span className="text-text-secondary">{item.parent ? t(`parent.${item.parent.type}`) : t("parent.inbox")}</span>
+                </p>
+                {item.memberId !== memberId ? (
+                  // Left by another account on this device (its sign-out did not run): neither uploaded nor playable here.
+                  <p className="text-destructive">{t("otherAccount")}</p>
+                ) : (
+                  <>
+                    {item.error && <p className="text-destructive">{refusal(t, item.error)}</p>}
+                    {!item.error && openedAt - item.createdAt > STALE_MS && <p className="text-warning">{t("stale")}</p>}
+                    <WaitingPlayer item={item} />
+                  </>
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div className="flex justify-end gap-2">
+                  <DiscardWaiting item={item} />
+                  {item.memberId === memberId && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="max-md:h-11"
+                      onClick={async () => {
+                        await addPending({ ...item, error: undefined });
+                        await uploadPending();
+                        const uploaded = !(await listPending()).some((p) => p.clientId === item.clientId);
+                        toast(uploaded ? { title: t("uploaded") } : { variant: "error", title: t("stillWaiting") });
+                      }}
+                    >
+                      <RotateCw aria-hidden="true" />
+                      {t("retryUpload")}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SteadyList>
       </SheetContent>
     </Sheet>
   );
+}
+
+/**
+ * Plays a waiting recording while the list is open; its URL lives as long as its row, so a change of the list does not
+ * stop it. The app's player: the browser's own one draws itself cut off while the sheet slides in.
+ */
+function WaitingPlayer({ item }: { item: Pending }) {
+  const t = useTranslations("voice");
+  const format = useFormatter();
+  const [url] = useState(() => URL.createObjectURL(item.blob));
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  return <AudioPlayer id={`waiting-${item.clientId}`} src={url} label={t("recordingFrom", { date: format.dateTime(new Date(item.createdAt), { dateStyle: "medium", timeStyle: "short" }) })} durationS={item.durationMs / 1000} />;
 }
 
 /** Asks first: the only copy of the recording is on this device. */
@@ -571,11 +617,11 @@ function DiscardWaiting({ item }: { item: Pending }) {
   const t = useTranslations();
   const format = useFormatter();
   const toast = useToast();
-  const openedAt = useRef(0);
+  const opened = useRef<Press | null>(null);
   return (
-    <AlertDialog onOpenChange={(open) => open && (openedAt.current = performance.now())}>
+    <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="ghost" className="text-destructive max-md:h-11">
+        <Button type="button" variant="ghost" className="text-destructive max-md:h-11" onClick={(event) => (opened.current = pressOf(event))}>
           <Trash2 aria-hidden="true" />
           {t("voice.discardWaiting")}
         </Button>
@@ -593,9 +639,10 @@ function DiscardWaiting({ item }: { item: Pending }) {
             variant="destructive"
             onClick={async (event) => {
               // The second click of a double click on "Discard" may land here: the question was not read yet.
-              if (performance.now() - openedAt.current < 600) return event.preventDefault();
+              if (isSecondPress(opened.current, event)) return event.preventDefault();
+              const sent = isSending(item.clientId);
               const removed = await removePending(item.clientId).then(() => true, () => false);
-              toast(removed ? { title: t("voice.discardedWaiting") } : { variant: "error", title: t("voice.notDiscarded") });
+              toast(removed ? { title: t(sent ? "voice.discardedSending" : "voice.discardedWaiting") } : { variant: "error", title: t("voice.notDiscarded") });
             }}
           >
             {t("voice.discard")}
