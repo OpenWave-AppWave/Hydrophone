@@ -25,7 +25,7 @@ service worker (`public/sw.js`). One Docker image; production on Coolify.
 | Unit tests | `pnpm test` |
 | Data-layer tests | `pnpm test:db` (needs the compose db; makes its own database `hydrophone_test`) |
 | Smoke / e2e | `pnpm test:smoke`, `pnpm test:e2e` (need the local stack; `BASE_URL` for another target) |
-| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>` |
+| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>`; one that drops a table or column needs a yes and its name in `MAY_DROP` (`src/db/journal.test.ts`) |
 | Create a member | `docker compose exec web node cli.mjs create-member --email <email> --name <name>` |
 
 ## Layout
