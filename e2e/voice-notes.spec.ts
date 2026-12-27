@@ -141,6 +141,60 @@ test("offline, a recording waits on the device and uploads once when the connect
   expect(sql(`select count(*) from note where person_id = '${personId}';`).trim()).toBe("1");
 });
 
+test("discarding a waiting recording asks first, and a double click never deletes the next one", async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const personId = person(`Odrzuc${tag()}`);
+  await signIn(page, createMember("voicediscard"));
+  // A phone: the question opens over the list, so a second click can land on its buttons.
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(`/people/${personId}`);
+  await context.setOffline(true);
+  for (const count of [1, 2, 3]) {
+    await record(page, 1_200);
+    await expect(page.getByRole("button", { name: `${count} waiting` })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "3 waiting" }).click();
+  const sheet = page.getByRole("dialog", { name: "Waiting on this device" });
+  const rows = sheet.getByRole("listitem");
+  const question = page.getByRole("alertdialog", { name: "Discard this recording?" });
+  await expect(rows).toHaveCount(3);
+  for (const index of [0, 1, 2]) {
+    await rows.nth(index).getByRole("button", { name: "Discard" }).dblclick({ delay: 50 });
+    await expect(question).toContainText(/length 0:0\d.*no copy.*cannot be undone/);
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(rows).toHaveCount(3);
+  }
+  // From the keyboard: Enter twice opens the question and cancels it.
+  await rows.first().getByRole("button", { name: "Discard" }).press("Enter");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(rows).toHaveCount(3);
+  const confirm = question.getByRole("button", { name: "Discard recording" });
+  // Too soon to have been read: ignored, the question stays. In the page, so that a slow machine is still fast enough.
+  await rows.first().getByRole("button", { name: "Discard" }).evaluate(async (button: HTMLElement) => {
+    button.click();
+    let destructive: HTMLElement | null = null;
+    while (!(destructive = document.querySelector('[role="alertdialog"] [data-slot="alert-dialog-action"]'))) await new Promise(requestAnimationFrame);
+    destructive.click();
+  });
+  await expect(question).toBeVisible();
+  await page.waitForTimeout(700);
+  await confirm.dblclick({ delay: 50 });
+  // The second click may open the question about the next recording; it deletes nothing.
+  await page.waitForTimeout(700);
+  if (await question.isVisible()) await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  // The focus goes to the list itself, never to the next recording's buttons.
+  await rows.first().getByRole("button", { name: "Discard" }).click();
+  await page.waitForTimeout(700);
+  await confirm.click();
+  await expect(rows).toHaveCount(1);
+  await expect(sheet).toBeFocused();
+});
+
 test("signing out with recordings still on the device warns first and then deletes them", async ({ page, context }) => {
   const personId = person(`Wyloguj${tag()}`);
   await signIn(page, createMember("voicesignout"));

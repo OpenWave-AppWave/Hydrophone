@@ -7,6 +7,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { micLock, micUsers } from "@/components/mic-lock";
 import { useToast } from "@/components/toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { type LiveHandle, type LiveRefusal, mintLive, openLive } from "./live";
@@ -529,18 +540,7 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
                 </>
               )}
               <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="text-destructive max-md:h-11"
-                  onClick={async () => {
-                    await removePending(item.clientId);
-                    toast({ title: t("discardedWaiting") });
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {t("discardWaiting")}
-                </Button>
+                <DiscardWaiting item={item} />
                 {item.memberId === memberId && (
                   <Button
                     type="button"
@@ -563,5 +563,45 @@ function WaitingNotes({ pending, memberId }: { pending: Pending[]; memberId: str
         </ul>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Asks first: the only copy of the recording is on this device. */
+function DiscardWaiting({ item }: { item: Pending }) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const toast = useToast();
+  const openedAt = useRef(0);
+  return (
+    <AlertDialog onOpenChange={(open) => open && (openedAt.current = performance.now())}>
+      <AlertDialogTrigger asChild>
+        <Button type="button" variant="ghost" className="text-destructive max-md:h-11">
+          <Trash2 aria-hidden="true" />
+          {t("voice.discardWaiting")}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("voice.discardWaitingTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("voice.discardWaitingBody", { date: format.dateTime(new Date(item.createdAt), { dateStyle: "medium", timeStyle: "short" }), length: clock(item.durationMs) })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={async (event) => {
+              // The second click of a double click on "Discard" may land here: the question was not read yet.
+              if (performance.now() - openedAt.current < 600) return event.preventDefault();
+              const removed = await removePending(item.clientId).then(() => true, () => false);
+              toast(removed ? { title: t("voice.discardedWaiting") } : { variant: "error", title: t("voice.notDiscarded") });
+            }}
+          >
+            {t("voice.discard")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
