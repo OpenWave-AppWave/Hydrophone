@@ -49,6 +49,8 @@ export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCa
         const sameSpot = Math.hypot(x - last.current.x, y - last.current.y) <= SAME_SPOT_PX;
         last.current = { x, y, at: event.timeStamp };
         if (!sameSpot || performance.now() - moved.current > SETTLE_MS) return;
+        // Held back, so nothing is passed on from it: another click right after it (a worn mouse button) is held back too.
+        last.current.at = -Infinity;
         event.preventDefault();
         event.stopPropagation();
       }}

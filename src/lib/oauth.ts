@@ -114,6 +114,7 @@ const AUTH = "/api/auth";
 const path = (route: string) => route.replace(" ", ` ${AUTH}`);
 /** What signing in itself needs. */
 export const SIGN_IN_ROUTES = ["POST /sign-in/email", "POST /sign-out", "GET /get-session"].map(path);
+/** Never `POST /oauth2/authorize`: the longer limit for an answer rests on nobody outside sending authorize a body. */
 export const OAUTH_ROUTES = ["GET /oauth2/authorize", "POST /oauth2/token", "POST /oauth2/consent", "POST /oauth2/revoke"].map(path);
 
 type Handler = (request: Request) => Promise<Response>;

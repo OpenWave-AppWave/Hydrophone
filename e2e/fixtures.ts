@@ -159,6 +159,10 @@ export async function pressTwice(page: Page, target: Locator) {
   await page.mouse.click(...spot);
   await pressed.waitForElementState("hidden");
   await page.mouse.click(...spot);
+  // And two more within a few milliseconds, as from a worn mouse button.
+  await page.evaluate(([clientX, clientY]) => {
+    for (let i = 0; i < 2; i++) document.elementFromPoint(clientX, clientY)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+  }, spot);
   // Longer than any guard holds, so that a press that did get through has shown its effect.
   await page.waitForTimeout(1_000);
 }
