@@ -3,7 +3,7 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp } from "@better-auth/mcp";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
-import { ANSWER_MS, ASK_MS, ASKED_SESSION, clientName, endByToken, endDeadGrants, endReused, mcpResource, oauthPossible, origin, recordGrant, signedInWithin, TOKEN_PREFIX } from "@/lib/oauth-grants";
+import { ANSWER_MS, ASK_MS, ASKED_SESSION, clientName, endByToken, endDeadGrants, endReused, mcpResource, oauthPossible, origin, QUESTION_MS, recordGrant, signedInWithin, TOKEN_PREFIX } from "@/lib/oauth-grants";
 import { readBody } from "@/lib/ocean/signature";
 
 // Signing in to `/api/mcp` with OAuth: the library's settings and what of it is open to the network.
@@ -91,6 +91,7 @@ export function oauthPlugins(): BetterAuthPlugin[] {
       consentPage: "/oauth/consent",
       scopes: ["mcp", "write", "offline_access"],
       grantTypes: ["authorization_code", "refresh_token"],
+      signedQueryExpiresIn: QUESTION_MS / 1000,
       // Tokens are looked up at every call: a signed one would work until it expires, whatever happened to the member.
       disableJwtPlugin: true,
       prefix: { opaqueAccessToken: TOKEN_PREFIX },
