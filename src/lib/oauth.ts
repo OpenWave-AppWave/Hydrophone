@@ -182,14 +182,21 @@ export function authRoute(handler: Handler, routes: readonly string[]): Handler 
     const bytes = await readBody(request, MAX_BODY);
     const type = request.headers.get("content-type") ?? "";
     if (!bytes || (bytes.length > 0 && !(form ? /^application\/x-www-form-urlencoded(;|$)/i : /^application\/json(;|$)/i).test(type))) return Response.json({ error: "invalid_request" }, { status: bytes ? 415 : 413 });
-    const body = new TextDecoder().decode(bytes);
+    let body = new TextDecoder().decode(bytes);
     const headers = new Headers(request.headers);
     headers.delete("content-length");
     if (form) {
-      const clients = namedClients(new URLSearchParams(body));
+      const sent = new URLSearchParams(body);
+      const clients = namedClients(sent);
       if (!clients.length || !clients.every((id) => typeof id === "string" && clientName(id))) return Response.json({ error: "invalid_client" }, { status: 401 });
       // Plain bearer tokens only (`/api/mcp` checks no DPoP proof), no client has a password, and nothing depends on a cookie.
       for (const name of ["dpop", "cookie", "authorization"]) headers.delete(name);
+      // A client that names its own scope when it refreshes knows neither the one we added nor what the member left out:
+      // the library would take it for less, and end the sign-in, or for more, and refuse. Without one it means "as before".
+      if (sent.get("grant_type") === "refresh_token" && sent.get("scope")?.split(" ").includes("mcp")) {
+        sent.delete("scope");
+        body = sent.toString();
+      }
     }
     return quietly(handler(new Request(request.url, { method: "POST", headers, body })));
   };

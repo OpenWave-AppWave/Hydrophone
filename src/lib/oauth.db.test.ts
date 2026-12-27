@@ -102,10 +102,21 @@ describe("what a member allows", () => {
     const names = await tools(t);
     expect(names.length).toBeGreaterThan(0);
     expect(names.filter((n) => /^(propose|update|add|set|create)/.test(n))).toEqual([]);
-    // Asking for more later is answered with less, not more.
-    const wider = await refresh(t, CODE, { scope: "mcp write offline_access" });
-    expect(wider.status).toBe(400);
-    expect((await who(await refresh(t)))?.scopes).toEqual(["mcp"]);
+  });
+
+  // The client knows only what it asked for: neither that we added `offline_access`, nor what the member left unticked.
+  it.each([
+    ["with writing allowed", "mcp write offline_access", ["mcp", "offline_access", "write"]],
+    ["with writing left unticked", "mcp offline_access", ["mcp", "offline_access"]],
+  ])("a client that names its own scope at every refresh stays signed in, with what the member allowed: %s", async (_, allowed, granted) => {
+    let t = await connect("mcp write", allowed);
+    // The last one asks for less on purpose: it keeps what it had, and the answer says so.
+    for (const scope of ["mcp write", "mcp write", "mcp write offline_access", "mcp write", "mcp"]) {
+      t = await refresh(t, CODE, { scope });
+      expect([t.status, t.scope?.split(" ").sort(), Boolean(t.refresh_token)]).toEqual([200, granted, true]);
+      expect((await who(t))?.scopes.toSorted()).toEqual(granted.filter((s) => s !== "offline_access"));
+      expect((await tools(t)).some((name) => name.startsWith("propose"))).toBe(granted.includes("write"));
+    }
   });
 
   it("with writing: both, and a proposal lives as long as the sign-in", async () => {
