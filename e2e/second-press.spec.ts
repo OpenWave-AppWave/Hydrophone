@@ -34,8 +34,26 @@ test("a second press never completes the next task nor deletes the next note, an
   await pressed.waitForElementState("hidden");
   await meant.click({ position: { x: 4, y: 4 } });
   await expect.poll(done).toBe("4");
-  // A label passes its click on to its box on the same spot, which here looks like a second one: also without a real press.
+  // A form closed in a row (its Cancel pressed twice) moves the rows as well: here it lies right over a box. First the
+  // time after the last row that left runs out, or that one would hold the click back.
   await expect(boxes).toHaveCount(2);
+  await page.waitForTimeout(1_000);
+  const under = (await boxes.first().boundingBox())!;
+  await boxes.first().evaluate((input, { x, y, width, height }) => {
+    const form = document.createElement("form");
+    form.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+    form.onclick = () => form.remove();
+    form.id = "over";
+    input.closest("li")!.append(form);
+  }, under);
+  await page.mouse.click(under.x + under.width / 2, under.y + under.height / 2);
+  await expect(page.locator("#over")).toHaveCount(0);
+  // A click without a place, as hidden boxes of the select lists send, does not make it forget where the last one was.
+  await boxes.last().evaluate((input) => input.closest("li")!.dispatchEvent(new Event("click", { bubbles: true })));
+  await page.mouse.click(under.x + under.width / 2, under.y + under.height / 2);
+  await page.waitForTimeout(1_000);
+  expect(done()).toBe("4");
+  // A label passes its click on to its box on the same spot, which here looks like a second one: also without a real press.
   const [going, box] = [(await boxes.first().elementHandle())!, boxes.last()];
   await boxes.first().click();
   await going.waitForElementState("hidden");

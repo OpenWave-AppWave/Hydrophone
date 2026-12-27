@@ -3,13 +3,17 @@
 import { type ComponentProps, useEffect, useRef } from "react";
 
 const SETTLE_MS = 700;
+/** A row, or a form opened in one: what stands below comes up. */
+const LEAVES = "li, tr, form";
 /** About as far as a hand moves between two clicks of the same button. */
 const SAME_SPOT_PX = 24;
 
 /**
  * Around a list whose rows leave when their button was pressed. The next row then slides under the pointer, so for a moment
  * after a row left, or moved, a click in the same spot as the one before does nothing: a second click must not decide about
- * somebody else. A click elsewhere in the list is meant, and works at once.
+ * somebody else. A click elsewhere in the list is meant, and works at once. Rows need a `key` of what they show, never
+ * their number: React would give the next row the same button with its focus, and the same box, so a second Enter would
+ * reach it.
  */
 export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCapture">) {
   const list = useRef<HTMLDivElement>(null);
@@ -19,7 +23,7 @@ export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCa
   useEffect(() => {
     if (!list.current) return;
     const watch = new MutationObserver((changes) => {
-      if (changes.some((change) => [...change.removedNodes].some((node) => node instanceof Element && (node.matches("li, tr") || node.querySelector("li, tr"))))) moved.current = performance.now();
+      if (changes.some((change) => [...change.removedNodes].some((node) => node instanceof Element && (node.matches(LEAVES) || node.querySelector(LEAVES))))) moved.current = performance.now();
     });
     watch.observe(list.current, { childList: true, subtree: true });
     // A press elsewhere in between (Undo in a message): the next one here is meant, also in the same spot. On `window`, so
@@ -38,8 +42,8 @@ export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCa
       {...props}
       ref={list}
       onClickCapture={(event) => {
-        // From the keyboard: the focus left with the row, so this one was chosen.
-        if (event.detail === 0) return;
+        // From the keyboard: the focus left with the row, so this one was chosen. Or sent by a script, without a place.
+        if (!event.detail) return;
         // A label passes its click on to its own box, on the very same spot: one press, already let through.
         if (event.target === last.current.box && event.clientX === last.current.x && event.clientY === last.current.y) return;
         // Sorting moves the rows, not the headers.
