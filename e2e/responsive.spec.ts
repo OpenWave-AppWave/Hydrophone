@@ -1,13 +1,13 @@
 import { createMember, expect, pipelineId, signIn, sql, stageId, tag, test } from "./fixtures";
 
-// The page never scrolls sideways (DESIGN.md §5): every main page at six widths. Scroll boxes inside it (tables, tab rows,
+// The page never scrolls sideways (DESIGN.md §5), nor down past its content: every main page at six widths. Scroll boxes inside it (tables, tab rows,
 // the deals board) may; the document may not. Seeds its own records with long names, a long custom value and a second
 // pipeline, so every page shows its widest content.
 test.describe.configure({ mode: "serial" });
 
 const WIDTHS = [320, 390, 768, 1024, 1440, 1920];
 
-test("no page scrolls sideways at any width", async ({ page, browser }) => {
+test("no page scrolls sideways or past its end at any width", async ({ page, browser }) => {
   test.setTimeout(15 * 60_000);
   const member = createMember("responsive");
   await signIn(page, member);
@@ -56,6 +56,11 @@ test("no page scrolls sideways at any width", async ({ page, browser }) => {
         await open?.();
         const over = await target.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (over > 0) wide.push(`${path}${open ? " (editor open)" : ""} @${width}px: ${over}px wider`);
+        const below = await target.evaluate(() => {
+          const end = (document.querySelector("main")?.getBoundingClientRect().bottom ?? Infinity) + window.scrollY;
+          return Math.floor(document.documentElement.scrollHeight - Math.max(end, document.documentElement.clientHeight));
+        });
+        if (below > 0) wide.push(`${path}${open ? " (editor open)" : ""} @${width}px: ${below}px of nothing below`);
       }
     };
     for (const path of pages) await check(page, path);
