@@ -39,7 +39,8 @@ const fine = () => ({ status: 200, body: { status: "applied", result: {} } });
 
 const outbox = () => db.select().from(oceanOutbox).orderBy(oceanOutbox.occurredAt);
 /** As if the 60 seconds, or the wait before the next attempt, were over. */
-const due = () => db.execute(sql`update ocean_outbox set not_before = now(), next_attempt_at = now() where state = 'pending'`);
+// A second ago: the database counts microseconds, the code milliseconds, so "now" may still lie ahead of it.
+const due = () => db.execute(sql`update ocean_outbox set not_before = now() - interval '1 second', next_attempt_at = now() - interval '1 second' where state = 'pending'`);
 async function deliver() {
   await due();
   got = [];

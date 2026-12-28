@@ -176,17 +176,20 @@ export function TrendChart({
       </div>
       {allZero && emptyNote && <figcaption className="text-xs text-muted-foreground">{emptyNote}</figcaption>}
       {!allZero && todayIndex === points.length - 1 && <figcaption className="text-xs text-muted-foreground">{t("partial")}</figcaption>}
-      <table className="sr-only">
-        <caption>{label}</caption>
-        <tbody>
-          {points.map((p, i) => (
-            <tr key={i}>
-              <th scope="row">{p.label}</th>
-              <td>{currency ? format.number(p.value, { style: "currency", currency }) : format.number(p.value)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* The class sits on a box: a table with `sr-only` stays as tall as its rows and stretches the page unseen. */}
+      <div className="sr-only">
+        <table>
+          <caption>{label}</caption>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={i}>
+                <th scope="row">{p.label}</th>
+                <td>{currency ? format.number(p.value, { style: "currency", currency }) : format.number(p.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

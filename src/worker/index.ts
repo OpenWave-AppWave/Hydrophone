@@ -144,7 +144,8 @@ await boss.work("ocean-files", safely(async () => {
   const { ready, failed } = await withoutQueryValues(downloadRecordings());
   if (ready || failed) console.log(`ocean-files: ${ready} ready, ${failed} failed`);
 }));
-console.log(`recordings volume: ${await freeBytes()} bytes free`);
+const logRoom = async () => console.log(`recordings volume: ${await freeBytes()} bytes free`);
+await logRoom();
 
 // Every minute, and when a company is saved (018): logos from the companies' own websites. Counts only.
 await boss.createQueue(LOGOS_QUEUE, LOGOS_OPTIONS);
@@ -168,6 +169,7 @@ await boss.work("recordings-cleanup", safely(async () => {
   await withoutQueryValues(cleanUpOauth());
   await expireProposals();
   await queueUntranscribed();
+  await logRoom();
 }));
 console.log("worker ready");
 
